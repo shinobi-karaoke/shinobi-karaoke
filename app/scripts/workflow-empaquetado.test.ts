@@ -326,7 +326,7 @@ describe.skipIf(!hayJq)('publicar: composición de la parte 2 con un body de eje
 
   const cuerpoGitHub = [
     "## What's Changed",
-    '* Corrige el barrido by @Gomonsoft in https://github.com/shinobi-karaoke/shinobi-karaoke/pull/58',
+    '* Corrige el barrido by @shinobi in https://github.com/shinobi-karaoke/shinobi-karaoke/pull/58',
     '',
     '## New Contributors',
     '* @nueva made their first contribution in https://github.com/shinobi-karaoke/shinobi-karaoke/pull/59',
@@ -390,7 +390,7 @@ describe.skipIf(!hayJq)('publicar: composición de la parte 2 con un body de eje
         '',
         '## Qué cambió',
         '',
-        '* Corrige el barrido by @Gomonsoft in https://github.com/shinobi-karaoke/shinobi-karaoke/pull/58',
+        '* Corrige el barrido by @shinobi in https://github.com/shinobi-karaoke/shinobi-karaoke/pull/58',
         '',
         '### Personas que colaboran por primera vez',
         '* @nueva made their first contribution in https://github.com/shinobi-karaoke/shinobi-karaoke/pull/59',

@@ -2,6 +2,7 @@
 export const TEXTOS_ACERCA = {
   titulo: 'Acerca de Shinobi Karaoke',
   version: (v: string) => `Versión ${v} · Software libre con licencia GPL-3.0 o posterior.`,
+  autores: 'Creado por Diego Jimenez (Gogo677) y Gilberto Monroy (GilSensei).',
   creditos:
     'Letras: LRCLIB (lrclib.net). Separación: audio-separator y MelBand RoFormer (Kimberley Jensen); modelo Rápido: comunidad UVR.',
   verLicencia: 'Ver licencia',

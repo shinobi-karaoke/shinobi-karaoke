@@ -90,5 +90,6 @@ linux:
   category: AudioVideo
   artifactName: Shinobi-Karaoke-Linux-x64.${ext}
 deb:
+  maintainer: Shinobi Karaoke <shinobi-karaoke@users.noreply.github.com>
   artifactName: shinobi-karaoke-linux-x64.${ext}
   packageName: shinobi-karaoke
