@@ -1,7 +1,7 @@
 name: Empaquetado y publicación
 
 on:
-  # Ensayo; contra develop, además, compilación de desarrollo. Sin `inputs` (ADR 0020, fase 10).
+  # Ensayo: construye y prueba los instaladores sin publicar nada. Sin `inputs` (ADR 0020).
   workflow_dispatch:
   # Publicación de una versión.
   push:
@@ -24,68 +24,36 @@ jobs:
       etiqueta: ${{ steps.version.outputs.etiqueta }}
       previa: ${{ steps.version.outputs.previa }}
       version_pep440: ${{ steps.version.outputs.version_pep440 }}
-      sha: ${{ steps.sha.outputs.sha }}
+      sha: ${{ github.sha }}
       numero: ${{ steps.contar.outputs.numero }}
       compilacion: ${{ steps.version.outputs.compilacion }}
-      canal_app: ${{ steps.decision.outputs.canal_app }}
-      desarrollo: ${{ steps.decision.outputs.desarrollo }}
-      construir: ${{ steps.decision.outputs.construir }}
-      configurado: ${{ steps.decision.outputs.configurado }}
     steps:
-      # El commit que se construye: la cabeza de develop en la nocturna (schedule corre con el
-      # archivo y el commit de main) y GITHUB_SHA en lo demás.
-      - name: Resolver el commit que se construye
-        id: sha
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            sha=$(gh api "repos/$GITHUB_REPOSITORY/branches/develop" --jq .commit.sha)
-          else
-            sha="$GITHUB_SHA"
-          fi
-          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::No se pudo resolver el commit que se construye («$sha»)."
-            exit 1
-          fi
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-      # Solo lectura y sin secretos: el checkout se hace aquí, antes de decidir, porque la decisión
-      # es un script del repositorio (compilacion.mjs decidir) y N necesita el historial completo.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.sha.outputs.sha }}
+          # El número de compilación necesita el historial completo.
           fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: app/.nvmrc
-      # El valor del secreto no entra en este trabajo: solo si existe (true/false).
-      - name: Decidir qué se hace con este commit
-        id: decision
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ steps.sha.outputs.sha }}
-          REPO_COMPILACIONES: ${{ vars.COMPILACIONES_REPO }}
-          HAY_TOKEN: ${{ secrets.COMPILACIONES_TOKEN != '' }}
-        run: node app/scripts/compilacion.mjs decidir --salida-github
       - name: Comprobar que app y worker dicen la misma versión
-        if: steps.decision.outputs.construir == 'true' && github.ref_type != 'tag'
+        if: github.ref_type != 'tag'
         id: version_manual
         run: node app/scripts/version.mjs comprobar --salida-github
       - name: Comprobar versión y etiqueta
-        if: steps.decision.outputs.construir == 'true' && github.ref_type == 'tag'
+        if: github.ref_type == 'tag'
         id: version_etiqueta
         env:
           ETIQUETA_EVENTO: ${{ github.ref_name }}
         run: node app/scripts/version.mjs comprobar --etiqueta "$ETIQUETA_EVENTO" --salida-github
       - name: Comprobar que la etiqueta apunta a un commit de main
-        if: steps.decision.outputs.construir == 'true' && github.ref_type == 'tag'
+        if: github.ref_type == 'tag'
         run: |
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::El commit de la etiqueta no está en main: fusiona antes de etiquetar."
             exit 1
           fi
       - name: Avisar si la etiqueta de esta versión ya existe
-        if: steps.decision.outputs.construir == 'true' && github.ref_type != 'tag'
+        if: github.ref_type != 'tag'
         env:
           ETIQUETA_PREVISTA: v${{ steps.version_manual.outputs.version }}
         run: |
@@ -93,11 +61,9 @@ jobs:
             echo "**Aviso:** la etiqueta \`$ETIQUETA_PREVISTA\` ya existe en el remoto." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Contar la compilación
-        if: steps.decision.outputs.construir == 'true'
         id: contar
         run: node app/scripts/compilacion.mjs contar --salida-github
       - name: Exponer la versión
-        if: steps.decision.outputs.construir == 'true'
         id: version
         env:
           VERSION: ${{ steps.version_manual.outputs.version || steps.version_etiqueta.outputs.version }}
@@ -106,10 +72,9 @@ jobs:
           PEP440: ${{ steps.version_manual.outputs.version_pep440 || steps.version_etiqueta.outputs.version_pep440 }}
           NUMERO: ${{ steps.contar.outputs.numero }}
           COMMIT_CONTADO: ${{ steps.contar.outputs.commit }}
-          SHA: ${{ steps.sha.outputs.sha }}
         run: |
-          if [[ "$COMMIT_CONTADO" != "$SHA" ]]; then
-            echo "::error::El commit contado ($COMMIT_CONTADO) no es el que se construye ($SHA)."
+          if [[ "$COMMIT_CONTADO" != "$GITHUB_SHA" ]]; then
+            echo "::error::El commit contado ($COMMIT_CONTADO) no es el que se construye ($GITHUB_SHA)."
             exit 1
           fi
           {
@@ -123,7 +88,6 @@ jobs:
   construir:
     name: Construir (${{ matrix.os }})
     needs: comprobar-version
-    if: needs.comprobar-version.outputs.construir == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -142,11 +106,6 @@ jobs:
             carpeta: release/mac-arm64/Shinobi Karaoke.app
             bin: release/mac-arm64/Shinobi Karaoke.app/Contents/MacOS/Shinobi Karaoke
             archivos: Shinobi-Karaoke-Mac-chip-Apple.dmg
-          - os: ubuntu-24.04
-            so: linux
-            carpeta: release/linux-unpacked
-            bin: release/linux-unpacked/shinobi-karaoke
-            archivos: Shinobi-Karaoke-Linux-x64.AppImage shinobi-karaoke-linux-x64.deb
     defaults:
       run:
         shell: bash
@@ -163,10 +122,11 @@ jobs:
         run: test "$(uname -m)" = arm64
       - run: npm ci
       - run: npm run licencias:comprobar
-      # Número, commit y canal los calcula comprobar-version una sola vez (ADR 0020, fase 10 §2).
+      # Número y commit los calcula comprobar-version una sola vez. El canal es `publicada` también en
+      # el ensayo: son los mismos instaladores que se publican (ADR 0033).
       - name: Compilar
         env:
-          SHINOBI_COMPILACION_CANAL: ${{ needs.comprobar-version.outputs.canal_app }}
+          SHINOBI_COMPILACION_CANAL: publicada
           SHINOBI_COMPILACION_NUMERO: ${{ needs.comprobar-version.outputs.numero }}
           SHINOBI_COMPILACION_COMMIT: ${{ needs.comprobar-version.outputs.sha }}
         run: npm run build
@@ -181,18 +141,10 @@ jobs:
         env:
           CARPETA_PAQUETE: ${{ matrix.carpeta }}
         run: node scripts/verificar-paquete.mjs "$CARPETA_PAQUETE" --json release/verificacion.json
-      - name: Habilitar el sandbox en el paquete desempaquetado de Linux
-        if: runner.os == 'Linux'
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Probar la app desempaquetada
         env:
           SHINOBI_PAQUETE_BIN: ${{ matrix.bin }}
-        run: |
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            xvfb-run --auto-servernum npm run test:paquete
-          else
-            npm run test:paquete
-          fi
+        run: npm run test:paquete
       - name: Probar el worker empaquetado
         env:
           SHINOBI_PAQUETE_BIN: ${{ matrix.bin }}
@@ -253,10 +205,8 @@ jobs:
   probar-instalador:
     name: Probar ${{ matrix.forma }} (${{ matrix.os }})
     needs: [comprobar-version, construir]
-    if: needs.comprobar-version.outputs.construir == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    continue-on-error: ${{ matrix.informativa }}
     strategy:
       fail-fast: false
       matrix:
@@ -265,28 +215,11 @@ jobs:
             so: windows
             forma: NSIS
             archivo: Shinobi-Karaoke-Windows-x64.exe
-            informativa: false
           # Un solo Mac: «Construir» ya arranca la app en macos-latest y GitHub da pocas máquinas Mac.
           - os: macos-15
             so: macos
             forma: DMG
             archivo: Shinobi-Karaoke-Mac-chip-Apple.dmg
-            informativa: false
-          - os: ubuntu-24.04
-            so: linux
-            forma: .deb
-            archivo: shinobi-karaoke-linux-x64.deb
-            informativa: false
-          - os: ubuntu-26.04
-            so: linux
-            forma: .deb
-            archivo: shinobi-karaoke-linux-x64.deb
-            informativa: true
-          - os: ubuntu-24.04
-            so: linux
-            forma: AppImage
-            archivo: Shinobi-Karaoke-Linux-x64.AppImage
-            informativa: false
     defaults:
       run:
         shell: bash
@@ -335,7 +268,7 @@ jobs:
             npm run test:paquete
             if ($LASTEXITCODE -ne 0) { throw 'Falló el humo de NSIS' }
             if (Test-Path -LiteralPath $config) { throw "Ya existía $config" }
-            node scripts/humo-instalador.mjs datos
+            node scripts/humo-instalador.mjs
             if ($LASTEXITCODE -ne 0) { throw 'Falló el arranque con la ruta de datos real' }
             $hash = (Get-FileHash -LiteralPath $config -ErrorAction Stop).Hash
           } finally {
@@ -368,59 +301,12 @@ jobs:
           node scripts/verificar-paquete.mjs "$paquete"
           spctl --assess --type execute -vv "$paquete" || true
           SHINOBI_PAQUETE_BIN="$paquete/Contents/MacOS/Shinobi Karaoke" npm run test:paquete
-      - name: Instalar, probar y retirar .deb
-        if: matrix.forma == '.deb'
-        id: deb
-        run: |
-          test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)" = 1
-          sudo apt-get install -y "./release/$ARCHIVO"
-          trap 'sudo apt-get remove -y shinobi-karaoke' EXIT
-          test -f /etc/apparmor.d/shinobi-karaoke
-          export SHINOBI_PAQUETE_BIN
-          SHINOBI_PAQUETE_BIN=$(realpath "$(command -v shinobi-karaoke)")
-          xvfb-run --auto-servernum npm run test:paquete
-          config="${XDG_DATA_HOME:-$HOME/.local/share}/shinobi-karaoke/config.json"
-          test ! -e "$config"
-          xvfb-run --auto-servernum node scripts/humo-instalador.mjs deb
-          hash=$(sha256sum "$config")
-          sudo apt-get remove -y shinobi-karaoke
-          trap - EXIT
-          test ! -e "$SHINOBI_PAQUETE_BIN"
-          test "$(sha256sum "$config")" = "$hash"
-      - name: Probar AppImage con la restricción activa (A)
-        if: matrix.forma == 'AppImage'
-        id: appimage_a
-        env:
-          SHINOBI_ESPERA_SIN_SANDBOX: "1"
-        run: |
-          test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)" = 1
-          chmod +x "release/$ARCHIVO"
-          SHINOBI_PAQUETE_BIN="$PWD/release/$ARCHIVO" xvfb-run --auto-servernum node scripts/humo-instalador.mjs appimage
-      - name: Probar AppImage con la restricción desactivada (B)
-        if: ${{ !cancelled() && (steps.appimage_a.outcome == 'success' || steps.appimage_a.outcome == 'failure') }}
-        id: appimage_b
-        run: |
-          clave=kernel.apparmor_restrict_unprivileged_userns
-          anterior=$(sysctl -n "$clave")
-          trap 'sudo sysctl -w "$clave=$anterior"' EXIT
-          sudo sysctl -w "$clave=0"
-          chmod +x "release/$ARCHIVO"
-          SHINOBI_PAQUETE_BIN="$PWD/release/$ARCHIVO" xvfb-run --auto-servernum node scripts/humo-instalador.mjs appimage
       - name: Resumir nivel de prueba y limitaciones
         if: always()
         env:
           RUNNER_ETIQUETA: ${{ matrix.os }}
-          INFORMATIVA: ${{ matrix.informativa }}
           RESULTADO_NSIS: ${{ steps.nsis.outcome }}
           RESULTADO_DMG: ${{ steps.dmg.outcome }}
-          RESULTADO_DEB: ${{ steps.deb.outcome }}
-          SANDBOX_DEB: ${{ steps.deb.outputs.sandbox }}
-          RESULTADO_A: ${{ steps.appimage_a.outcome }}
-          RESULTADO_B: ${{ steps.appimage_b.outcome }}
-          SANDBOX_A: ${{ steps.appimage_a.outputs.sandbox }}
-          SANDBOX_B: ${{ steps.appimage_b.outputs.sandbox }}
-          FUSE_A: ${{ steps.appimage_a.outputs.fuse }}
-          FUSE_B: ${{ steps.appimage_b.outputs.fuse }}
         run: |
           node --input-type=module <<'NODE'
           import { createHash } from 'node:crypto'
@@ -437,24 +323,15 @@ jobs:
             sha = hash.digest('hex')
           }
           const filas = []
-          function fila(forma, resultado, nivel, sandbox = '—', fuse = '—') {
+          function fila(resultado, nivel) {
             const alcanzado = resultado === 'success' ? nivel : 'Desempaquetada probada en construir'
-            const nota = e.INFORMATIVA === 'true' ? ' (informativa)' : ''
-            filas.push(`| ${forma} | ${e.RUNNER_ETIQUETA} | ${alcanzado}${nota} | ${mb} | ${sha} | ${sandbox || 'Sin medir'} | ${fuse || 'Sin medir'} |`)
+            filas.push(`| ${e.FORMA} | ${e.RUNNER_ETIQUETA} | ${alcanzado} | ${mb} | ${sha} |`)
           }
-          if (e.FORMA === 'NSIS') fila(e.FORMA, e.RESULTADO_NSIS, 'Instalación probada')
-          if (e.FORMA === 'DMG') fila(e.FORMA, e.RESULTADO_DMG, 'Instalación parcial')
-          if (e.FORMA === '.deb') fila(e.FORMA, e.RESULTADO_DEB, 'Instalación probada', e.SANDBOX_DEB)
-          if (e.FORMA === 'AppImage') {
-            for (const pasada of ['A', 'B']) {
-              const fuse = e[`FUSE_${pasada}`]
-              fila(`AppImage (${pasada})`, e[`RESULTADO_${pasada}`],
-                fuse === 'sí' ? 'Ejecución directa' : 'Ejecución extraída', e[`SANDBOX_${pasada}`], fuse)
-            }
-          }
+          if (e.FORMA === 'NSIS') fila(e.RESULTADO_NSIS, 'Instalación probada')
+          if (e.FORMA === 'DMG') fila(e.RESULTADO_DMG, 'Instalación parcial')
           appendFileSync(e.GITHUB_STEP_SUMMARY, [
-            '| Forma | Runner | Nivel | MB | SHA-256 | `--no-sandbox` | FUSE |',
-            '|---|---|---|---:|---|---|---|',
+            '| Forma | Runner | Nivel | MB | SHA-256 |',
+            '|---|---|---|---:|---|',
             ...filas,
             '',
             'Sin probar: SmartScreen, Gatekeeper con cuarentena, macOS 14 y primer arranque con el motor real.',
@@ -465,7 +342,6 @@ jobs:
   preparar-publicacion:
     name: Preparar publicación
     needs: [comprobar-version, construir, probar-instalador]
-    if: github.event_name != 'schedule' && needs.comprobar-version.outputs.construir == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -588,14 +464,12 @@ jobs:
           gh release create "${args[@]}" \
             Shinobi-Karaoke-Windows-x64.exe \
             Shinobi-Karaoke-Mac-chip-Apple.dmg \
-            Shinobi-Karaoke-Linux-x64.AppImage \
-            shinobi-karaoke-linux-x64.deb \
             SHA256SUMS.txt
       - name: Comprobar los recursos subidos
         working-directory: publicacion
         run: |
           gh release view "$ETIQUETA" --json assets --jq '.assets[] | "\(.name) \(.size)"' | sort > subidos.txt
-          for archivo in Shinobi-Karaoke-Windows-x64.exe Shinobi-Karaoke-Mac-chip-Apple.dmg Shinobi-Karaoke-Linux-x64.AppImage shinobi-karaoke-linux-x64.deb SHA256SUMS.txt; do
+          for archivo in Shinobi-Karaoke-Windows-x64.exe Shinobi-Karaoke-Mac-chip-Apple.dmg SHA256SUMS.txt; do
             echo "$archivo $(stat -c %s "$archivo")"
           done | sort > locales.txt
           diff locales.txt subidos.txt
@@ -621,130 +495,4 @@ jobs:
             echo "- Enlace: $SERVIDOR/$GH_REPO/releases/tag/$ETIQUETA"
             echo "- Estado: $ESTADO"
             echo "- Tipo: $tipo"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  # Canal de compilaciones de desarrollo (ADR 0020, fase 10 §4). Sin permisos de escritura.
-  preparar-desarrollo:
-    name: Preparar compilación de desarrollo
-    needs: [comprobar-version, construir, probar-instalador]
-    if: needs.comprobar-version.outputs.desarrollo != 'omitir' && needs.comprobar-version.outputs.construir == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    env:
-      VERSION: ${{ needs.comprobar-version.outputs.version }}
-      COMPILACION: ${{ needs.comprobar-version.outputs.compilacion }}
-      COMMIT_CONSTRUIDO: ${{ needs.comprobar-version.outputs.sha }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.comprobar-version.outputs.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: app/.nvmrc
-      - name: Identificar artefactos
-        id: artefactos
-        run: echo "patron=shinobi-karaoke-${VERSION}-${COMMIT_CONSTRUIDO:0:7}-*" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: ${{ steps.artefactos.outputs.patron }}
-          merge-multiple: true
-          path: entrada
-      # Solo lectura de un repositorio público, con el GITHUB_TOKEN. Sin canal configurado no se consulta.
-      - name: Buscar la compilación anterior del canal
-        if: needs.comprobar-version.outputs.configurado == 'true'
-        id: anterior
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO_COMPILACIONES: ${{ vars.COMPILACIONES_REPO }}
-        run: |
-          etiqueta=$(gh release list -R "$REPO_COMPILACIONES" --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')
-          anterior="${etiqueta#build-}"
-          if [[ -n "$anterior" && ! "$anterior" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::warning::La última Release del canal («$etiqueta») no tiene el formato build-<sha>; se omite «Cambios desde…»."
-            anterior=
-          fi
-          echo "sha=$anterior" >> "$GITHUB_OUTPUT"
-      - name: Renombrar los instaladores, generar las sumas y componer las notas
-        env:
-          ANTERIOR: ${{ steps.anterior.outputs.sha }}
-        run: |
-          node app/scripts/preparar-publicacion.mjs --canal desarrollo \
-            --entrada entrada --salida publicacion --version "$VERSION" \
-            --compilacion "$COMPILACION" --sha "$COMMIT_CONSTRUIDO" --anterior "$ANTERIOR" \
-            --ejecucion "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          (cd publicacion && sha256sum -c SHA256SUMS.txt)
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: compilacion-${{ needs.comprobar-version.outputs.compilacion }}
-          path: publicacion/*
-          retention-days: 14
-          if-no-files-found: error
-
-  # Único trabajo con el secreto del canal. Sin checkout, sin npm y sin node: solo gh y jq sobre
-  # el artefacto ya preparado. Un token caducado o sin permiso hace fallar el trabajo (ADR 0020 §6).
-  publicar-desarrollo:
-    name: Publicar en el canal de desarrollo
-    needs: [comprobar-version, preparar-desarrollo]
-    if: needs.comprobar-version.outputs.desarrollo == 'publicar'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    env:
-      GH_TOKEN: ${{ secrets.COMPILACIONES_TOKEN }}
-      GH_REPO: ${{ vars.COMPILACIONES_REPO }}
-      SHA: ${{ needs.comprobar-version.outputs.sha }}
-      COMPILACION: ${{ needs.comprobar-version.outputs.compilacion }}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: compilacion-${{ needs.comprobar-version.outputs.compilacion }}
-          path: publicacion
-      - name: Comprobar si build-<sha> ya existe
-        id: existe
-        run: |
-          if error=$(gh release view "build-$SHA" 2>&1 > /dev/null); then
-            echo "existe=true" >> "$GITHUB_OUTPUT"
-          elif [[ "$error" == *"release not found"* ]]; then
-            echo "existe=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::No se pudo consultar el canal de desarrollo: $error"
-            exit 1
-          fi
-      - name: Avisar de que otra ejecución se adelantó
-        if: steps.existe.outputs.existe == 'true'
-        run: |
-          echo "::notice::build-$SHA ya existe en $GH_REPO; no se crea nada."
-          echo "Sin cambios: \`build-$SHA\` ya existe en el canal de desarrollo." >> "$GITHUB_STEP_SUMMARY"
-      - name: Crear la Release en borrador con sus recursos
-        if: steps.existe.outputs.existe != 'true'
-        working-directory: publicacion
-        run: |
-          mapfile -t instaladores < <(jq -r '.archivos[]' datos.json)
-          test "${#instaladores[@]}" -eq 4
-          gh release create "build-$SHA" --draft --title "$COMPILACION" --notes-file notas.md \
-            "${instaladores[@]}" SHA256SUMS.txt
-      - name: Comprobar los recursos subidos
-        if: steps.existe.outputs.existe != 'true'
-        working-directory: publicacion
-        run: |
-          gh release view "build-$SHA" --json assets --jq '.assets[] | "\(.name) \(.size)"' | sort > subidos.txt
-          { jq -r '.archivos[]' datos.json; echo SHA256SUMS.txt; } | while read -r archivo; do
-            echo "$archivo $(stat -c %s "$archivo")"
-          done | sort > locales.txt
-          diff locales.txt subidos.txt
-      - name: Publicar como la última compilación
-        if: steps.existe.outputs.existe != 'true'
-        run: gh release edit "build-$SHA" --draft=false --latest
-      - name: Resumir
-        if: steps.existe.outputs.existe != 'true'
-        env:
-          SERVIDOR: ${{ github.server_url }}
-        run: |
-          {
-            echo "## Compilación $COMPILACION publicada"
-            echo
-            echo "- Enlace: $SERVIDOR/$GH_REPO/releases/tag/build-$SHA"
           } >> "$GITHUB_STEP_SUMMARY"

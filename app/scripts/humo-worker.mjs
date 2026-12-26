@@ -14,11 +14,7 @@ const recursos = resolve(
       : join(
           app,
           'release',
-          mac
-            ? 'mac-arm64/Shinobi Karaoke.app/Contents/Resources'
-            : windows
-              ? 'win-unpacked/resources'
-              : 'linux-unpacked/resources'
+          mac ? 'mac-arm64/Shinobi Karaoke.app/Contents/Resources' : 'win-unpacked/resources'
         ))
 )
 const worker = join(recursos, 'worker')

@@ -1,4 +1,4 @@
-**¿Qué archivo descargo?** Windows: `Shinobi-Karaoke-Windows-x64.exe` · Mac con chip Apple y macOS 14 o posterior: `Shinobi-Karaoke-Mac-chip-Apple.dmg` · Linux: `shinobi-karaoke-linux-x64.deb` (Ubuntu, Debian, Linux Mint) o `Shinobi-Karaoke-Linux-x64.AppImage` (otras distribuciones).
+**¿Qué archivo descargo?** Windows: `Shinobi-Karaoke-Windows-x64.exe` · Mac con chip Apple y macOS 14 o posterior: `Shinobi-Karaoke-Mac-chip-Apple.dmg`.
 
 Los Mac con procesador Intel no son compatibles por ahora. Los archivos **Source code** son el código fuente, no la app.
 

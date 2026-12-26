@@ -352,7 +352,7 @@ describe('B6 / B6b: equipo no compatible', () => {
     await asentar()
     expect(titulo('Tu equipo no es compatible todavía')).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'solo existe para Windows 10/11 y Linux con procesador de 64 bits (x64) y para Mac con chip Apple y macOS 14 o posterior.'
+      'solo existe para Windows 10/11 con procesador de 64 bits (x64) y para Mac con chip Apple y macOS 14 o posterior.'
     )
     expect(screen.getByText('Tu equipo: Linux · procesador ARM de 64 bits')).toBeInTheDocument()
     expect(screen.getByText(/ábrenos una incidencia en la web del proyecto/)).toBeInTheDocument()

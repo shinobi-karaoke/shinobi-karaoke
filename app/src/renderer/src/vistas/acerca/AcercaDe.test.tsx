@@ -145,18 +145,6 @@ describe('AcercaDe', () => {
       copia: 'Shinobi Karaoke 0.3.0-1302 (publicada, commit 3f9c2a1)'
     },
     {
-      nombre: 'desarrollo',
-      info: {
-        ...info,
-        version: '0.2.0-alpha.3',
-        compilacion: { canal: 'desarrollo', numero: 1260, commit: SHA }
-      },
-      version: /Versión 0\.2\.0-alpha\.3-1260 · Software libre/,
-      canal:
-        'Compilación de desarrollo: no es una versión publicada y puede fallar. · commit 3f9c2a1',
-      copia: 'Shinobi Karaoke 0.2.0-alpha.3-1260 (desarrollo, commit 3f9c2a1)'
-    },
-    {
       nombre: 'local con commit',
       info: { ...info, compilacion: { canal: 'local', numero: null, commit: SHA } },
       version: /Versión 0\.1\.0 · Software libre/,

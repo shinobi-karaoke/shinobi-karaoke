@@ -307,12 +307,7 @@ const ALTO_MINIMO_VENTANA = 576
 
 /** Icono de las ventanas (`undefined` donde lo da el ejecutable o el bundle). */
 function iconoVentanas(): string | undefined {
-  return rutaIcono({
-    empaquetada: app.isPackaged,
-    plataforma: process.platform,
-    dirApp: app.getAppPath(),
-    dirRecursos: process.resourcesPath
-  })
+  return rutaIcono(app.isPackaged, app.getAppPath())
 }
 
 /** Errores de la interfaz hacia `app.log` (0396); existe cuando arranca la app. */

@@ -63,7 +63,7 @@ Shinobi Karaoke nace como un pasatiempo, **sin ánimo de lucro**: sin suscripcio
 
 ### Créditos
 
-Creado por **Diego Jimenez** (Gogo677) y **Gilberto Monroy** (GilSensei).
+Creado por **Diego Jimenez** ([Gogo677](https://github.com/Gogo677)) y **Gilberto Monroy** ([GilSensei](https://github.com/GilbertoMonroy67)).
 
 Se apoya en el trabajo de otros proyectos libres, reunidos en [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 

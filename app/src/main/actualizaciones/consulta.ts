@@ -105,12 +105,9 @@ export interface Enlaces {
 }
 
 /** Nombre del instalador de este sistema (`app/electron-builder.yml`). */
-export function archivoDeSistema(plataforma: string, appimage: boolean): string | null {
+export function archivoDeSistema(plataforma: string): string | null {
   if (plataforma === 'win32') return 'Shinobi-Karaoke-Windows-x64.exe'
   if (plataforma === 'darwin') return 'Shinobi-Karaoke-Mac-chip-Apple.dmg'
-  if (plataforma === 'linux') {
-    return appimage ? 'Shinobi-Karaoke-Linux-x64.AppImage' : 'shinobi-karaoke-linux-x64.deb'
-  }
   return null
 }
 
@@ -118,11 +115,10 @@ export function archivoDeSistema(plataforma: string, appimage: boolean): string 
 export function construirEnlaces(
   version: string,
   recursos: readonly string[],
-  plataforma: string,
-  appimage: boolean
+  plataforma: string
 ): Enlaces {
   const novedades = `${URL_PROYECTO}/releases/tag/v${version}`
-  const archivo = archivoDeSistema(plataforma, appimage)
+  const archivo = archivoDeSistema(plataforma)
   if (archivo && recursos.includes(archivo)) {
     return {
       novedades,

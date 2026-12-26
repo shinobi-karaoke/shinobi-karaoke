@@ -12,8 +12,6 @@ asar: true
 npmRebuild: false
 publish: null
 forceCodeSigning: false
-toolsets:
-  appimage: '1.0.3'
 electronFuses:
   runAsNode: false
   enableCookieEncryption: false
@@ -50,8 +48,6 @@ extraResources:
     filter:
       - uv
       - uv.exe
-  - from: build/icon.png
-    to: icon.png
 win:
   target:
     - target: nsis
@@ -78,18 +74,3 @@ mac:
   notarize: false
 dmg:
   sign: false
-linux:
-  target:
-    - target: AppImage
-      arch:
-        - x64
-    - target: deb
-      arch:
-        - x64
-  executableName: shinobi-karaoke
-  category: AudioVideo
-  artifactName: Shinobi-Karaoke-Linux-x64.${ext}
-deb:
-  maintainer: Shinobi Karaoke <shinobi-karaoke@users.noreply.github.com>
-  artifactName: shinobi-karaoke-linux-x64.${ext}
-  packageName: shinobi-karaoke

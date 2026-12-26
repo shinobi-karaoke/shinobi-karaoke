@@ -39,7 +39,7 @@ export function BloqueActualizaciones({ info }: { info: InfoSistema }) {
     return (
       <div className={estilos.actualizaciones}>
         {titulo}
-        <p className={estilos.ayudaAct}>{estado.canal === 'desarrollo' ? T.desarrollo : T.local}</p>
+        <p className={estilos.ayudaAct}>{T.local}</p>
       </div>
     )
   }

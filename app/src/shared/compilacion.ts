@@ -2,7 +2,7 @@
 import { z } from 'zod'
 
 export const compilacionSchema = z.object({
-  canal: z.enum(['publicada', 'desarrollo', 'local']),
+  canal: z.enum(['publicada', 'local']),
   numero: z.number().int().min(1).nullable(),
   commit: z.string().nullable()
 })
