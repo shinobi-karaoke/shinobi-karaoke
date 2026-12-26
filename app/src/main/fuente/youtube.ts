@@ -13,6 +13,7 @@ import {
   type OrigenDato,
   type OrigenMetadatos,
   type MetadatosEditables,
+  type OpcionesConfirmarFuente,
   type PropuestaDatos,
   type ResultadoInfoYoutube,
   type ValoresDatosIpc
@@ -446,7 +447,11 @@ export class ServicioYoutube {
    * Usa lo último consultado de ese vídeo (propuesta, miniatura y duración); sin consulta, la duración de
    * la lista o 1 ms (la descarga la corrige). El aviso legal de YouTube debe estar aceptado.
    */
-  async crearDeLote(idVideo: string, metadatos: MetadatosEditables): Promise<ResumenCancion> {
+  async crearDeLote(
+    idVideo: string,
+    metadatos: MetadatosEditables,
+    instrumental?: boolean
+  ): Promise<ResumenCancion> {
     if (this.deps.config.obtener().aviso_youtube_aceptado === null) {
       throw argumentos('Falta aceptar el aviso legal de YouTube.')
     }
@@ -472,7 +477,8 @@ export class ServicioYoutube {
           album,
           duracion_ms: Math.max(1, Math.round(duracionS * 1000)),
           ...(origen ? { origen } : {})
-        }
+        },
+        instrumental
       )
     } catch (e) {
       throw this.aErrorYoutube(e, 'crear-de-lote')
@@ -525,7 +531,7 @@ export class ServicioYoutube {
   async confirmar(
     consultaId: string,
     metadatos: MetadatosEditables,
-    opciones?: { cancionId: string }
+    opciones?: OpcionesConfirmarFuente
   ): Promise<ResumenCancion> {
     this.purgar()
     const consulta = this.consultas.get(consultaId)
@@ -547,7 +553,7 @@ export class ServicioYoutube {
     }
     consulta.confirmando = true
     try {
-      const resumen = opciones
+      const resumen = opciones?.cancionId
         ? await this.sustituir(opciones.cancionId, consulta, datos)
         : await this.crear(
             {
@@ -555,7 +561,8 @@ export class ServicioYoutube {
               urlCanonica: consulta.urlCanonica,
               miniatura: consulta.miniatura
             },
-            datos
+            datos,
+            opciones?.instrumental
           )
       this.consultas.delete(consultaId)
       return resumen
@@ -610,7 +617,8 @@ export class ServicioYoutube {
 
   private async crear(
     consulta: { idVideo: string; urlCanonica: string; miniatura: Buffer | null },
-    metadatos: DatosNuevaCancion['metadatos']
+    metadatos: DatosNuevaCancion['metadatos'],
+    instrumental?: boolean
   ): Promise<ResumenCancion> {
     const { biblioteca } = this.deps
     let resumen = await biblioteca.crear({
@@ -622,7 +630,8 @@ export class ServicioYoutube {
         youtube_id: consulta.idVideo,
         mezcla: MEZCLA,
         miniatura: null,
-        ganancia_db: 0
+        ganancia_db: 0,
+        ...(instrumental ? { instrumental: true as const } : {})
       },
       pasos: {
         fuente: { estado: 'pendiente', actualizado: this.ahora().toISOString(), error: null }

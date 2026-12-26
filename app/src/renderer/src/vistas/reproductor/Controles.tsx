@@ -39,6 +39,8 @@ interface Props {
   posicionMs: number
   duracionMs: number
   vozDisponible: boolean
+  /** Canción instrumental: el control de voz guía no aparece. */
+  sinVoz?: boolean
   modo: ModoAudio
   volumen: Volumen
   actuar(accion: AccionReproductor): void
@@ -75,6 +77,7 @@ export function Controles({
   posicionMs,
   duracionMs,
   vozDisponible,
+  sinVoz = false,
   modo,
   volumen,
   actuar,
@@ -216,7 +219,7 @@ export function Controles({
             {listo && !sonando && <span className="t-pequeno">{R.pausa}</span>}
           </div>
           <div className={estilos.grupo}>
-            {modo === 'karaoke' && (
+            {modo === 'karaoke' && !sinVoz && (
               <div
                 className={`${estilos.grupo} ${estilos.voz} ${vozSilenciada ? estilos.atenuado : ''}`}
               >

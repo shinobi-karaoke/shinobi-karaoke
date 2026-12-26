@@ -301,6 +301,17 @@ export function Progreso({ id }: { id: string }) {
   if (trabajoSep?.modo) vistoSep.current.modo = trabajoSep.modo
   if (trabajoSep?.dispositivo) vistoSep.current.dispositivo = trabajoSep.dispositivo
 
+  // Instrumental (ADR 0035): con el audio listo no hay nada que separar; se pasa a la letra.
+  const saltarALetra =
+    datos.resumen?.sinVoz === true &&
+    datos.resumen.pasos?.fuente.estado === 'completado' &&
+    datos.resumen.pasos.separacion.estado === 'completado' &&
+    !trabajo &&
+    !trabajoSep
+  useEffect(() => {
+    if (saltarALetra) ir({ tipo: 'cancion', id, paso: 'letra' })
+  }, [saltarALetra, id, ir])
+
   // La barra no retrocede y los MB descargados se recuerdan para mostrarlos al completar.
   if (trabajo && progreso?.fase === 'descargando' && progreso.valor !== null) {
     if (piso.current?.trabajo !== trabajo.id || progreso.valor > piso.current.valor) {

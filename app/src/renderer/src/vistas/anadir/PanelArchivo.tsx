@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react'
 import { Check } from 'lucide-react'
 import type { ImportacionLeidaIpc, LecturaLoteIpc } from '@shared/ipc'
 import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
@@ -15,7 +15,8 @@ import { CamposDatos, metadatosParaIpc, type ValoresDatos } from './CamposDatos'
 import { AvisoLarga } from './AvisoLarga'
 import { tablaDeArchivos, type TablaLote } from './lote/modelo'
 import { LOTE } from './lote/textosLote'
-import { TEXTO, textoLeido } from './textos'
+import { TEXTO, TIPO, textoLeido } from './textos'
+import type { PropsPasoAnadir } from './eleccion'
 import estilos from './anadir.module.css'
 import { copiarDetalles } from '../../soporte/detalles'
 import { abrirImportarPaquete } from '../biblioteca/paquete/almacen'
@@ -54,7 +55,7 @@ const nombreDeEntrada = (e: EntradaArchivo): string =>
 const hayCapaAbierta = (): boolean =>
   document.querySelector('[aria-modal="true"], [role="menu"]') !== null
 
-interface PanelArchivoProps {
+interface PanelArchivoProps extends PropsPasoAnadir {
   /** Archivo arrastrado sobre la Biblioteca: empieza la lectura sin más pasos. */
   archivoInicial?: string
   /** Canción existente cuya fuente se sustituye ("Usar otro enlace"/"Elegir otro archivo"). */
@@ -77,7 +78,12 @@ export function PanelArchivo({
   iniciales,
   restaurar,
   rutasIniciales,
-  alLote
+  alLote,
+  paso,
+  tipo: tipoAudio,
+  alElegir,
+  alOcupar,
+  alAtras
 }: PanelArchivoProps) {
   const { ir } = useNavegacion()
   // Lo recuperado de Ajustes (lectura sin consumir: sobrevive a un doble montaje).
@@ -314,14 +320,25 @@ export function PanelArchivo({
 
   // Foco: título seleccionado al leer; mensaje al fallar; "Cancelar" al empezar a leer.
   const tipo = estado.tipo
+  const ocupado = tipo === 'leyendo' || tipo === 'leyendoLote'
+  useLayoutEffect(() => {
+    alOcupar(ocupado)
+    return () => alOcupar(false)
+  }, [alOcupar, ocupado])
+  const nombreLeido = estado.tipo === 'leido' ? estado.datos.nombre : null
+  useLayoutEffect(() => {
+    alElegir(nombreLeido === null ? null : { nombre: nombreLeido })
+    return () => alElegir(null)
+  }, [alElegir, nombreLeido])
   useEffect(() => {
     if (tipo === 'leido') {
+      if (paso !== 'datos') return
       refTitulo.current?.focus()
       refTitulo.current?.select()
     } else if (tipo === 'error') refError.current?.focus()
     else if (tipo === 'leyendo' || tipo === 'leyendoLote')
       document.getElementById('anadir-cancelar-lectura')?.focus()
-  }, [tipo])
+  }, [tipo, paso])
 
   const continuar = async () => {
     if (estado.tipo !== 'leido' || enviando) return
@@ -337,7 +354,11 @@ export function PanelArchivo({
       const resumen = await window.shinobi.fuente.confirmarArchivo(
         estado.datos.importacionId,
         metadatosParaIpc(valores),
-        iniciales ? { cancionId: iniciales.cancionId } : undefined
+        iniciales
+          ? { cancionId: iniciales.cancionId }
+          : tipoAudio === 'instrumental'
+            ? { instrumental: true }
+            : undefined
       )
       ref.current.pendiente = null
       olvidarBorrador()
@@ -346,6 +367,15 @@ export function PanelArchivo({
       setErrorConfirmar(comoErrorVista(err))
       setEnviando(false)
     }
+  }
+
+  /** [Cambiar]: suelta lo leído y vuelve a la zona; el tipo de audio se conserva. */
+  const cambiarFuente = () => {
+    const id = ref.current.pendiente
+    ref.current.pendiente = null
+    if (id) void window.shinobi.fuente.descartarImportacion(id).catch(() => {})
+    setErrorConfirmar(null)
+    setEstado({ tipo: 'vacio' })
   }
 
   const cancelar = () => ir({ tipo: 'biblioteca' })
@@ -457,6 +487,20 @@ export function PanelArchivo({
     const { datos } = estado
     const duracion = formatearDuracion(datos.duracionMs) ?? ''
     const err = errorConfirmar
+    if (paso === 'fuente') {
+      return (
+        <section aria-label={TIPO.fuenteElegida} className={estilos.formulario}>
+          <h2 className="t-subtitulo">{TIPO.fuenteElegida}</h2>
+          <div className={estilos.resumen}>
+            <div className={estilos.datosResumen}>
+              <span className={estilos.nombre}>{datos.nombre}</span>
+              <span>{duracion}</span>
+            </div>
+            <Boton onClick={cambiarFuente}>{TIPO.cambiar}</Boton>
+          </div>
+        </section>
+      )
+    }
     return (
       <form
         className={estilos.formulario}
@@ -490,12 +534,15 @@ export function PanelArchivo({
           <AvisoBusqueda
             alCambiar={() => {
               const entrada = entradaActual.current
-              if (entrada) guardarBorrador({ origen: 'archivo', ...entrada, valores })
+              if (entrada)
+                guardarBorrador({ origen: 'archivo', ...entrada, valores, tipo: tipoAudio })
               ir({ tipo: 'ajustes', origen: { tipo: 'anadir' }, seccion: 'preparacion' })
             }}
           />
         )}
-        {datos.larga && <AvisoLarga duracion={duracion} duracionMs={datos.duracionMs} />}
+        {datos.larga && tipoAudio !== 'instrumental' && (
+          <AvisoLarga duracion={duracion} duracionMs={datos.duracionMs} />
+        )}
         {err && (
           <AvisoEnLinea
             tipo="error"
@@ -511,6 +558,11 @@ export function PanelArchivo({
           </AvisoEnLinea>
         )}
         <div className={estilos.acciones}>
+          {!iniciales && (
+            <Boton className={estilos.atras} onClick={alAtras}>
+              {TIPO.atras}
+            </Boton>
+          )}
           <Boton variante="fantasma" onClick={cancelar}>
             {TEXTO.cancelar}
           </Boton>

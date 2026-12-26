@@ -16,6 +16,7 @@ import {
   type LecturaLoteIpc,
   type ListaYoutubeIpc,
   type LoteIpc,
+  type OpcionesConfirmarFuente,
   type resultadoLoteSchema,
   type InfoYoutubeIpc,
   type EstadoRuntimeIpc,
@@ -140,7 +141,7 @@ export interface FuenteIpc {
   confirmar(
     id: string,
     metadatos: MetadatosEditables,
-    opciones?: { cancionId: string }
+    opciones?: OpcionesConfirmarFuente
   ): Promise<ResumenCancion>
   descartar(id: string): Promise<void>
 }
@@ -166,7 +167,7 @@ export interface YoutubeIpc {
   confirmar(
     consultaId: string,
     metadatos: MetadatosEditables,
-    opciones?: { cancionId: string }
+    opciones?: OpcionesConfirmarFuente
   ): Promise<ResumenCancion>
   reintentar(cancionId: string): Promise<void>
 }
@@ -952,7 +953,7 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     ),
     [CANALES.fuente.confirmarArchivo]: envolver(
       CANALES.fuente.confirmarArchivo,
-      async (id, metadatos, opciones?: { cancionId: string }) =>
+      async (id, metadatos, opciones?: OpcionesConfirmarFuente) =>
         aRenderer(await fuente.confirmar(id, metadatos, opciones))
     ),
     [CANALES.fuente.descartarImportacion]: envolver(CANALES.fuente.descartarImportacion, (id) =>
@@ -966,7 +967,7 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     ),
     [CANALES.fuente.confirmarYoutube]: envolver(
       CANALES.fuente.confirmarYoutube,
-      async (id, metadatos, opciones?: { cancionId: string }) =>
+      async (id, metadatos, opciones?: OpcionesConfirmarFuente) =>
         aRenderer(await youtube().confirmar(id, metadatos, opciones))
     ),
     [CANALES.fuente.reintentar]: envolver(CANALES.fuente.reintentar, async (id) => {

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, normalize } from 'node:path'
 import {
+  esInstrumental,
   esRutaDeAudio,
   NOMBRES_PASO,
   claveTexto,
@@ -47,6 +48,18 @@ import {
 
 const MODULO = 'biblioteca'
 const CONCURRENCIA = 32
+/**
+ * Una canción instrumental no debe nada a la separación: sin intento en marcha ni fallo que contar, el paso
+ * consta como hecho (al añadirla, y al cancelar «Tiene voz: separarla…»). Modifica y devuelve la canción.
+ */
+function separacionDeInstrumental(cancion: Cancion): Cancion {
+  const paso = cancion.pasos.separacion
+  if (esInstrumental(cancion) && (paso.estado === 'pendiente' || paso.estado === 'interrumpido')) {
+    cancion.pasos.separacion = { estado: 'completado', actualizado: paso.actualizado, error: null }
+  }
+  return cancion
+}
+
 const PISTAS_POR_DEFECTO = ['pistas/voz.flac', 'pistas/instrumental.flac']
 
 export interface OpcionesServicioBiblioteca {
@@ -296,6 +309,7 @@ export class ServicioBiblioteca {
   rutaVozSeparada(id: string): string | null {
     const cancion = this.indice.get(id)?.cancion
     if (!cancion) return null
+    if (esInstrumental(cancion)) return null
     if (cancion.pistas) {
       return esRutaDeAudio('voz', cancion.pistas.voz) ? cancion.pistas.voz : null
     }
@@ -415,6 +429,7 @@ export class ServicioBiblioteca {
       }
       const candidata = structuredClone(previa) as Cancion
       candidata.fuente = structuredClone(datos.fuente)
+      if (esInstrumental(previa)) candidata.fuente.instrumental = true
       candidata.metadatos = structuredClone(datos.metadatos)
       candidata.pasos.fuente = {
         estado: 'completado',
@@ -733,7 +748,7 @@ export class ServicioBiblioteca {
   /** Valida la canción completa; lanza ErrorBiblioteca si no es válida. */
   private validar(candidata: unknown): Cancion {
     try {
-      return migrarCancion(candidata)
+      return separacionDeInstrumental(migrarCancion(candidata))
     } catch (e) {
       throw new ErrorBiblioteca(
         'ARGUMENTOS_NO_VALIDOS',
@@ -925,6 +940,7 @@ export class ServicioBiblioteca {
         p.actualizado = marca
       }
     }
+    separacionDeInstrumental(copia)
     const ruta = join(carpeta, 'cancion.json')
     try {
       await escribirJsonAtomico(ruta, copia)
@@ -940,6 +956,11 @@ export class ServicioBiblioteca {
   }
 
   private async detectarDanada(carpeta: string, cancion: Cancion): Promise<MotivoDanada | null> {
+    if (esInstrumental(cancion)) {
+      if (cancion.pasos.fuente.estado !== 'completado') return null
+      const mezcla = rutaInterna(carpeta, cancion.fuente.mezcla)
+      return mezcla && (await existe(mezcla)) ? null : 'pistas'
+    }
     if (cancion.pasos.separacion.estado !== 'completado') return null
     const relativas = cancion.pistas
       ? [cancion.pistas.voz, cancion.pistas.instrumental]

@@ -11,6 +11,7 @@ import {
   VERSION_ESQUEMA_CANCION,
   claveTexto,
   crearIndiceCatalogo,
+  esInstrumental,
   migrarCancion,
   migrarCatalogo,
   resolverApariencia,
@@ -351,7 +352,11 @@ function comoBorradorSinAudio(
   d: { mezcla: boolean; pistas: boolean; miniatura: boolean }
 ): Cancion {
   const r = structuredClone(c)
-  if (!d.pistas && (r.pistas !== null || r.pasos.separacion.estado === 'completado')) {
+  if (
+    !d.pistas &&
+    !esInstrumental(r) &&
+    (r.pistas !== null || r.pasos.separacion.estado === 'completado')
+  ) {
     r.pistas = null
     r.pasos.separacion = pasoPendiente()
     r.estado = 'borrador'
@@ -375,7 +380,10 @@ function fusionarLigero(local: Cancion, importada: Cancion): Cancion {
   r.pistas = structuredClone(local.pistas)
   r.pasos = { ...r.pasos, fuente: local.pasos.fuente, separacion: local.pasos.separacion }
   r.metadatos = { ...r.metadatos, duracion_ms: local.metadatos.duracion_ms }
-  if (local.pistas === null || local.pasos.separacion.estado !== 'completado') {
+  if (
+    !esInstrumental(local) &&
+    (local.pistas === null || local.pasos.separacion.estado !== 'completado')
+  ) {
     r.estado = 'borrador'
     delete r.modalidad
   }
@@ -428,7 +436,7 @@ export async function importarPaquete(
 
   // 2. Espacio: lo que se va a extraer frente al espacio libre de la biblioteca.
   const necesario = acciones.reduce((t, a) => {
-    const ligeroSobreLocal = a.modo === 'sustituir' && !tienePistas(a.cm)
+    const ligeroSobreLocal = a.modo === 'sustituir' && !tieneAudio(a.cm)
     return t + (ligeroSobreLocal ? 0 : bytesDe(a.cm))
   }, 0)
   avance.total(necesario)
@@ -606,7 +614,7 @@ async function importarCancion(
   // Paquete ligero (o sin pistas, como una canción que se estaba separando) sobre una canción local: solo
   // se sustituye `cancion.json` y se conserva el audio local.
   const local = a.modo === 'sustituir' ? p.biblioteca.obtener(cm.id) : null
-  if (a.modo === 'sustituir' && !d.pistas && local) {
+  if (a.modo === 'sustituir' && !d.pistas && !(esInstrumental(c) && d.mezcla) && local) {
     const fusionada = migrarCancion(fusionarLigero(local, c))
     await p.biblioteca.puerto().actualizar(cm.id, () => fusionada)
     return { id: cm.id, resultado: 'sustituida', ligera: true, idLocal: cm.id }

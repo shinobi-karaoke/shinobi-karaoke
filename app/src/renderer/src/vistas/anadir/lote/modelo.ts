@@ -293,7 +293,7 @@ export function resumirTabla(
 export const minutosMostrados = (minutos: number): number => Math.max(1, Math.ceil(minutos))
 
 /** La petición de `fuente.lote`: las filas marcadas, en el orden de la tabla. */
-export function armarLote(filas: FilaTabla[]): LoteIpc {
+export function armarLote(filas: FilaTabla[], instrumental = false): LoteIpc {
   const marcadas = filas.filter((f) => f.marcada && f.problema === null)
   return {
     entradas: marcadas.map((f) => f.entrada),
@@ -301,7 +301,8 @@ export function armarLote(filas: FilaTabla[]): LoteIpc {
       titulo: f.titulo.trim(),
       artista: f.artista.trim(),
       album: f.album.trim() === '' ? null : f.album.trim()
-    }))
+    })),
+    ...(instrumental ? { instrumental: true as const } : {})
   }
 }
 

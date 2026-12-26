@@ -221,6 +221,8 @@ export const entradaCargarIpcSchema = z.strictObject({
   estilo: estiloSchema,
   /** Modalidad efectiva tomada al consumir la entrada (ADR 0018 §5). */
   modalidad: z.enum(MODALIDADES),
+  /** Canción instrumental: suena la mezcla y no hay voz guía (ADR 0035). */
+  sinVoz: z.literal(true).optional(),
   lineasSinSincronizar: z.int().min(0),
   silencioPrevio: z.boolean()
 })

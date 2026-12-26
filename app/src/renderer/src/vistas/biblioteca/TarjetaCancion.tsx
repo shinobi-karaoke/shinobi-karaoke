@@ -393,6 +393,15 @@ export function TarjetaCancion({
       alSeleccionar: () => acciones.resepararPistas(id)
     })
   }
+  // Instrumental que en realidad tenía voz (spec 03): separa el audio guardado y conserva letra y estilo.
+  if (!vivo && resumen.sinVoz && !resumen.danada && resumen.pasos?.fuente.estado === 'completado') {
+    items.push({
+      id: 'tieneVoz',
+      etiqueta: 'Tiene voz: separarla…',
+      noDisponible: esActiva ? BIB_COLA.activaBloqueada : undefined,
+      alSeleccionar: () => acciones.resepararPistas(id)
+    })
+  }
   items.push({
     id: 'carpeta',
     etiqueta: 'Mostrar en la carpeta',

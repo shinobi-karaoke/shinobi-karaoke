@@ -32,6 +32,7 @@ import { abrirEditor, idSemilla, lanzar } from './fixtures/editor'
 import {
   cerrar as cerrarFalso,
   irAAnadir,
+  pasarADatos,
   lanzar as lanzarFalso,
   leerCancion,
   preparar as prepararFalso,
@@ -1315,6 +1316,7 @@ suite('capturas de revisión de 0.2.2 · feature 6', F6, '0.2.2-feature-6', ({ i
   async function revisarArchivo(v: Page): Promise<void> {
     await v.getByRole('button', { name: 'Añadir canción' }).first().click()
     await v.getByRole('button', { name: 'Elegir archivos…' }).click()
+    await pasarADatos(v)
     await expect(v.getByRole('heading', { name: 'Revisa los datos de la canción' })).toBeVisible({
       timeout: 40_000
     })
@@ -1353,6 +1355,7 @@ suite('capturas de revisión de 0.2.2 · feature 6', F6, '0.2.2-feature-6', ({ i
         await v.getByRole('radio', { name: 'Enlaces de YouTube' }).click()
         await v.getByLabel('Enlaces de YouTube').fill(`https://www.youtube.com/watch?v=${ID_YT}`)
         await v.getByRole('button', { name: 'Buscar' }).click()
+        await pasarADatos(v)
         await expect(
           v.getByRole('heading', { name: 'Revisa los datos de la canción' })
         ).toBeVisible({ timeout: 40_000 })
@@ -1581,6 +1584,7 @@ suite('capturas de revisión de 0.2.2 · feature 5', F5, '0.2.2-feature-5', ({ i
       await ponerTamano(app, 1280, 800, v)
       await irAAnadir(v)
       await v.getByRole('button', { name: 'Elegir archivos…' }).click()
+      await pasarADatos(v)
       await expect(v.getByLabel('Título')).toBeVisible({ timeout: 30_000 })
       await v.getByLabel('Título').fill(titulo)
       if (artista) await v.getByLabel('Artista').fill(artista)

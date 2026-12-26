@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
-import { modalidadEfectiva, type Cancion } from '@shared/cancion'
+import { esInstrumental, modalidadEfectiva, type Cancion } from '@shared/cancion'
 import type { Config } from '@shared/config'
 import { conSubrayadoDelEquipo, estiloPredeterminado } from '@shared/estilo'
 import type { ResumenCancionIpc } from '@shared/ipc'
@@ -118,6 +118,7 @@ function CancionCargada({
         letra: cancion.letra ?? LETRA_VACIA,
         estilo,
         modalidad: modalidadEfectiva(cancion),
+        sinVoz: esInstrumental(cancion),
         lineasSinSincronizar
       }}
       origen="biblioteca"

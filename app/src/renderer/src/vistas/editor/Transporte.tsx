@@ -18,6 +18,8 @@ import estilos from './transporte.module.css'
 
 export interface SeparacionEditor {
   disponible: boolean
+  /** Canción instrumental: no hay voz que escuchar ni medir (ADR 0035). */
+  sinVoz?: boolean
   enCola: boolean
   porcentaje: number | null
   minutos?: number
@@ -182,13 +184,17 @@ export function Transporte({
       </div>
       <div className={estilos.fila}>
         <div className={estilos.grupo} data-foco-editor="segmentado">
-          <span>{E.escuchar}</span>
-          <ControlSegmentado
-            etiqueta={E.escuchar}
-            valor={estado?.pista ?? 'original'}
-            opciones={pistas}
-            onCambio={usarPista}
-          />
+          {!separacion.sinVoz && (
+            <>
+              <span>{E.escuchar}</span>
+              <ControlSegmentado
+                etiqueta={E.escuchar}
+                valor={estado?.pista ?? 'original'}
+                opciones={pistas}
+                onCambio={usarPista}
+              />
+            </>
+          )}
           {preparandoCoros && (
             <span className={estilos.coroPreparando} role="status">
               {C.preparando}

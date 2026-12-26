@@ -10,6 +10,7 @@ import {
 } from '@playwright/test'
 import { crearTemporal } from './temporales'
 import { iniciarServidorLrclib } from './fixtures/lrclib/servidor'
+import { pasarADatos } from './fixtures/separacion'
 
 /**
  * Importar un archivo local con la app compilada y el worker real de desarrollo (0046).
@@ -144,6 +145,7 @@ test.describe('importar un archivo local', () => {
       await expect(v.getByText('Tu biblioteca está vacía')).toBeVisible()
       await irAAnadir(v)
       await v.getByRole('button', { name: 'Elegir archivos…' }).click()
+      await pasarADatos(v)
       await expect(v.getByRole('heading', { name: 'Revisa los datos de la canción' })).toBeVisible({
         timeout: 30_000
       })
@@ -195,6 +197,7 @@ test.describe('importar un archivo local', () => {
       const v = await app.firstWindow()
       await irAAnadir(v)
       await v.getByRole('button', { name: 'Elegir archivos…' }).click()
+      await pasarADatos(v)
       await expect(v.getByRole('heading', { name: 'Revisa los datos de la canción' })).toBeVisible({
         timeout: 30_000
       })
@@ -270,6 +273,7 @@ test.describe('importar un archivo local', () => {
       const v = await app.firstWindow()
       await irAAnadir(v)
       await v.getByRole('button', { name: 'Elegir archivos…' }).click()
+      await pasarADatos(v)
       await expect(v.getByLabel('Título')).toHaveValue('Tema completa', { timeout: 30_000 })
       await v.getByRole('button', { name: 'Continuar' }).click()
       await expect(v.getByRole('heading', { level: 1 })).toBeVisible()
@@ -292,6 +296,7 @@ test.describe('importar un archivo local', () => {
       const v = await app.firstWindow()
       await irAAnadir(v)
       await v.getByRole('button', { name: 'Elegir archivos…' }).click()
+      await pasarADatos(v)
       await expect(v.getByRole('heading', { name: 'Revisa los datos de la canción' })).toBeVisible({
         timeout: 30_000
       })
@@ -335,6 +340,7 @@ test.describe('importar un archivo local', () => {
       for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
         await cdp.send('Input.dispatchDragEvent', { type, ...punto, data })
       }
+      await pasarADatos(v)
       await expect(v.getByRole('heading', { name: 'Revisa los datos de la canción' })).toBeVisible({
         timeout: 30_000
       })
@@ -350,6 +356,7 @@ test.describe('importar un archivo local', () => {
     const v = await app.firstWindow()
     await irAAnadir(v)
     await v.getByRole('button', { name: 'Elegir archivos…' }).click()
+    await pasarADatos(v)
     await expect(v.getByRole('heading', { name: 'Revisa los datos de la canción' })).toBeVisible({
       timeout: 30_000
     })

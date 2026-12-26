@@ -25,7 +25,7 @@ import { FilaConIcono } from '../../letra/FilaConIcono'
 import { useBusquedaAutomatica } from '../AvisoBusqueda'
 import { CampoCombo, type OpcionCombo } from '../CampoCombo'
 import { MAX_METADATO } from '../CamposDatos'
-import { TEXTO } from '../textos'
+import { TEXTO, TIPO } from '../textos'
 import estilos from '../anadir.module.css'
 import {
   armarLote,
@@ -313,13 +313,20 @@ function textoOrigen(t: DatosTabla): string {
 }
 
 interface TablaLoteProps {
+  /** Tipo elegido en la primera pantalla: valor inicial de la casilla del lote. */
+  instrumental?: boolean
   inicial: DatosTabla
   /** «Cancelar» sin cambios o «Descartar»: vuelve a la Biblioteca. */
   aceptadoYoutube: string | null
 }
 
 /** L2 · Tabla de revisión del lote (docs/ux/03 · 0.2.2 · Feature 7). */
-export function TablaLote({ inicial, aceptadoYoutube }: TablaLoteProps) {
+export function TablaLote({
+  inicial,
+  aceptadoYoutube,
+  instrumental: instrumentalInicial = false
+}: TablaLoteProps) {
+  const [instrumental, setInstrumental] = useState(instrumentalInicial)
   const { ir, registrarGuardaSalida } = useNavegacion()
   const t = useTablaLote(inicial.filas)
   const opciones = useOpciones()
@@ -423,7 +430,7 @@ export function TablaLote({ inicial, aceptadoYoutube }: TablaLoteProps) {
     setEnviando(true)
     void Promise.resolve(window.shinobi.fuente.cancelarInfo()).catch(() => undefined)
     try {
-      const r = await window.shinobi.fuente.lote(armarLote(t.filas))
+      const r = await window.shinobi.fuente.lote(armarLote(t.filas, instrumental))
       const primera = r.creadas[0]?.id
       if (r.omitidas.length > 0) {
         setError({
@@ -581,6 +588,14 @@ export function TablaLote({ inicial, aceptadoYoutube }: TablaLoteProps) {
             {LOTE.soloDudosas(dudosas)}
           </label>
         )}
+        <label className={estilos.soloDudosas}>
+          <input
+            type="checkbox"
+            checked={instrumental}
+            onChange={(e) => setInstrumental(e.target.checked)}
+          />
+          {TIPO.lote}
+        </label>
       </div>
 
       <div className={estilos.envolturaTabla} data-tabla-lote>

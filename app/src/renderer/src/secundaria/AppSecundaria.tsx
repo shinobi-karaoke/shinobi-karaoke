@@ -233,6 +233,7 @@ export function AppSecundaria({ api = window.shinobiReproductor, crearMotor }: P
             letra: activa.entrada.letra,
             estilo: activa.entrada.estilo,
             modalidad: activa.entrada.modalidad,
+            sinVoz: activa.entrada.sinVoz,
             lineasSinSincronizar: activa.entrada.lineasSinSincronizar
           }}
           origen="sesion"

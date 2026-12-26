@@ -42,6 +42,11 @@ export const fuenteSchema = z.object({
   miniatura: z.string().nullable(),
   ganancia_db: z.number(),
   /**
+   * El audio ya no tiene voz (ADR 0035): `mezcla` es la pista instrumental, no hay `pistas` y la separación
+   * consta como hecha. Lectura tolerante; las versiones anteriores lo descartan y ven la canción sin pistas.
+   */
+  instrumental: z.literal(true).optional().catch(undefined),
+  /**
    * Importación por lotes (ADR 0026 §2): ruta absoluta del archivo original mientras la fuente no esté
    * completada; main la borra al completarla. Lectura tolerante (0.2.1 la descarta).
    */
@@ -219,6 +224,18 @@ export type Cancion = z.infer<typeof cancionSchema>
 export type PasoCancion = z.infer<typeof pasoSchema>
 export type Pasos = z.infer<typeof pasosSchema>
 export type EstadoCancion = Cancion['estado']
+
+/** La canción se añadió como instrumental: no hay voz separada (ADR 0035). */
+export const esInstrumental = (cancion: Pick<Cancion, 'fuente'>): boolean =>
+  cancion.fuente.instrumental === true
+
+/** Rutas relativas de lo que suena al cantar; `null` si falta separar. `voz` es `null` sin voz separada. */
+export function pistasParaCantar(
+  cancion: Pick<Cancion, 'fuente' | 'pistas'>
+): { voz: string | null; instrumental: string } | null {
+  if (esInstrumental(cancion)) return { voz: null, instrumental: cancion.fuente.mezcla }
+  return cancion.pistas && { voz: cancion.pistas.voz, instrumental: cancion.pistas.instrumental }
+}
 
 /** `letra_lista` solo si la canción está lista y lo declara; en cualquier otro caso, `karaoke`. */
 export function modalidadEfectiva(cancion: Pick<Cancion, 'estado' | 'modalidad'>): Modalidad {

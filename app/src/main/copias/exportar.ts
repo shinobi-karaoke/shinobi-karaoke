@@ -1,6 +1,6 @@
 import { open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
-import { VERSION_ESQUEMA_CANCION, type Cancion } from '../../shared'
+import { VERSION_ESQUEMA_CANCION, esInstrumental, type Cancion } from '../../shared'
 import type { ResultadoExportacionCopiaIpc } from '../../shared/ipc'
 import { ajustesDeConfig } from './ajustes'
 import type { Avance, PuertosCopias } from './contexto'
@@ -83,7 +83,10 @@ function instantaneaConTrabajos(c: Cancion): Cancion {
       delete paso.progreso
     }
   }
-  if (c.pasos.separacion.estado === 'en_curso') {
+  if (esInstrumental(c)) {
+    // Sigue siendo instrumental aunque se esté separando: el paso no queda pendiente en la copia.
+    if (r.pasos.separacion.estado === 'pendiente') r.pasos.separacion.estado = 'completado'
+  } else if (c.pasos.separacion.estado === 'en_curso') {
     r.pistas = null
     r.estado = 'borrador'
     delete r.modalidad
@@ -120,7 +123,8 @@ export async function planificarCanciones(
     }
     const carpeta = join(p.dirBiblioteca, id)
     const fuenteLista = original.pasos.fuente.estado === 'completado'
-    const pistasListas = original.pasos.separacion.estado === 'completado'
+    const pistasListas =
+      original.pasos.separacion.estado === 'completado' && !esInstrumental(original)
     const nombres: ArchivoCancion[] = [
       ...(conAudio && fuenteLista ? [original.fuente.mezcla] : []),
       ...(conAudio && pistasListas

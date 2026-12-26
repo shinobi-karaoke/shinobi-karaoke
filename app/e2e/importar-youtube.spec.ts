@@ -9,6 +9,7 @@ import {
   type Page
 } from '@playwright/test'
 import { iniciarServidorLrclib } from './fixtures/lrclib/servidor'
+import { pasarADatos } from './fixtures/separacion'
 import { crearTemporal } from './temporales'
 
 /**
@@ -114,6 +115,7 @@ async function buscar(v: Page, url: string): Promise<void> {
 }
 
 async function vistaPrevia(v: Page): Promise<void> {
+  await pasarADatos(v)
   await expect(v.getByRole('heading', { name: 'Revisa los datos de la canción' })).toBeVisible({
     timeout: 30_000
   })

@@ -2,6 +2,7 @@ import { mkdir, readdir, rename, rm } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import {
   formatoDePistas,
+  esInstrumental,
   rutasDeAudio,
   ENV_INTENTO,
   ENV_SEPARADOR_FALSO,
@@ -154,6 +155,8 @@ export class ServicioSeparacion {
    * la descarga). Nunca lanza: si no se puede, la canción queda `pendiente` ("Separar ahora").
    */
   async alCompletarFuente(cancionId: string): Promise<void> {
+    const cancion = this.deps.biblioteca.obtener(cancionId)
+    if (cancion && esInstrumental(cancion)) return
     try {
       await this.separar(cancionId)
     } catch (e) {
@@ -251,6 +254,8 @@ export class ServicioSeparacion {
   /** `pendiente`, `error` o `interrumpido`; o `completado` con las pistas perdidas (Re-separar). */
   private comprobarPaso(cancionId: string, cancion: Cancion): void {
     const estado = cancion.pasos.separacion.estado
+    // «Tiene voz: separarla…» (ADR 0035): se separa el audio guardado.
+    if (estado === 'completado' && esInstrumental(cancion)) return
     if (estado === 'pendiente' || estado === 'error' || estado === 'interrumpido') return
     if (
       estado === 'completado' &&
@@ -390,6 +395,8 @@ export class ServicioSeparacion {
         await this.guardarFactor(cancionId, r.data, modoInicial, dispositivoInicial)
         const cambio: CambioCancion = {
           pasos: { separacion: { segundos: r.data.segundos_total } },
+          // Ya tiene voz separada: deja de ser instrumental.
+          fuente: { instrumental: undefined },
           pistas: {
             voz: `pistas/${r.data.voz}`,
             instrumental: `pistas/${r.data.instrumental}`,

@@ -89,8 +89,16 @@ function montar(
   return { api, ir, ...r }
 }
 
-const elegir = async () => {
+/** Primera pantalla: elige el tipo (si falta) y pasa a «Revisa los datos». */
+const siguiente = async (tipo = 'Con voz') => {
+  fireEvent.click(await screen.findByRole('radio', { name: tipo }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Siguiente' })).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+}
+
+const elegir = async (tipo?: string) => {
   fireEvent.click(screen.getByRole('button', { name: 'Elegir archivos…' }))
+  if (screen.queryByRole('radio', { name: 'Con voz' })) await siguiente(tipo)
   return screen.findByLabelText(/Título/)
 }
 
@@ -129,6 +137,7 @@ describe('AnadirCancion (archivo)', () => {
       ref: '11111111-1111-4111-8111-111111111111'
     })
     await act(async () => d.resolver(leida()))
+    await siguiente()
     expect(await screen.findByText('Audio leído: bohemian.mp3 · 5:55')).toBeInTheDocument()
     const titulo = screen.getByLabelText(/Título/) as HTMLInputElement
     expect(titulo).toHaveFocus()
@@ -320,6 +329,7 @@ describe('AnadirCancion (archivo)', () => {
     const { api } = montar({ archivo: '/música/recibido.flac' })
     expect(screen.getByText('recibido.flac')).toBeInTheDocument()
     expect(api.fuente.importarArchivo).toHaveBeenCalledWith('/música/recibido.flac')
+    await siguiente()
     expect(await screen.findByLabelText(/Título/)).toBeInTheDocument()
   })
 
@@ -354,6 +364,75 @@ describe('AnadirCancion (archivo)', () => {
     await waitFor(() => expect(api.fuente.confirmarArchivo).toHaveBeenCalled())
     await act(async () => undefined)
     unmount()
+    expect(api.fuente.descartarImportacion).not.toHaveBeenCalled()
+  })
+})
+
+describe('primera pantalla: tipo y fuente (ADR 0035)', () => {
+  const boton = () => screen.getByRole('button', { name: 'Siguiente' })
+  const leer = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Elegir archivos…' }))
+    await screen.findByRole('button', { name: 'Cambiar' })
+  }
+
+  it('INS-10: «Siguiente» apagado hasta tener tipo y fuente, y dice qué falta', async () => {
+    montar()
+    expect(screen.getByRole('radio', { name: 'Con voz' })).not.toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Instrumental' })).not.toBeChecked()
+    expect(boton()).toBeDisabled()
+    expect(screen.getByText('Elige el tipo de audio y de dónde viene.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Con voz' }))
+    expect(screen.getByText('Falta elegir un archivo.')).toBeInTheDocument()
+    expect(boton()).toBeDisabled()
+    await leer()
+    expect(boton()).toBeEnabled()
+    expect(screen.queryByText(/Falta elegir/)).toBeNull()
+  })
+
+  it('con la fuente elegida, va arriba y el foco pasa al tipo; [Cambiar] la suelta y conserva el tipo', async () => {
+    const { api } = montar()
+    await leer()
+    const cambiar = screen.getByRole('button', { name: 'Cambiar' })
+    const voz = screen.getByRole('radio', { name: 'Con voz' })
+    expect(cambiar.compareDocumentPosition(voz) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await waitFor(() => expect(voz).toHaveFocus())
+    fireEvent.click(screen.getByRole('radio', { name: 'Instrumental' }))
+    fireEvent.click(cambiar)
+    expect(api.fuente.descartarImportacion).toHaveBeenCalledWith('imp1')
+    expect(screen.getByRole('button', { name: 'Elegir archivos…' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Instrumental' })).toBeChecked()
+  })
+
+  it('INS-4: el nombre sugiere «Instrumental» sin cambiarlo solo', async () => {
+    montar({ importar: () => Promise.resolve(leida({ nombre: 'Tema (Karaoke).mp3' })) })
+    fireEvent.click(screen.getByRole('radio', { name: 'Con voz' }))
+    await leer()
+    expect(screen.getByText('Por el nombre, parece que ya no tiene voz.')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Con voz' })).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar a «Instrumental»' }))
+    expect(screen.getByRole('radio', { name: 'Instrumental' })).toBeChecked()
+  })
+
+  it('«Instrumental» se confirma como tal y no avisa de lo que tarda la separación', async () => {
+    const { api } = montar({
+      importar: () => Promise.resolve(leida({ duracionMs: 760_000, larga: true }))
+    })
+    await elegir('Instrumental')
+    expect(screen.queryByText(/Separarla tardará/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }))
+    await waitFor(() =>
+      expect(api.fuente.confirmarArchivo).toHaveBeenCalledWith('imp1', expect.anything(), {
+        instrumental: true
+      })
+    )
+  })
+
+  it('[Atrás] vuelve al tipo sin perder lo escrito', async () => {
+    const { api } = montar()
+    fireEvent.change(await elegir(), { target: { value: 'Mi nombre' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Atrás' }))
+    await siguiente('Instrumental')
+    expect(await screen.findByLabelText(/Título/)).toHaveValue('Mi nombre')
     expect(api.fuente.descartarImportacion).not.toHaveBeenCalled()
   })
 })
