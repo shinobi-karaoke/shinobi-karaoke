@@ -135,7 +135,7 @@ export function Bienvenida({
   const insuficiente = espacioInsuficiente(requisitos)
   const req = formatearGb(requisitos.espacioRequerido)
   const libre = formatearGbLibre(requisitos.espacioLibre)
-  // Las compilaciones de desarrollo y locales no comprueban nada: no lo mencionan (ux/01 · F3).
+  // Las compilaciones locales no comprueban nada: no lo mencionan (ux/01 · F3).
   const menciona = useActualizaciones().estado?.canal === 'publicada'
   return (
     <section className={estilos.pantalla} aria-labelledby="pa-titulo">

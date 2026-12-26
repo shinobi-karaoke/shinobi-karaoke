@@ -1168,7 +1168,7 @@ export const disponibleSchema = z.object({
   recursos: z.array(z.string())
 })
 export const estadoActualizacionesSchema = z.object({
-  canal: z.enum(['publicada', 'desarrollo', 'local']),
+  canal: z.enum(['publicada', 'local']),
   avisar: z.boolean(),
   disponible: disponibleSchema.nullable(),
   vista: z.string().nullable(),

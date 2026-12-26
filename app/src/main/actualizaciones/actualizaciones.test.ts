@@ -69,18 +69,17 @@ describe('leerReleases / elegirNueva', () => {
 describe('enlaces', () => {
   const base = 'https://github.com/shinobi-karaoke/shinobi-karaoke/releases'
   it('instalador de cada sistema si figura en los recursos', () => {
-    const win = construirEnlaces('0.2.2', ['Shinobi-Karaoke-Windows-x64.exe'], 'win32', false)
+    const win = construirEnlaces('0.2.2', ['Shinobi-Karaoke-Windows-x64.exe'], 'win32')
     expect(win).toEqual({
       novedades: `${base}/tag/v0.2.2`,
       descargar: `${base}/download/v0.2.2/Shinobi-Karaoke-Windows-x64.exe`,
       directa: true
     })
-    expect(archivoDeSistema('darwin', false)).toBe('Shinobi-Karaoke-Mac-chip-Apple.dmg')
-    expect(archivoDeSistema('linux', true)).toBe('Shinobi-Karaoke-Linux-x64.AppImage')
-    expect(archivoDeSistema('linux', false)).toBe('shinobi-karaoke-linux-x64.deb')
+    expect(archivoDeSistema('darwin')).toBe('Shinobi-Karaoke-Mac-chip-Apple.dmg')
+    expect(archivoDeSistema('linux')).toBeNull()
   })
   it('sin el recurso, la página de la versión', () => {
-    const e = construirEnlaces('0.2.2', ['otro.zip'], 'darwin', false)
+    const e = construirEnlaces('0.2.2', ['otro.zip'], 'darwin')
     expect(e.descargar).toBe(`${base}/tag/v0.2.2`)
     expect(e.directa).toBe(false)
   })
@@ -169,7 +168,6 @@ describe('ServicioActualizaciones', () => {
       canal: 'publicada',
       empaquetada: true,
       plataforma: 'win32',
-      appimage: false,
       reposo: { on: (_e, cb) => void (reposo = cb) },
       ...extra
     })
@@ -259,16 +257,14 @@ describe('ServicioActualizaciones', () => {
     s.detener()
   })
 
-  it('desarrollo y local no consultan nunca, ni a mano', async () => {
-    for (const canal of ['desarrollo', 'local'] as const) {
-      const fetch = ok()
-      const s = crear(fetch, { canal })
-      s.iniciar()
-      await vi.advanceTimersByTimeAsync(RETRASO_ARRANQUE_MS + INTERVALO_MS)
-      expect((await s.comprobar()).resultado).toBe('error')
-      expect(fetch).not.toHaveBeenCalled()
-      s.detener()
-    }
+  it('una compilación local no consulta nunca, ni a mano', async () => {
+    const fetch = ok()
+    const s = crear(fetch, { canal: 'local' })
+    s.iniciar()
+    await vi.advanceTimersByTimeAsync(RETRASO_ARRANQUE_MS + INTERVALO_MS)
+    expect((await s.comprobar()).resultado).toBe('error')
+    expect(fetch).not.toHaveBeenCalled()
+    s.detener()
   })
 
   it('con el aviso apagado no hay consulta automática pero sí manual', async () => {

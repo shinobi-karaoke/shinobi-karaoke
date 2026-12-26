@@ -33,11 +33,8 @@ describe('electron-builder.yml', () => {
     })
     expect(configuracion.mac).not.toHaveProperty('minimumSystemVersion')
     expect(configuracion.dmg.sign).toBe(false)
-    expect(configuracion.linux.target).toEqual([
-      { target: 'AppImage', arch: ['x64'] },
-      { target: 'deb', arch: ['x64'] }
-    ])
-    expect(configuracion.deb.packageName).toBe('shinobi-karaoke')
+    expect(configuracion).not.toHaveProperty('linux')
+    expect(configuracion).not.toHaveProperty('deb')
   })
 
   it('declara todas las opciones de firma preparadas y desactivadas', () => {
@@ -47,7 +44,7 @@ describe('electron-builder.yml', () => {
     expect(configuracion.mac.notarize).toBe(false)
   })
 
-  it('fija los ocho fuses y el runtime de AppImage del ADR 0012', () => {
+  it('fija los ocho fuses del ADR 0012', () => {
     expect(configuracion.electronFuses).toEqual({
       runAsNode: false,
       enableCookieEncryption: false,
@@ -58,7 +55,6 @@ describe('electron-builder.yml', () => {
       loadBrowserProcessSpecificV8Snapshot: false,
       grantFileProtocolExtraPrivileges: false
     })
-    expect(configuracion.toolsets.appimage).toBe('1.0.3')
   })
 
   it('incluye los recursos externos desde las rutas acordadas', () => {
@@ -71,15 +67,12 @@ describe('electron-builder.yml', () => {
       { from: '../LICENSE', to: 'LICENSE' },
       { from: '../THIRD_PARTY_NOTICES.md', to: 'THIRD_PARTY_NOTICES.md' },
       { from: 'resources/fonts', to: 'fonts', filter: ['**/*.woff2', '**/OFL.txt'] },
-      { from: 'resources/bin', to: 'bin', filter: ['uv', 'uv.exe'] },
-      { from: 'build/icon.png', to: 'icon.png' }
+      { from: 'resources/bin', to: 'bin', filter: ['uv', 'uv.exe'] }
     ])
   })
 
   it('usa los nombres de artefacto acordados', () => {
     expect(configuracion.win.artifactName).toBe('Shinobi-Karaoke-Windows-x64.${ext}')
     expect(configuracion.mac.artifactName).toBe('Shinobi-Karaoke-Mac-chip-Apple.${ext}')
-    expect(configuracion.linux.artifactName).toBe('Shinobi-Karaoke-Linux-x64.${ext}')
-    expect(configuracion.deb.artifactName).toBe('shinobi-karaoke-linux-x64.${ext}')
   })
 })

@@ -1,8 +1,6 @@
-// Prepara lo que irá en la Release (ADR 0020 §4 y fase 10): comprueba los 4 instaladores y sus
-// sumas, genera SHA256SUMS.txt y compone las notas. No publica nada. Sin dependencias.
-// Canal de versiones (por defecto): notas.md (parte 1), pie.md y que-cambio.json; la parte 2 la
-// compone `publicar`. Canal `desarrollo`: instaladores renombrados y notas.md con el cuerpo de la
-// spec 09 §3b.
+// Prepara lo que irá en la Release (ADR 0020 §4 y fase 10): comprueba los instaladores y sus sumas,
+// genera SHA256SUMS.txt y compone notas.md (parte 1), pie.md y que-cambio.json; la parte 2 la
+// compone `publicar`. No publica nada. Sin dependencias.
 import { createHash } from 'node:crypto'
 import {
   appendFileSync,
@@ -18,35 +16,12 @@ import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 export const INSTALADORES = [
-  'Shinobi-Karaoke-Linux-x64.AppImage',
   'Shinobi-Karaoke-Mac-chip-Apple.dmg',
-  'Shinobi-Karaoke-Windows-x64.exe',
-  'shinobi-karaoke-linux-x64.deb'
+  'Shinobi-Karaoke-Windows-x64.exe'
 ]
-const EXTENSIONES = /\.(exe|dmg|AppImage|deb)$/
+const EXTENSIONES = /\.(exe|dmg)$/
 const MARCADORES = /⟦|\{[A-Z][A-Z0-9_]*\}/
 const COMMIT = /^[0-9a-f]{40}$/
-const MESES = [
-  'enero',
-  'febrero',
-  'marzo',
-  'abril',
-  'mayo',
-  'junio',
-  'julio',
-  'agosto',
-  'septiembre',
-  'octubre',
-  'noviembre',
-  'diciembre'
-]
-const CLAVES_DESARROLLO = {
-  WINDOWS: 'Shinobi-Karaoke-Windows-x64.exe',
-  MAC: 'Shinobi-Karaoke-Mac-chip-Apple.dmg',
-  DEB: 'shinobi-karaoke-linux-x64.deb',
-  APPIMAGE: 'Shinobi-Karaoke-Linux-x64.AppImage'
-}
-
 export function sha256(ruta) {
   return createHash('sha256').update(readFileSync(ruta)).digest('hex')
 }
@@ -231,136 +206,13 @@ export function prepararPublicacion({
   return { datos, resumen }
 }
 
-/** `Shinobi-Karaoke-Windows-x64.exe` → `Shinobi-Karaoke-desarrollo-<compilación>-Windows-x64.exe`. */
-export function nombreDesarrollo(nombre, compilacion) {
-  if (!INSTALADORES.includes(nombre)) throw new Error(`Instalador desconocido: ${nombre}`)
-  return nombre.replace(/^(shinobi-karaoke)-/i, `$1-desarrollo-${compilacion}-`)
-}
-
-/** «22 de noviembre de 2026», en UTC. */
-export function fechaLarga(fecha) {
-  return `${fecha.getUTCDate()} de ${MESES[fecha.getUTCMonth()]} de ${fecha.getUTCFullYear()}`
-}
-
-/** Megabytes decimales con una cifra y coma: «152,3 MB». */
-export function tamanoMB(bytes) {
-  return `${(bytes / 1e6).toFixed(1).replace('.', ',')} MB`
-}
-
-/** Cuerpo de una compilación de desarrollo (spec 09 §3b). */
-export function componerCuerpoDesarrollo({
-  plantilla,
-  compilacion,
-  sha,
-  anterior,
-  ejecucion,
-  fecha,
-  archivos
-}) {
-  const hash = sha.slice(0, 7)
-  const desde = anterior
-    ? `[${anterior.slice(0, 7)}…${hash}](https://github.com/shinobi-karaoke/shinobi-karaoke/compare/${anterior}...${sha})`
-    : 'Es la primera compilación de este canal.'
-  const valores = {
-    NUMERO: compilacion,
-    FECHA: fechaLarga(fecha),
-    HASH: hash,
-    SHA_COMPLETO: sha,
-    RUN_URL: ejecucion,
-    CAMBIOS_DESDE: desde
-  }
-  for (const [clave, a] of Object.entries(archivos)) {
-    valores[`ARCHIVO_${clave}`] = a.nombre
-    valores[`TAMANO_${clave}`] = tamanoMB(a.bytes)
-    valores[`SHA256_${clave}`] = a.sha256
-  }
-  return resolver(plantilla, valores, 'notas.md').trim() + '\n'
-}
-
-/** Canal de desarrollo: renombra los instaladores, genera sumas y compone `notas.md`. */
-export function prepararDesarrollo({
-  entrada,
-  salida,
-  raiz,
-  version,
-  compilacion,
-  sha,
-  anterior = '',
-  ejecucion,
-  fecha = new Date()
-}) {
-  if (!COMMIT.test(sha)) throw new Error('--sha debe tener 40 caracteres hexadecimales')
-  if (anterior && !COMMIT.test(anterior)) {
-    throw new Error('--anterior debe estar vacío o tener 40 caracteres hexadecimales')
-  }
-  if (
-    !compilacion.startsWith(`${version}-`) ||
-    !/^[1-9]\d*$/.test(compilacion.slice(version.length + 1))
-  ) {
-    throw new Error(`--compilacion debe ser <versión>-<N>; recibido «${compilacion}»`)
-  }
-  verificarInstaladores(entrada)
-  mkdirSync(salida, { recursive: true })
-  const archivos = {}
-  for (const [clave, original] of Object.entries(CLAVES_DESARROLLO)) {
-    const nombre = nombreDesarrollo(original, compilacion)
-    copyFileSync(join(entrada, original), join(salida, nombre))
-    archivos[clave] = {
-      nombre,
-      bytes: statSync(join(salida, nombre)).size,
-      sha256: sha256(join(salida, nombre))
-    }
-  }
-  const sumas = Object.values(archivos)
-    .sort((a, b) => (a.nombre < b.nombre ? -1 : 1))
-    .map((a) => `${a.sha256}  ${a.nombre}`)
-  writeFileSync(join(salida, 'SHA256SUMS.txt'), sumas.join('\n') + '\n')
-  const notas = componerCuerpoDesarrollo({
-    plantilla: readFileSync(join(raiz, '.github', 'publicacion', 'cuerpo-desarrollo.md'), 'utf8'),
-    compilacion,
-    sha,
-    anterior,
-    ejecucion,
-    fecha,
-    archivos
-  })
-  writeFileSync(join(salida, 'notas.md'), notas)
-  const datos = {
-    etiqueta: `build-${sha}`,
-    titulo: compilacion,
-    version,
-    sha,
-    archivos: Object.values(archivos).map((a) => a.nombre)
-  }
-  writeFileSync(join(salida, 'datos.json'), JSON.stringify(datos, null, 2) + '\n')
-  const resumen = [
-    `## Compilación de desarrollo preparada: ${compilacion}`,
-    '',
-    `Etiqueta prevista en el canal: \`build-${sha}\`.`,
-    '',
-    '| Recurso | MB | SHA-256 |',
-    '|---|---:|---|',
-    ...Object.values(archivos).map(
-      (a) => `| ${a.nombre} | ${tamanoMB(a.bytes)} | \`${a.sha256}\` |`
-    ),
-    '',
-    '### notas.md',
-    '',
-    '````markdown',
-    notas.trimEnd(),
-    '````',
-    ''
-  ].join('\n')
-  return { datos, resumen }
-}
-
 function valor(argv, nombre) {
   const i = argv.indexOf(nombre)
   if (i < 0 || !argv[i + 1]) throw new Error(`Falta ${nombre}`)
   return argv[i + 1]
 }
 
-/** Valor de una opción; `''` es válido (por ejemplo `--anterior ''`). */
+/** Valor de una opción, o `undefined` si no está. */
 function opcion(argv, nombre) {
   const i = argv.indexOf(nombre)
   return i < 0 ? undefined : argv[i + 1]
@@ -368,38 +220,18 @@ function opcion(argv, nombre) {
 
 function principal(argv) {
   const raiz = fileURLToPath(new URL('../../', import.meta.url))
-  const canal = opcion(argv, '--canal') ?? 'versiones'
-  let resultado
-  if (canal === 'desarrollo') {
-    const anterior = opcion(argv, '--anterior')
-    if (anterior === undefined) throw new Error('Falta --anterior (vacío si no hay)')
-    resultado = prepararDesarrollo({
-      entrada: valor(argv, '--entrada'),
-      salida: valor(argv, '--salida'),
-      raiz,
-      version: valor(argv, '--version'),
-      compilacion: valor(argv, '--compilacion'),
-      sha: valor(argv, '--sha'),
-      anterior,
-      ejecucion: valor(argv, '--ejecucion')
-    })
-  } else if (canal === 'versiones') {
-    resultado = prepararPublicacion({
-      entrada: valor(argv, '--entrada'),
-      salida: valor(argv, '--salida'),
-      raiz,
-      version: valor(argv, '--version'),
-      etiqueta: valor(argv, '--etiqueta'),
-      previa: valor(argv, '--previa') === 'true',
-      ensayo: argv.includes('--ensayo'),
-      compilacion: opcion(argv, '--compilacion'),
-      sha: opcion(argv, '--sha'),
-      ejecucion: opcion(argv, '--ejecucion')
-    })
-  } else {
-    throw new Error(`--canal desconocido: ${canal} (versiones o desarrollo)`)
-  }
-  const { datos, resumen } = resultado
+  const { datos, resumen } = prepararPublicacion({
+    entrada: valor(argv, '--entrada'),
+    salida: valor(argv, '--salida'),
+    raiz,
+    version: valor(argv, '--version'),
+    etiqueta: valor(argv, '--etiqueta'),
+    previa: valor(argv, '--previa') === 'true',
+    ensayo: argv.includes('--ensayo'),
+    compilacion: opcion(argv, '--compilacion'),
+    sha: opcion(argv, '--sha'),
+    ejecucion: opcion(argv, '--ejecucion')
+  })
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, resumen + '\n')
   }

@@ -134,12 +134,10 @@ describe('sexto sitio: enlaces del README e INSTALAR.md', () => {
       `**Última versión: ${v}, versión preliminar.** Prueba. [Novedades de ${v}](${BASE}/tag/v${v})`,
       `[![A](x.svg)](${BASE}/download/v${v}/Shinobi-Karaoke-Windows-x64.exe)`,
       `[![B](x.svg)](${BASE}/download/v${v}/Shinobi-Karaoke-Mac-chip-Apple.dmg)`,
-      `[![C](x.svg)](${BASE}/download/v${v}/shinobi-karaoke-linux-x64.deb)`,
-      `[![D](x.svg)](${BASE}/download/v${v}/Shinobi-Karaoke-Linux-x64.AppImage)`,
       `Solo desde su [página de versiones](${BASE}). Otra versión citada: 0.1.0 y v0.1.0.`
     ].join('\n')
 
-  it('subir cambia los 5 enlaces y la línea de versión sin tocar nada más', () => {
+  it('subir cambia los 3 enlaces y la línea de versión sin tocar nada más', () => {
     const raiz = copiaDelRepositorio()
     const actual = comprobarVersiones(raiz)
     writeFileSync(join(raiz, 'README.md'), readmeEjemplo(actual))
@@ -158,7 +156,7 @@ describe('sexto sitio: enlaces del README e INSTALAR.md', () => {
     expect(() => comprobarVersiones(raiz)).not.toThrow()
     writeFileSync(
       join(raiz, 'README.md'),
-      readmeEjemplo(actual).replace(`download/v${actual}/shinobi`, 'download/v0.0.9/shinobi')
+      readmeEjemplo(actual).replace(`download/v${actual}/Shinobi`, 'download/v0.0.9/Shinobi')
     )
     expect(() => comprobarVersiones(raiz)).toThrow(/README\.md.*0\.0\.9/)
     writeFileSync(join(raiz, 'README.md'), readmeEjemplo(actual))

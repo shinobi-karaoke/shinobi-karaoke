@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -58,24 +58,21 @@ describe('verificar-paquete', () => {
     escribir('worker/requisitos/exclusiones.txt', 'diffq\ndiffq-fixed\n')
     const requisitos = 'paquete inventado==1.0\n'
     const hash = createHash('sha256').update(requisitos).digest('hex')
-    escribir('worker/requisitos/linux-x64-cpu.txt', requisitos)
+    escribir('worker/requisitos/win32-x64-cpu.txt', requisitos)
     writeFileSync(
       join(recursos, 'runtime-manifest.json'),
       JSON.stringify({
         runtime: {
-          'linux-x64': {
-            cpu: { requisitos: 'worker/requisitos/linux-x64-cpu.txt', sha256_requisitos: hash }
+          'win32-x64': {
+            cpu: { requisitos: 'worker/requisitos/win32-x64-cpu.txt', sha256_requisitos: hash }
           }
         }
       })
     )
     escribir('fonts/Atkinson/OFL.txt')
     escribir('fonts/Atkinson/Atkinson.woff2')
-    escribir('bin/uv')
-    chmodSync(join(recursos, 'bin/uv'), 0o755)
-    escribir('apparmor-profile')
-    escribir('icon.png')
-    escribir('shinobi-karaoke')
+    escribir('bin/uv.exe')
+    escribir('../Shinobi Karaoke.exe')
   })
 
   afterEach(() => rmSync(temporal, { recursive: true, force: true }))
@@ -83,17 +80,21 @@ describe('verificar-paquete', () => {
   const verificar = () =>
     verificarPaquete({
       entrada: temporal,
-      plataforma: 'linux',
+      plataforma: 'win32',
       leerFuses: async () => fuses,
       listarAsar: () => listaAsar,
       leerAsar: () => Buffer.from(codigoPreload),
       comprobarEjecutable: () => true,
+      leerIconos: (ruta) => ({
+        grupos: 1,
+        imagenes: [ruta.endsWith('Shinobi Karaoke.exe') ? 'propio' : 'electron']
+      }),
       ejecutar: () => 'uv 0.13.7'
     })
 
   it('acepta el árbol completo y devuelve un informe con tamaño, plataforma y fuses', async () => {
     const informe = await verificar()
-    expect(informe.plataforma).toBe('linux')
+    expect(informe.plataforma).toBe('win32')
     expect(informe.tamano_desempaquetado).toBeGreaterThan(0)
     expect(informe.fuses.OnlyLoadAppFromAsar).toBe(true)
     expect(informe.comprobaciones).toContain('uv 0.13.7')
@@ -112,24 +113,24 @@ describe('verificar-paquete', () => {
   })
 
   it('falla con la ruta concreta cuando falta uv', async () => {
-    rmSync(join(recursos, 'bin/uv'))
-    await expect(verificar()).rejects.toThrow(join('resources', 'bin', 'uv'))
+    rmSync(join(recursos, 'bin/uv.exe'))
+    await expect(verificar()).rejects.toThrow(join('resources', 'bin', 'uv.exe'))
   })
 
   it('rechaza uv si no es ejecutable en la plataforma del paquete', async () => {
     await expect(
       verificarPaquete({
         entrada: temporal,
-        plataforma: 'linux',
+        plataforma: 'win32',
         comprobarEjecutable: () => false
       })
     ).rejects.toThrow('no es ejecutable')
   })
 
   it('falla cuando un archivo de requisitos no coincide con el SHA-256 del manifiesto', async () => {
-    writeFileSync(join(recursos, 'worker/requisitos/linux-x64-cpu.txt'), 'otro contenido')
+    writeFileSync(join(recursos, 'worker/requisitos/win32-x64-cpu.txt'), 'otro contenido')
     await expect(verificar()).rejects.toThrow(
-      'SHA-256 distinto en worker/requisitos/linux-x64-cpu.txt'
+      'SHA-256 distinto en worker/requisitos/win32-x64-cpu.txt'
     )
   })
 

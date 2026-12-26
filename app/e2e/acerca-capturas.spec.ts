@@ -23,13 +23,6 @@ const ESTADOS: { estado: string; version: string; compilacion: Compilacion; cana
     canal: /Versión preliminar publicada · commit 3f9c2a1/
   },
   {
-    estado: 'desarrollo',
-    version: '0.2.0-alpha.3',
-    compilacion: { canal: 'desarrollo', numero: 1260, commit: SHA },
-    canal:
-      /Compilación de desarrollo: no es una versión publicada y puede fallar\. · commit 3f9c2a1/
-  },
-  {
     estado: 'local',
     version: '0.2.0-alpha.3',
     compilacion: { canal: 'local', numero: null, commit: SHA },

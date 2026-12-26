@@ -22,7 +22,7 @@ export const ENTORNO_VERSION = 'SHINOBI_ACTUALIZACIONES_VERSION'
 export const ENTORNO_CANAL = 'SHINOBI_ACTUALIZACIONES_CANAL'
 
 type Canal = EstadoActualizacionesIpc['canal']
-const CANALES: readonly Canal[] = ['publicada', 'desarrollo', 'local']
+const CANALES: readonly Canal[] = ['publicada', 'local']
 
 /** Lo que el servicio usa del servicio de configuración. */
 export interface ConfigActualizaciones {
@@ -46,8 +46,6 @@ export interface OpcionesServicioActualizaciones {
   /** Solo se leen las variables `SHINOBI_*` de este servicio. */
   env?: Record<string, string | undefined>
   plataforma?: string
-  /** `process.env.APPIMAGE` definido. */
-  appimage?: boolean
   /** `powerMonitor`: se evalúa tras `resume`. */
   reposo?: { on(evento: 'resume', cb: () => void): unknown }
   ahora?: () => number
@@ -113,12 +111,7 @@ export class ServicioActualizaciones {
   }
 
   private enlaces(version: string, recursos: readonly string[]): Enlaces {
-    return construirEnlaces(
-      version,
-      recursos,
-      this.o.plataforma ?? process.platform,
-      this.o.appimage ?? Boolean(process.env.APPIMAGE)
-    )
+    return construirEnlaces(version, recursos, this.o.plataforma ?? process.platform)
   }
 
   suscribir(cb: (e: EstadoActualizaciones) => void): () => void {

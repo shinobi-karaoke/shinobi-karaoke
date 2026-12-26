@@ -14,11 +14,11 @@ describe('detalles de soporte', () => {
     const info = vi.fn(() =>
       Promise.resolve({
         version: '0.2.0-alpha.3',
-        compilacion: { canal: 'desarrollo', numero: 1260, commit: SHA }
+        compilacion: { canal: 'publicada', numero: 1260, commit: SHA }
       })
     )
     api(info)
-    const esperado = 'ERROR_INTERNO: x\nVersión: 0.2.0-alpha.3-1260 (desarrollo, commit 9e07c55)'
+    const esperado = 'ERROR_INTERNO: x\nVersión: 0.2.0-alpha.3-1260 (publicada, commit 9e07c55)'
     expect(await conLineaVersion('ERROR_INTERNO: x\n')).toBe(esperado)
     expect(await conLineaVersion('ERROR_INTERNO: x')).toBe(esperado)
     expect(info).toHaveBeenCalledTimes(1)

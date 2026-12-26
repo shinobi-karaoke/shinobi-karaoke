@@ -104,7 +104,7 @@ export const PA = {
 
   nocompatTitulo: 'Tu equipo no es compatible todavía',
   nocompatCuerpo:
-    'Shinobi Karaoke necesita instalar un motor de audio que, por ahora, solo existe para Windows 10/11 y Linux con procesador de 64 bits (x64) y para Mac con chip Apple y macOS 14 o posterior.',
+    'Shinobi Karaoke necesita instalar un motor de audio que, por ahora, solo existe para Windows 10/11 con procesador de 64 bits (x64) y para Mac con chip Apple y macOS 14 o posterior.',
   nocompatEquipo: (so: string, procesador: string) => `Tu equipo: ${so} · ${procesador}`,
   nocompatNota:
     'Si quieres que lo soportemos, cuéntanoslo: copia los detalles y ábrenos una incidencia en la web del proyecto.',

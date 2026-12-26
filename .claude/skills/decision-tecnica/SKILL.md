@@ -11,7 +11,7 @@ description: Toma y documenta decisiones técnicas de Shinobi Karaoke (ADR) y de
 3. Decide con estos criterios, en este orden:
    1. **Software libre**: licencia compatible con GPL-3.0-or-later, comprobada en cada librería y en los pesos de cada modelo.
    2. **Gratuito y local primero**: el flujo principal no exige cuentas ni claves. Un servicio externo opcional puede fallar sin romper la app.
-   3. **Instalable por una persona no técnica** en Windows, macOS y Linux; cuenta el coste de las dependencias pesadas.
+   3. **Instalable por una persona no técnica** en Windows y macOS; cuenta el coste de las dependencias pesadas.
    4. **Simplicidad**: lo más simple que cumpla el alcance.
    5. **Riesgos legales** (YouTube, letras con copyright) y cómo mitigarlos.
 4. Escribe `docs/adr/NNNN-titulo-en-kebab.md` con `docs/adr/0000-plantilla.md` y numeración correlativa. Actualiza `docs/arquitectura.md` si cambia la visión general.

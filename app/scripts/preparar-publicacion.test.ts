@@ -14,12 +14,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   INSTALADORES,
   componerNotas,
-  fechaLarga,
   generarSumas,
-  nombreDesarrollo,
-  prepararDesarrollo,
   prepararPublicacion,
-  tamanoMB,
   verificarInstaladores
 } from './preparar-publicacion.mjs'
 
@@ -30,9 +26,8 @@ function carpetaConInstaladores(): string {
   const dir = mkdtempSync(join(tmpdir(), 'publicacion-'))
   temporales.push(dir)
   const por = {
-    windows: [INSTALADORES[2]!],
-    macos: [INSTALADORES[1]!],
-    linux: [INSTALADORES[0]!, INSTALADORES[3]!]
+    windows: [INSTALADORES[1]!],
+    macos: [INSTALADORES[0]!]
   }
   for (const [so, nombres] of Object.entries(por)) {
     const sumas = nombres.map((n) => {
@@ -63,10 +58,10 @@ describe('instaladores y sumas', () => {
     writeFileSync(join(dir, 'Otro.exe'), 'x')
     expect(() => verificarInstaladores(dir)).toThrow(/Sobran: Otro\.exe/)
     dir = carpetaConInstaladores()
-    rmSync(join(dir, INSTALADORES[3]!))
-    expect(() => verificarInstaladores(dir)).toThrow(/Faltan: shinobi-karaoke-linux-x64\.deb/)
+    rmSync(join(dir, INSTALADORES[0]!))
+    expect(() => verificarInstaladores(dir)).toThrow(/Faltan: Shinobi-Karaoke-Mac-chip-Apple\.dmg/)
     dir = carpetaConInstaladores()
-    writeFileSync(join(dir, INSTALADORES[2]!), 'alterado')
+    writeFileSync(join(dir, INSTALADORES[1]!), 'alterado')
     expect(() => verificarInstaladores(dir)).toThrow(/no coincide/)
   })
 })
@@ -87,7 +82,6 @@ describe('notas', () => {
 })
 
 const SHA = '9e07c55' + 'a'.repeat(33)
-const ANTERIOR = '1234567' + 'b'.repeat(33)
 const EJECUCION = 'https://github.com/shinobi-karaoke/shinobi-karaoke/actions/runs/42'
 const raizReal = join(import.meta.dirname, '..', '..')
 
@@ -107,7 +101,7 @@ function raizConNotas(version: string, notas?: string): string {
   return raiz
 }
 
-describe('prepararPublicacion (canal de versiones)', () => {
+describe('prepararPublicacion', () => {
   const version = '9.9.9-alpha.1'
   const base = {
     version,
@@ -182,109 +176,5 @@ describe('prepararPublicacion (canal de versiones)', () => {
     const raiz = raizConNotas(version, 'Texto\n')
     prepararPublicacion({ entrada, salida, raiz, version, etiqueta: base.etiqueta, previa: true })
     expect(readdirSync(salida)).not.toContain('pie.md')
-  })
-})
-
-describe('canal de desarrollo', () => {
-  const version = '9.9.9-alpha.3'
-  const compilacion = `${version}-1260`
-  const fecha = new Date('2026-11-22T23:59:59Z')
-
-  it('renombra los cuatro instaladores (función pura)', () => {
-    expect(INSTALADORES.map((n) => nombreDesarrollo(n, compilacion)).sort()).toEqual([
-      `Shinobi-Karaoke-desarrollo-${compilacion}-Linux-x64.AppImage`,
-      `Shinobi-Karaoke-desarrollo-${compilacion}-Mac-chip-Apple.dmg`,
-      `Shinobi-Karaoke-desarrollo-${compilacion}-Windows-x64.exe`,
-      `shinobi-karaoke-desarrollo-${compilacion}-linux-x64.deb`
-    ])
-    expect(() => nombreDesarrollo('Otro.exe', compilacion)).toThrow(/desconocido/)
-  })
-
-  it('da la fecha larga en UTC y los tamaños en MB decimales con coma', () => {
-    expect(fechaLarga(fecha)).toBe('22 de noviembre de 2026')
-    expect(fechaLarga(new Date('2027-01-01T00:00:00Z'))).toBe('1 de enero de 2027')
-    expect(tamanoMB(152_300_000)).toBe('152,3 MB')
-    expect(tamanoMB(1_949_999)).toBe('1,9 MB')
-  })
-
-  function preparar(anterior: string) {
-    const entrada = carpetaConInstaladores()
-    const salida = join(entrada, 'salida')
-    const resultado = prepararDesarrollo({
-      entrada,
-      salida,
-      raiz: raizReal,
-      version,
-      compilacion,
-      sha: SHA,
-      anterior,
-      ejecucion: EJECUCION,
-      fecha
-    })
-    return { salida, ...resultado }
-  }
-
-  it('compone el cuerpo con anterior: sin marcadores, con enlaces completos y sumas reales', () => {
-    const { salida, datos, resumen } = preparar(ANTERIOR)
-    const notas = readFileSync(join(salida, 'notas.md'), 'utf8')
-    expect(notas).not.toMatch(/\{[A-Z]/)
-    expect(notas).toContain(`**Compilación de desarrollo \`${compilacion}\` de Shinobi Karaoke**`)
-    expect(notas).toContain('el 22 de noviembre de 2026 a partir del commit')
-    expect(notas).toContain(
-      `[1234567…9e07c55](https://github.com/shinobi-karaoke/shinobi-karaoke/compare/${ANTERIOR}...${SHA})`
-    )
-    expect(notas).toContain(`https://github.com/shinobi-karaoke/shinobi-karaoke/tree/${SHA}`)
-    const exe = `Shinobi-Karaoke-desarrollo-${compilacion}-Windows-x64.exe`
-    expect(notas).toContain(`\`${exe}\` · 0,0 MB`)
-    expect(notas).toContain(`SHA-256: \`${sha(`contenido de ${INSTALADORES[2]}`)}\``)
-    expect(datos).toEqual({
-      etiqueta: `build-${SHA}`,
-      titulo: compilacion,
-      version,
-      sha: SHA,
-      archivos: expect.arrayContaining([exe])
-    })
-    expect(datos.archivos).toHaveLength(4)
-    expect(resumen).toContain(`Etiqueta prevista en el canal: \`build-${SHA}\``)
-  })
-
-  it('sin anterior usa la frase de la primera compilación', () => {
-    const { salida } = preparar('')
-    const notas = readFileSync(join(salida, 'notas.md'), 'utf8')
-    expect(notas).toContain('Es la primera compilación de este canal.')
-    expect(notas).not.toContain('compare/')
-  })
-
-  it('SHA256SUMS.txt lleva los nombres nuevos y sus sumas son ciertas', () => {
-    const { salida } = preparar('')
-    const lineas = readFileSync(join(salida, 'SHA256SUMS.txt'), 'utf8').trim().split('\n')
-    expect(lineas).toHaveLength(4)
-    for (const l of lineas) {
-      const [hash, nombre] = l.split('  ') as [string, string]
-      expect(nombre).toContain(`desarrollo-${compilacion}`)
-      expect(sha(readFileSync(join(salida, nombre), 'utf8'))).toBe(hash)
-    }
-  })
-
-  it('falla con un marcador sin resolver, un sha o una compilación mal formados', () => {
-    const entrada = carpetaConInstaladores()
-    const base = {
-      entrada,
-      salida: join(entrada, 'salida'),
-      version,
-      compilacion,
-      sha: SHA,
-      ejecucion: EJECUCION,
-      fecha
-    }
-    const raiz = raizConNotas(version)
-    const plantilla = join(raiz, '.github', 'publicacion', 'cuerpo-desarrollo.md')
-    writeFileSync(plantilla, readFileSync(plantilla, 'utf8') + '\n{INVENTADO}\n')
-    expect(() => prepararDesarrollo({ ...base, raiz })).toThrow(/sin resolver: \{INVENTADO\}/)
-    expect(() => prepararDesarrollo({ ...base, raiz: raizReal, sha: '9e07c55' })).toThrow(/40/)
-    expect(() => prepararDesarrollo({ ...base, raiz: raizReal, anterior: 'abc' })).toThrow(/40/)
-    expect(() => prepararDesarrollo({ ...base, raiz: raizReal, compilacion: '1.0.0-5' })).toThrow(
-      /<versión>-<N>/
-    )
   })
 })

@@ -150,14 +150,14 @@ test.describe('Aviso de versión nueva', () => {
     }
   })
 
-  test('canal de desarrollo: ninguna consulta y el bloque solo lo dice', async () => {
+  test('compilación local: ninguna consulta y el bloque solo lo dice', async () => {
     const doble = await iniciarDoble()
-    const { app } = await lanzar('actualizaciones-dev', doble, 'desarrollo')
+    const { app } = await lanzar('actualizaciones-dev', doble, 'local')
     try {
       const v = await app.firstWindow()
       await expect(v.getByRole('heading', { level: 1, name: /Biblioteca/ })).toBeVisible()
       await v.getByRole('button', { name: 'Ajustes', exact: true }).click()
-      await expect(v.getByText(AJACT.desarrollo)).toBeVisible()
+      await expect(v.getByText(AJACT.local)).toBeVisible()
       await expect(v.getByRole('button', { name: AJACT.buscar })).toHaveCount(0)
       await v.waitForTimeout(12_000)
       expect(doble.peticiones).toHaveLength(0)
