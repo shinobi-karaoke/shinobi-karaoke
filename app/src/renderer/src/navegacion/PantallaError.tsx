@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CircleCheck, Clock, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { Boton } from '../componentes/Boton'
 import { Icono } from '../componentes/Icono'
+import { Logo } from '../componentes/Logo'
 import estilosComponentes from '../componentes/componentes.module.css'
 import { mostrarToast } from '../componentes/gestorToasts'
 import { copiarDetalles } from '../soporte/detalles'
@@ -181,7 +182,7 @@ export function PantallaError({
       data-pantalla-error={variante}
       data-vista-error={detalles.vista}
     >
-      {variante === 'global' && <span className={estilos.marcaG}>Shinobi Karaoke</span>}
+      {variante === 'global' && <Logo className={estilos.marcaG} />}
       <div className={estilos.columna}>
         <div className={estilos.alerta} role="alert">
           <Icono icono={TriangleAlert} tamano={40} className={estilos.icono} />

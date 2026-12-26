@@ -121,7 +121,6 @@ export const PA = {
   botonCopiar: 'Copiar detalles',
   pie: 'Shinobi Karaoke es software libre (GPL-3.0)',
   licencias: 'Licencias',
-  nombreApp: 'Shinobi Karaoke',
 
   anuncioPorcentaje: (n: number) => `${n} % completado`
 } as const

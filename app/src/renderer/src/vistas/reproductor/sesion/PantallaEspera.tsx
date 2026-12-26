@@ -1,3 +1,4 @@
+import { Logo } from '../../../componentes/Logo'
 import { R } from '../textos'
 import { TarjetaSiguiente } from './TarjetaSiguiente'
 import estilos from './sesion.module.css'
@@ -11,9 +12,7 @@ export function PantallaEspera({
   if (candidata) return <TarjetaSiguiente {...candidata} />
   return (
     <div className={estilos.esperaVacia} data-testid="espera-vacia">
-      <div className={estilos.marca} aria-hidden="true">
-        ◆ Shinobi Karaoke
-      </div>
+      <Logo className={estilos.marca} decorativo />
       <div className={estilos.mensajeEspera}>{R.cola.espera}</div>
     </div>
   )

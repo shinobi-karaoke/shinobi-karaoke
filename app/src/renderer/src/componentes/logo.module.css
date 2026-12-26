@@ -1,0 +1,11 @@
+.logo {
+  display: block;
+  flex: none;
+  width: auto;
+  height: 1em;
+  overflow: visible;
+}
+
+.shuriken {
+  fill: var(--logo-rojo);
+}
