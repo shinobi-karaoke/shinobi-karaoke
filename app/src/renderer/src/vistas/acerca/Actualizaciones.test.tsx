@@ -76,7 +76,7 @@ describe('modelo', () => {
     expect(hayPunto(conNueva())).toBe(true)
     expect(hayPunto(conNueva({ vista: '0.2.2-alpha.2' }))).toBe(false)
     expect(hayPunto(conNueva({ avisar: false }))).toBe(false)
-    expect(hayPunto(conNueva({ canal: 'desarrollo' }))).toBe(false)
+    expect(hayPunto(conNueva({ canal: 'local' }))).toBe(false)
     expect(hayNueva(estado())).toBe(false)
   })
   it('fecha: hoy, ayer o corta', () => {
@@ -211,13 +211,12 @@ describe('Bloque «Actualizaciones»', () => {
     expect(screen.queryByText(/GitHub ve tu dirección IP/)).toBeNull()
   })
 
-  it.each([
-    ['desarrollo', /Las compilaciones de desarrollo no buscan versiones nuevas/],
-    ['local', /Las compilaciones locales no buscan versiones nuevas/]
-  ] as const)('canal %s: solo el texto, sin botón ni casilla', async (canal, texto) => {
-    instalar(estado({ canal }))
+  it('compilación local: solo el texto, sin botón ni casilla', async () => {
+    instalar(estado({ canal: 'local' }))
     render(<AcercaDe />)
-    expect(await screen.findByText(texto)).toBeTruthy()
+    expect(
+      await screen.findByText(/Las compilaciones locales no buscan versiones nuevas/)
+    ).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Buscar actualizaciones' })).toBeNull()
     expect(screen.queryByRole('checkbox')).toBeNull()
   })

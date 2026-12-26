@@ -32,7 +32,7 @@ interface Trabajo {
   steps: Paso[]
   strategy?: {
     'fail-fast': boolean
-    matrix: { include: { os: string; forma?: string; informativa?: boolean }[] }
+    matrix: { include: { os: string; forma?: string }[] }
   }
 }
 
@@ -72,36 +72,29 @@ describe('workflow de empaquetado y publicación', () => {
     expect(escritores.map(([n]) => n)).toEqual(['publicar'])
   })
 
-  it('comprueba la versión primero, resuelve el commit antes del checkout y no interpola el evento en run', () => {
+  it('comprueba la versión primero y no interpola el evento en run', () => {
     const comprobar = flujo.jobs['comprobar-version']!
     expect(Object.keys(flujo.jobs)[0]).toBe('comprobar-version')
     expect(comprobar['timeout-minutes']).toBe(10)
     expect(comprobar.permissions).toBeUndefined()
     expect(comprobar.steps.some(({ run }) => run?.includes('npm ci'))).toBe(false)
-    expect(comprobar.steps[0]!.id).toBe('sha')
-    expect(comprobar.steps[0]!.run).toContain('repos/$GITHUB_REPOSITORY/branches/develop')
     expect(checkouts(comprobar)).toHaveLength(1)
-    expect(checkouts(comprobar)[0]!.with).toEqual({
-      ref: '${{ steps.sha.outputs.sha }}',
-      'fetch-depth': 0
-    })
+    expect(checkouts(comprobar)[0]!.with).toEqual({ 'fetch-depth': 0 })
     for (const trabajo of Object.values(flujo.jobs)) {
       for (const { run } of trabajo.steps) expect(run ?? '').not.toContain('${{')
     }
   })
 
-  it('expone sha, numero, compilacion, canal_app, desarrollo y construir', () => {
+  it('expone sha, numero y compilacion, y cuenta los commits con el script', () => {
     const salidas = (
       flujo.jobs['comprobar-version'] as unknown as { outputs: Record<string, string> }
     ).outputs
-    for (const clave of ['sha', 'numero', 'compilacion', 'canal_app', 'desarrollo', 'construir']) {
+    expect(salidas.sha).toBe('${{ github.sha }}')
+    for (const clave of ['numero', 'compilacion']) {
       expect(salidas[clave], clave).toMatch(/^\$\{\{ steps\./)
     }
-    const decidir = flujo.jobs['comprobar-version']!.steps.find(({ id }) => id === 'decision')!
-    expect(decidir.run).toBe('node app/scripts/compilacion.mjs decidir --salida-github')
     const contar = flujo.jobs['comprobar-version']!.steps.find(({ id }) => id === 'contar')!
     expect(contar.run).toBe('node app/scripts/compilacion.mjs contar --salida-github')
-    expect(contar.if).toBe("steps.decision.outputs.construir == 'true'")
   })
 
   it('fija por SHA todas las acciones y no utiliza acciones de publicación', () => {
@@ -116,22 +109,20 @@ describe('workflow de empaquetado y publicación', () => {
     }
   })
 
-  it('construye solo si comprobar-version lo decide, con el commit y los datos de compilación', () => {
+  it('construye Windows y Mac con el commit y los datos de compilación', () => {
     const construir = flujo.jobs.construir!
     expect(construir.needs).toBe('comprobar-version')
-    expect(construir.if).toBe("needs.comprobar-version.outputs.construir == 'true'")
     expect(construir['timeout-minutes']).toBe(45)
     expect(construir.strategy?.['fail-fast']).toBe(false)
     expect(construir.strategy?.matrix.include.map(({ os }) => os)).toEqual([
       'windows-2025',
-      'macos-latest',
-      'ubuntu-24.04'
+      'macos-latest'
     ])
     expect(checkouts(construir)[0]!.with).toEqual({ ref: SHA_SALIDA })
     const compilar = construir.steps.find(({ name }) => name === 'Compilar')!
     expect(compilar.run).toBe('npm run build')
     expect(compilar.env).toEqual({
-      SHINOBI_COMPILACION_CANAL: '${{ needs.comprobar-version.outputs.canal_app }}',
+      SHINOBI_COMPILACION_CANAL: 'publicada',
       SHINOBI_COMPILACION_NUMERO: '${{ needs.comprobar-version.outputs.numero }}',
       SHINOBI_COMPILACION_COMMIT: SHA_SALIDA
     })
@@ -150,7 +141,7 @@ describe('workflow de empaquetado y publicación', () => {
     for (const [nombre, trabajo] of Object.entries(flujo.jobs)) {
       if (nombre === 'comprobar-version') continue
       expect(JSON.stringify(trabajo), nombre).not.toContain('GITHUB_SHA')
-      if (nombre === 'publicar' || nombre === 'publicar-desarrollo') {
+      if (nombre === 'publicar') {
         expect(checkouts(trabajo), nombre).toHaveLength(0)
         continue
       }
@@ -163,19 +154,13 @@ describe('workflow de empaquetado y publicación', () => {
     }
   })
 
-  it('prueba los instaladores en un runner separado y deja Ubuntu 26.04 como informativo', () => {
+  it('prueba los instaladores de Windows y Mac en un runner separado', () => {
     const probar = flujo.jobs['probar-instalador']!
     expect(probar.needs).toEqual(['comprobar-version', 'construir'])
-    expect(probar.if).toBe("needs.comprobar-version.outputs.construir == 'true'")
     expect(probar.strategy?.['fail-fast']).toBe(false)
-    expect(
-      probar.strategy?.matrix.include.map(({ os, forma, informativa }) => [os, forma, informativa])
-    ).toEqual([
-      ['windows-2025', 'NSIS', false],
-      ['macos-15', 'DMG', false],
-      ['ubuntu-24.04', '.deb', false],
-      ['ubuntu-26.04', '.deb', true],
-      ['ubuntu-24.04', 'AppImage', false]
+    expect(probar.strategy?.matrix.include.map(({ os, forma }) => [os, forma])).toEqual([
+      ['windows-2025', 'NSIS'],
+      ['macos-15', 'DMG']
     ])
     expect(probar.steps.some(({ uses }) => uses?.startsWith('actions/download-artifact@'))).toBe(
       true
@@ -196,18 +181,15 @@ describe('workflow de empaquetado y publicación', () => {
     expect(paso).toContain("'Uninstall Shinobi Karaoke.exe'")
     expect(paso).toContain('-PathType Leaf')
     expect(paso).toContain('npm run test:paquete')
-    expect(paso).toContain('node scripts/humo-instalador.mjs datos')
+    expect(paso).toContain('node scripts/humo-instalador.mjs')
     expect(paso).toContain('Get-FileHash -LiteralPath $config')
     expect(paso).toContain("throw 'El ejecutable sigue instalado'")
     expect(paso).toContain("throw 'La desinstalación alteró los datos'")
   })
 
-  it('prepara la publicación sin permisos de escritura, nunca en schedule, y sube publicacion-…', () => {
+  it('prepara la publicación sin permisos de escritura y sube publicacion-…', () => {
     const preparar = flujo.jobs['preparar-publicacion']!
     expect(preparar.needs).toEqual(['comprobar-version', 'construir', 'probar-instalador'])
-    expect(preparar.if).toBe(
-      "github.event_name != 'schedule' && needs.comprobar-version.outputs.construir == 'true'"
-    )
     expect(preparar.permissions).toEqual({ contents: 'read' })
     const subida = preparar.steps.find(({ uses }) => uses?.startsWith('actions/upload-artifact@'))
     expect(subida?.with).toMatchObject({
@@ -251,61 +233,8 @@ describe('workflow de empaquetado y publicación', () => {
     expect(crear.run).toContain('--notes-file notas-final.md')
   })
 
-  it('preparar-desarrollo no escribe, renombra con el script y sube compilacion-<versión>-<N>', () => {
-    const t = flujo.jobs['preparar-desarrollo']!
-    expect(t.needs).toEqual(['comprobar-version', 'construir', 'probar-instalador'])
-    expect(t.if).toBe(
-      "needs.comprobar-version.outputs.desarrollo != 'omitir' && needs.comprobar-version.outputs.construir == 'true'"
-    )
-    expect(t.permissions).toEqual({ contents: 'read' })
-    const paso = t.steps.find(({ run }) => run?.includes('--canal desarrollo'))!
-    expect(paso.run).toContain('--anterior "$ANTERIOR"')
-    const anterior = t.steps.find(({ id }) => id === 'anterior')!
-    expect(anterior.if).toBe("needs.comprobar-version.outputs.configurado == 'true'")
-    expect(anterior.env?.GH_TOKEN).toBe('${{ github.token }}')
-    const subida = t.steps.find(({ uses }) => uses?.startsWith('actions/upload-artifact@'))
-    expect(subida?.with).toMatchObject({
-      name: 'compilacion-${{ needs.comprobar-version.outputs.compilacion }}',
-      'retention-days': 14
-    })
-  })
-
-  it('publicar-desarrollo es el único con el secreto del canal, sin checkout ni node/npm', () => {
-    const t = flujo.jobs['publicar-desarrollo']!
-    expect(t.needs).toEqual(['comprobar-version', 'preparar-desarrollo'])
-    expect(t.if).toBe("needs.comprobar-version.outputs.desarrollo == 'publicar'")
-    expect(t.permissions).toEqual({ contents: 'read' })
-    expect(t.env).toMatchObject({
-      GH_TOKEN: '${{ secrets.COMPILACIONES_TOKEN }}',
-      GH_REPO: '${{ vars.COMPILACIONES_REPO }}'
-    })
-    expect(checkouts(t)).toHaveLength(0)
-    const acciones = t.steps.flatMap(({ uses }) => (uses ? [uses] : []))
-    expect(acciones).toHaveLength(1)
-    expect(acciones[0]).toMatch(/^actions\/download-artifact@[a-f0-9]{40}$/)
-    for (const { run } of t.steps) expect(run ?? '').not.toMatch(/\bnode\b|\bnpm\b|\bnpx\b/)
-    const crear = t.steps.find(({ run }) => run?.includes('gh release create'))!
-    expect(crear.run).toContain('--draft --title "$COMPILACION" --notes-file notas.md')
-    expect(crear.run).not.toContain('--latest')
-    const publicar = t.steps.find(({ run }) => run?.includes('gh release edit'))!
-    expect(publicar.run).toBe('gh release edit "build-$SHA" --draft=false --latest')
-  })
-
-  it("el secreto COMPILACIONES_TOKEN solo está en publicar-desarrollo y, como `!= ''`, en comprobar-version", () => {
-    const permitidas: Record<string, string[]> = {
-      'comprobar-version': ["${{ secrets.COMPILACIONES_TOKEN != '' }}"],
-      'publicar-desarrollo': ['${{ secrets.COMPILACIONES_TOKEN }}']
-    }
-    for (const [nombre, trabajo] of Object.entries(flujo.jobs)) {
-      const apariciones = JSON.stringify(trabajo).match(/\$\{\{[^}]*COMPILACIONES_TOKEN[^}]*\}\}/g)
-      expect(apariciones ?? [], nombre).toEqual(permitidas[nombre] ?? [])
-    }
-    expect(textoFlujo.match(/COMPILACIONES_TOKEN/g)).toHaveLength(2)
-    // El valor de la variable del repositorio sí puede leerse sin riesgo en estos trabajos.
-    const usan = Object.entries(flujo.jobs)
-      .filter(([, t]) => JSON.stringify(t).includes('vars.COMPILACIONES_REPO'))
-      .map(([n]) => n)
-    expect(usan).toEqual(['comprobar-version', 'preparar-desarrollo', 'publicar-desarrollo'])
+  it('no queda nada de Linux como destino ni del canal de desarrollo', () => {
+    expect(textoFlujo).not.toMatch(/AppImage|\.deb\b|linux-x64|COMPILACIONES_|desarrollo/)
   })
 
   it('no usa acciones de terceros', () => {

@@ -27,8 +27,6 @@ export const AJACT = {
     'Como mucho una vez al día, Shinobi Karaoke pregunta a GitHub, donde se publican las versiones, cuál es la última. No envía datos tuyos ni de tus canciones: solo el nombre y la versión de la app y los datos técnicos de cualquier petición web. GitHub ve tu dirección IP y el idioma de tu equipo, como cualquier web que visitas.',
   desactivado:
     'El aviso está desactivado: Shinobi Karaoke no busca versiones nuevas por su cuenta. Puedes buscarlas a mano.',
-  desarrollo:
-    'Las compilaciones de desarrollo no buscan versiones nuevas. Las versiones publicadas están en la web del proyecto.',
   local: 'Las compilaciones locales no buscan versiones nuevas.',
   banner: (version: string) => `Hay una versión nueva: ${version}.`,
   ver: 'Ver',

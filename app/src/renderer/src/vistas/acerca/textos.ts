@@ -12,7 +12,6 @@ export const TEXTOS_ACERCA = {
   abrirCarpeta: 'Abrir carpeta de datos',
   canalPublicada: 'Versión publicada',
   canalPrevia: 'Versión preliminar publicada',
-  canalDesarrollo: 'Compilación de desarrollo: no es una versión publicada y puede fallar.',
   canalLocal: 'Compilación local, sin número de compilación',
   commit: 'commit',
   copiarVersion: 'Copiar versión',

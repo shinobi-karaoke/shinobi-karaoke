@@ -27,13 +27,6 @@
   line-height: var(--t-pequeno-lh);
   color: var(--texto-2);
 }
-.canalAviso {
-  color: var(--aviso);
-}
-.canalAviso svg {
-  margin-right: var(--e-1);
-  vertical-align: text-bottom;
-}
 .canalLocal {
   color: var(--texto-3);
 }

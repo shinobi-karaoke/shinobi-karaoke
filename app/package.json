@@ -10,12 +10,12 @@
       "url": "https://github.com/Gogo677"
     },
     {
-      "name": "Gilberto Monroy"
+      "name": "Gilberto Monroy",
+      "url": "https://github.com/GilbertoMonroy67"
     }
   ],
   "homepage": "https://github.com/shinobi-karaoke/shinobi-karaoke",
   "repository": "https://github.com/shinobi-karaoke/shinobi-karaoke",
-  "desktopName": "shinobi-karaoke.desktop",
   "private": true,
   "main": "./out/main/index.js",
   "engines": {

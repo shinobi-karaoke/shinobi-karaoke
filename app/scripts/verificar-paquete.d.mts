@@ -1,7 +1,7 @@
 export type WireFuses = Record<string, number | string>
 
 export interface InformePaquete {
-  plataforma: 'darwin' | 'win32' | 'linux'
+  plataforma: 'darwin' | 'win32'
   tamano_desempaquetado: number
   fuses: Record<string, boolean>
   comprobaciones: string[]
@@ -14,11 +14,11 @@ export interface IconosExe {
 
 export interface OpcionesVerificacion {
   entrada: string
-  plataforma?: 'darwin' | 'win32' | 'linux'
+  plataforma?: 'darwin' | 'win32'
   leerFuses?: (ruta: string) => Promise<WireFuses> | WireFuses
   listarAsar?: (ruta: string, opciones: { isPack: false }) => string[]
   leerAsar?: (ruta: string, archivo: string) => Buffer
-  comprobarEjecutable?: (ruta: string, plataforma: 'darwin' | 'win32' | 'linux') => boolean
+  comprobarEjecutable?: (ruta: string, plataforma: 'darwin' | 'win32') => boolean
   leerIconos?: (ruta: string) => IconosExe
   ejecutar?: (comando: string, argumentos: string[]) => string
 }
