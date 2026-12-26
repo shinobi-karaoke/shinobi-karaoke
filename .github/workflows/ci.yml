@@ -68,6 +68,8 @@ jobs:
         run: npm run build
       - name: E2E críticos (Windows y Mac)
         if: runner.os != 'Linux'
+        # bash: el `npx` de PowerShell toma `@critico` por una variable.
+        shell: bash
         run: npx playwright test --grep @critico --workers=1
       # 3840×2160 es mayor que el área de trabajo del runner de Windows, donde se vio el recorte de 0244.
       - name: E2E de captura de exportación (Windows)
