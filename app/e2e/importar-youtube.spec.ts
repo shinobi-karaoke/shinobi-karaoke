@@ -497,7 +497,10 @@ test.describe('importar desde YouTube (doble de yt-dlp, sin red)', () => {
 
       await expect(campoUrl(v)).toBeVisible()
       await buscar(v, URL_YT(OTRO))
-      await vistaPrevia(v)
+      // Al cambiar solo la fuente se conserva el tipo: los datos aparecen sin preguntarlo.
+      await expect(v.getByRole('heading', { name: 'Revisa los datos de la canción' })).toBeVisible({
+        timeout: 30_000
+      })
       await expect(v.getByText('Otro Artista - Segundo tema de prueba')).toBeVisible()
       await v.getByRole('button', { name: 'Descargar y continuar' }).click()
       await expect(filaPreparar(v)).toContainText('completado', { timeout: 60_000 })
