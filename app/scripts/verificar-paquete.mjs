@@ -73,12 +73,12 @@ export function comprobarIconoExe(propio, electron) {
   )
 }
 
-function verificarIconoExe(ruta, leerIconos) {
+function leerIconosExe(ruta) {
   exigir(
-    existsSync(EXE_ELECTRON),
-    `No se encuentra ${EXE_ELECTRON}: hace falta para comparar el icono (node node_modules/electron/install.js)`
+    existsSync(ruta),
+    `No se encuentra ${ruta}: hace falta para comparar el icono (node node_modules/electron/install.js)`
   )
-  comprobarIconoExe(leerIconos(ruta), leerIconos(EXE_ELECTRON))
+  return iconosDelExe(readFileSync(ruta))
 }
 
 const NUMEROS_FUSE = Object.freeze({
@@ -158,7 +158,7 @@ function determinarRaices(entrada, plataforma) {
   return {
     paquete: ruta,
     recursos: join(ruta, 'resources'),
-    ejecutable: plataforma === 'win32' ? join(ruta, 'Shinobi Karaoke.exe') : null
+    ejecutable: join(ruta, 'Shinobi Karaoke.exe')
   }
 }
 
@@ -288,7 +288,7 @@ export async function verificarPaquete({
   listarAsar = listPackage,
   leerAsar = extractFile,
   comprobarEjecutable = estaEjecutable,
-  leerIconos = (ruta) => iconosDelExe(readFileSync(ruta)),
+  leerIconos = leerIconosExe,
   ejecutar = (comando, argumentos) => {
     const resultado = spawnSync(comando, argumentos, { encoding: 'utf8' })
     if (resultado.error) throw resultado.error
@@ -303,7 +303,7 @@ export async function verificarPaquete({
     'Indica la ruta al paquete desempaquetado o bundle .app'
   )
   exigir(
-    ['darwin', 'win32', 'linux'].includes(plataforma),
+    ['darwin', 'win32'].includes(plataforma),
     `Plataforma no admitida por el verificador: ${plataforma}`
   )
   const raices = determinarRaices(entrada, plataforma)
@@ -380,27 +380,12 @@ export async function verificarPaquete({
 
   const asar = join(raices.recursos, 'app.asar')
   const entradasAsar = verificarAsar(asar, listarAsar, leerAsar)
-  const ejecutableFuses =
-    raices.ejecutable ??
-    (plataforma === 'win32' ? raices.ejecutable : join(raices.paquete, 'shinobi-karaoke'))
-  const fuses = verificarFuses(await leerFuses(ejecutableFuses))
+  const fuses = verificarFuses(await leerFuses(raices.ejecutable))
   if (plataforma === 'darwin') verificarFirmaMac(raices, ejecutar)
   if (plataforma === 'win32') {
     exigir(existsSync(raices.ejecutable), `Falta ${raices.ejecutable}`)
-    verificarIconoExe(raices.ejecutable, leerIconos)
+    comprobarIconoExe(leerIconos(raices.ejecutable), leerIconos(EXE_ELECTRON))
   }
-  if (plataforma === 'linux') {
-    exigir(
-      existsSync(join(raices.recursos, 'apparmor-profile')),
-      `Falta ${join(raices.recursos, 'apparmor-profile')}`
-    )
-    // Icono de las ventanas en Linux (0247): lo lee `rutaIcono`.
-    exigir(
-      existsSync(join(raices.recursos, 'icon.png')),
-      `Falta ${join(raices.recursos, 'icon.png')}`
-    )
-  }
-
   const tamano = caminar(raices.paquete).reduce((total, ruta) => {
     const info = lstatSync(ruta)
     return total + (info.isFile() ? info.size : 0)

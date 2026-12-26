@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react'
-import { TriangleAlert } from 'lucide-react'
 import type { InfoSistema, TextoLegal } from '@shared/ipc'
 import { hashCorto, identificador, numeroVisible } from '@shared/compilacion'
 import { Boton } from '../../componentes/Boton'
-import { Icono } from '../../componentes/Icono'
 import { mostrarToast } from '../../componentes/gestorToasts'
 import estilos from './acerca.module.css'
 import { BloqueActualizaciones } from './BloqueActualizaciones'
@@ -51,18 +49,15 @@ function LineaCanal({ info, alCopiar }: { info: InfoSistema; alCopiar: () => voi
   const c = info.compilacion
   const hash = hashCorto(c)
   const texto =
-    c.canal === 'desarrollo'
-      ? T.canalDesarrollo
-      : c.canal === 'local'
-        ? T.canalLocal
-        : VERSION_PREVIA.test(info.version)
-          ? T.canalPrevia
-          : T.canalPublicada
-  const clase = `${estilos.canal} ${c.canal === 'desarrollo' ? estilos.canalAviso : c.canal === 'local' ? estilos.canalLocal : ''}`
+    c.canal === 'local'
+      ? T.canalLocal
+      : VERSION_PREVIA.test(info.version)
+        ? T.canalPrevia
+        : T.canalPublicada
+  const clase = `${estilos.canal} ${c.canal === 'local' ? estilos.canalLocal : ''}`
   return (
     <div className={estilos.lineaCanal}>
       <p className={clase}>
-        {c.canal === 'desarrollo' && <Icono icono={TriangleAlert} tamano={16} />}
         {texto}
         {hash && (
           <>
@@ -178,6 +173,7 @@ export function AcercaDe() {
         <Boton onClick={abrirCarpeta}>{T.abrirCarpeta}</Boton>
         <Boton onClick={() => void copiar()}>{T.copiarInfo}</Boton>
       </div>
+      <p className={estilos.creditos}>{T.autores}</p>
       <p className={estilos.creditos}>{T.creditos}</p>
       {legal && <DialogoTextoLegal tipo={legal} alCerrar={() => setLegal(null)} />}
       {verAviso && <DialogoAvisoYoutube aceptadoEn={aviso} alCerrar={() => setVerAviso(false)} />}

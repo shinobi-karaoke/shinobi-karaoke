@@ -46,35 +46,3 @@ export function prepararPublicacion(opciones: {
   datos: { version: string; etiqueta: string; previa: boolean }
   resumen: string
 }
-export function nombreDesarrollo(nombre: string, compilacion: string): string
-export function fechaLarga(fecha: Date): string
-export function tamanoMB(bytes: number): string
-export function componerCuerpoDesarrollo(opciones: {
-  plantilla: string
-  compilacion: string
-  sha: string
-  anterior: string
-  ejecucion: string
-  fecha: Date
-  archivos: Record<string, { nombre: string; bytes: number; sha256: string }>
-}): string
-export function prepararDesarrollo(opciones: {
-  entrada: string
-  salida: string
-  raiz: string
-  version: string
-  compilacion: string
-  sha: string
-  anterior?: string
-  ejecucion: string
-  fecha?: Date
-}): {
-  datos: {
-    etiqueta: string
-    titulo: string
-    version: string
-    sha: string
-    archivos: string[]
-  }
-  resumen: string
-}

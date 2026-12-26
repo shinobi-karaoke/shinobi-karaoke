@@ -32,7 +32,7 @@ interface Trabajo {
   steps: Paso[]
   strategy?: {
     'fail-fast': boolean
-    matrix: { include: { os: string; forma?: string; informativa?: boolean }[] }
+    matrix: { include: { os: string; forma?: string }[] }
   }
 }
 
@@ -63,8 +63,8 @@ describe('workflow de empaquetado y publicación', () => {
       'cancel-in-progress': false
     })
     for (const [nombre, trabajo] of Object.entries(flujo.jobs)) {
-      if (nombre === 'publicar') continue
-      if (trabajo.permissions) expect(trabajo.permissions).toEqual({ contents: 'read' })
+      if (nombre === 'publicar' || nombre === 'certificar') continue
+      for (const permiso of Object.values(trabajo.permissions ?? {})) expect(permiso).toBe('read')
     }
     const escritores = Object.entries(flujo.jobs).filter(
       ([, t]) => t.permissions?.contents === 'write'
@@ -72,36 +72,29 @@ describe('workflow de empaquetado y publicación', () => {
     expect(escritores.map(([n]) => n)).toEqual(['publicar'])
   })
 
-  it('comprueba la versión primero, resuelve el commit antes del checkout y no interpola el evento en run', () => {
+  it('comprueba la versión primero y no interpola el evento en run', () => {
     const comprobar = flujo.jobs['comprobar-version']!
     expect(Object.keys(flujo.jobs)[0]).toBe('comprobar-version')
     expect(comprobar['timeout-minutes']).toBe(10)
-    expect(comprobar.permissions).toBeUndefined()
     expect(comprobar.steps.some(({ run }) => run?.includes('npm ci'))).toBe(false)
-    expect(comprobar.steps[0]!.id).toBe('sha')
-    expect(comprobar.steps[0]!.run).toContain('repos/$GITHUB_REPOSITORY/branches/develop')
     expect(checkouts(comprobar)).toHaveLength(1)
-    expect(checkouts(comprobar)[0]!.with).toEqual({
-      ref: '${{ steps.sha.outputs.sha }}',
-      'fetch-depth': 0
-    })
+    expect(checkouts(comprobar)[0]!.with).toEqual({ 'fetch-depth': 0 })
     for (const trabajo of Object.values(flujo.jobs)) {
       for (const { run } of trabajo.steps) expect(run ?? '').not.toContain('${{')
     }
   })
 
-  it('expone sha, numero, compilacion, canal_app, desarrollo y construir', () => {
+  it('expone sha, numero y compilacion, y cuenta los commits con el script', () => {
     const salidas = (
       flujo.jobs['comprobar-version'] as unknown as { outputs: Record<string, string> }
     ).outputs
-    for (const clave of ['sha', 'numero', 'compilacion', 'canal_app', 'desarrollo', 'construir']) {
+    for (const clave of ['sha', 'ejecucion', 'numero', 'compilacion']) {
       expect(salidas[clave], clave).toMatch(/^\$\{\{ steps\./)
     }
-    const decidir = flujo.jobs['comprobar-version']!.steps.find(({ id }) => id === 'decision')!
-    expect(decidir.run).toBe('node app/scripts/compilacion.mjs decidir --salida-github')
     const contar = flujo.jobs['comprobar-version']!.steps.find(({ id }) => id === 'contar')!
-    expect(contar.run).toBe('node app/scripts/compilacion.mjs contar --salida-github')
-    expect(contar.if).toBe("steps.decision.outputs.construir == 'true'")
+    expect(contar.run).toBe(
+      'node app/scripts/compilacion.mjs contar --commit "$COMMIT_CONSTRUIDO" --salida-github'
+    )
   })
 
   it('fija por SHA todas las acciones y no utiliza acciones de publicación', () => {
@@ -111,27 +104,26 @@ describe('workflow de empaquetado y publicación', () => {
     expect(acciones.length).toBeGreaterThan(0)
     for (const accion of acciones) {
       expect(accion).toMatch(
-        /^actions\/(checkout|setup-node|upload-artifact|download-artifact)@[a-f0-9]{40}$/
+        /^actions\/(checkout|setup-node|upload-artifact|download-artifact|attest)@[a-f0-9]{40}$/
       )
     }
   })
 
-  it('construye solo si comprobar-version lo decide, con el commit y los datos de compilación', () => {
+  it('construye Windows y Mac con el commit y los datos de compilación', () => {
     const construir = flujo.jobs.construir!
     expect(construir.needs).toBe('comprobar-version')
-    expect(construir.if).toBe("needs.comprobar-version.outputs.construir == 'true'")
+    expect(construir.if).toBe("github.event_name == 'workflow_dispatch'")
     expect(construir['timeout-minutes']).toBe(45)
     expect(construir.strategy?.['fail-fast']).toBe(false)
     expect(construir.strategy?.matrix.include.map(({ os }) => os)).toEqual([
       'windows-2025',
-      'macos-latest',
-      'ubuntu-24.04'
+      'macos-latest'
     ])
     expect(checkouts(construir)[0]!.with).toEqual({ ref: SHA_SALIDA })
     const compilar = construir.steps.find(({ name }) => name === 'Compilar')!
     expect(compilar.run).toBe('npm run build')
     expect(compilar.env).toEqual({
-      SHINOBI_COMPILACION_CANAL: '${{ needs.comprobar-version.outputs.canal_app }}',
+      SHINOBI_COMPILACION_CANAL: 'publicada',
       SHINOBI_COMPILACION_NUMERO: '${{ needs.comprobar-version.outputs.numero }}',
       SHINOBI_COMPILACION_COMMIT: SHA_SALIDA
     })
@@ -140,7 +132,7 @@ describe('workflow de empaquetado y publicación', () => {
     expect(registro.run).toContain('process.env.COMPILACION')
     const subida = construir.steps.find(({ uses }) => uses?.startsWith('actions/upload-artifact@'))
     expect(subida?.with).toMatchObject({
-      'retention-days': 14,
+      'retention-days': 30,
       'if-no-files-found': 'error',
       path: '${{ steps.instaladores.outputs.rutas }}'
     })
@@ -150,7 +142,7 @@ describe('workflow de empaquetado y publicación', () => {
     for (const [nombre, trabajo] of Object.entries(flujo.jobs)) {
       if (nombre === 'comprobar-version') continue
       expect(JSON.stringify(trabajo), nombre).not.toContain('GITHUB_SHA')
-      if (nombre === 'publicar' || nombre === 'publicar-desarrollo') {
+      if (nombre === 'publicar' || nombre === 'certificar') {
         expect(checkouts(trabajo), nombre).toHaveLength(0)
         continue
       }
@@ -159,23 +151,18 @@ describe('workflow de empaquetado y publicación', () => {
     }
     // Un trabajo con escritura no hace checkout.
     for (const trabajo of Object.values(flujo.jobs)) {
-      if (trabajo.permissions?.contents === 'write') expect(checkouts(trabajo)).toHaveLength(0)
+      if (Object.values(trabajo.permissions ?? {}).includes('write'))
+        expect(checkouts(trabajo)).toHaveLength(0)
     }
   })
 
-  it('prueba los instaladores en un runner separado y deja Ubuntu 26.04 como informativo', () => {
+  it('prueba los instaladores de Windows y Mac en un runner separado', () => {
     const probar = flujo.jobs['probar-instalador']!
     expect(probar.needs).toEqual(['comprobar-version', 'construir'])
-    expect(probar.if).toBe("needs.comprobar-version.outputs.construir == 'true'")
     expect(probar.strategy?.['fail-fast']).toBe(false)
-    expect(
-      probar.strategy?.matrix.include.map(({ os, forma, informativa }) => [os, forma, informativa])
-    ).toEqual([
-      ['windows-2025', 'NSIS', false],
-      ['macos-15', 'DMG', false],
-      ['ubuntu-24.04', '.deb', false],
-      ['ubuntu-26.04', '.deb', true],
-      ['ubuntu-24.04', 'AppImage', false]
+    expect(probar.strategy?.matrix.include.map(({ os, forma }) => [os, forma])).toEqual([
+      ['windows-2025', 'NSIS'],
+      ['macos-15', 'DMG']
     ])
     expect(probar.steps.some(({ uses }) => uses?.startsWith('actions/download-artifact@'))).toBe(
       true
@@ -196,19 +183,16 @@ describe('workflow de empaquetado y publicación', () => {
     expect(paso).toContain("'Uninstall Shinobi Karaoke.exe'")
     expect(paso).toContain('-PathType Leaf')
     expect(paso).toContain('npm run test:paquete')
-    expect(paso).toContain('node scripts/humo-instalador.mjs datos')
+    expect(paso).toContain('node scripts/humo-instalador.mjs')
     expect(paso).toContain('Get-FileHash -LiteralPath $config')
     expect(paso).toContain("throw 'El ejecutable sigue instalado'")
     expect(paso).toContain("throw 'La desinstalación alteró los datos'")
   })
 
-  it('prepara la publicación sin permisos de escritura, nunca en schedule, y sube publicacion-…', () => {
+  it('prepara la publicación sin permisos de escritura y sube publicacion-…', () => {
     const preparar = flujo.jobs['preparar-publicacion']!
     expect(preparar.needs).toEqual(['comprobar-version', 'construir', 'probar-instalador'])
-    expect(preparar.if).toBe(
-      "github.event_name != 'schedule' && needs.comprobar-version.outputs.construir == 'true'"
-    )
-    expect(preparar.permissions).toEqual({ contents: 'read' })
+    expect(preparar.permissions).toEqual({ contents: 'read', actions: 'read' })
     const subida = preparar.steps.find(({ uses }) => uses?.startsWith('actions/upload-artifact@'))
     expect(subida?.with).toMatchObject({
       name: 'publicacion-${{ needs.comprobar-version.outputs.version }}',
@@ -218,18 +202,24 @@ describe('workflow de empaquetado y publicación', () => {
     const descarga = preparar.steps.find(({ uses }) =>
       uses?.startsWith('actions/download-artifact@')
     )
-    expect(descarga?.with).toMatchObject({ 'merge-multiple': true })
+    expect(descarga?.with).toMatchObject({
+      'merge-multiple': true,
+      'run-id': '${{ needs.comprobar-version.outputs.ejecucion }}'
+    })
     const nombre = preparar.steps.find(({ id }) => id === 'artefactos')!
     expect(nombre.run).toContain('${COMMIT_CONSTRUIDO:0:7}')
     const paso = preparar.steps.find(({ run }) => run?.includes('preparar-publicacion.mjs'))!
     expect(paso.run).toContain('--compilacion "$COMPILACION" --sha "$COMMIT_CONSTRUIDO"')
-    expect(paso.run).toContain('actions/runs/$GITHUB_RUN_ID')
+    expect(paso.run).toContain('actions/runs/$EJECUCION')
   })
 
-  it('publicar es el único con escritura, solo con etiqueta y sin ejecutar código del repositorio', () => {
+  it('publicar es el único que escribe en el repositorio, solo con etiqueta y sin ejecutar código del repositorio', () => {
     const publicar = flujo.jobs.publicar!
-    expect(publicar.permissions).toEqual({ contents: 'write' })
-    expect(publicar.if).toBe("github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')")
+    expect(publicar.permissions).toEqual({ contents: 'write', attestations: 'read' })
+    expect(publicar.if).toContain(
+      "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
+    )
+    expect(publicar.if).toContain("needs.preparar-publicacion.result == 'success'")
     expect(publicar.needs).toEqual(['comprobar-version', 'preparar-publicacion'])
     const acciones = publicar.steps.flatMap(({ uses }) => (uses ? [uses] : []))
     expect(acciones).toHaveLength(1)
@@ -251,61 +241,27 @@ describe('workflow de empaquetado y publicación', () => {
     expect(crear.run).toContain('--notes-file notas-final.md')
   })
 
-  it('preparar-desarrollo no escribe, renombra con el script y sube compilacion-<versión>-<N>', () => {
-    const t = flujo.jobs['preparar-desarrollo']!
-    expect(t.needs).toEqual(['comprobar-version', 'construir', 'probar-instalador'])
-    expect(t.if).toBe(
-      "needs.comprobar-version.outputs.desarrollo != 'omitir' && needs.comprobar-version.outputs.construir == 'true'"
+  it('la etiqueta publica los instaladores de un ensayo, y el ensayo de develop los certifica', () => {
+    const origen = flujo.jobs['comprobar-version']!.steps.find(({ id }) => id === 'origen')!
+    expect(origen.run).toContain('node app/scripts/ensayo.mjs')
+    const preparar = flujo.jobs['preparar-publicacion']!
+    expect(preparar.if).toContain('!cancelled()')
+    expect(preparar.if).toContain("needs.probar-instalador.result == 'success'")
+    const certificar = flujo.jobs.certificar!
+    expect(certificar.if).toBe(
+      "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop'"
     )
-    expect(t.permissions).toEqual({ contents: 'read' })
-    const paso = t.steps.find(({ run }) => run?.includes('--canal desarrollo'))!
-    expect(paso.run).toContain('--anterior "$ANTERIOR"')
-    const anterior = t.steps.find(({ id }) => id === 'anterior')!
-    expect(anterior.if).toBe("needs.comprobar-version.outputs.configurado == 'true'")
-    expect(anterior.env?.GH_TOKEN).toBe('${{ github.token }}')
-    const subida = t.steps.find(({ uses }) => uses?.startsWith('actions/upload-artifact@'))
-    expect(subida?.with).toMatchObject({
-      name: 'compilacion-${{ needs.comprobar-version.outputs.compilacion }}',
-      'retention-days': 14
-    })
+    expect(certificar.permissions).toEqual({ 'id-token': 'write', attestations: 'write' })
+    expect(certificar.steps.every(({ run }) => run === undefined)).toBe(true)
+    const publicar = flujo.jobs.publicar!.steps.map(({ run }) => run ?? '').join('\n')
+    expect(publicar.indexOf('gh attestation verify')).toBeLessThan(
+      publicar.indexOf('gh release create')
+    )
+    expect(publicar).toContain('gh attestation verify')
   })
 
-  it('publicar-desarrollo es el único con el secreto del canal, sin checkout ni node/npm', () => {
-    const t = flujo.jobs['publicar-desarrollo']!
-    expect(t.needs).toEqual(['comprobar-version', 'preparar-desarrollo'])
-    expect(t.if).toBe("needs.comprobar-version.outputs.desarrollo == 'publicar'")
-    expect(t.permissions).toEqual({ contents: 'read' })
-    expect(t.env).toMatchObject({
-      GH_TOKEN: '${{ secrets.COMPILACIONES_TOKEN }}',
-      GH_REPO: '${{ vars.COMPILACIONES_REPO }}'
-    })
-    expect(checkouts(t)).toHaveLength(0)
-    const acciones = t.steps.flatMap(({ uses }) => (uses ? [uses] : []))
-    expect(acciones).toHaveLength(1)
-    expect(acciones[0]).toMatch(/^actions\/download-artifact@[a-f0-9]{40}$/)
-    for (const { run } of t.steps) expect(run ?? '').not.toMatch(/\bnode\b|\bnpm\b|\bnpx\b/)
-    const crear = t.steps.find(({ run }) => run?.includes('gh release create'))!
-    expect(crear.run).toContain('--draft --title "$COMPILACION" --notes-file notas.md')
-    expect(crear.run).not.toContain('--latest')
-    const publicar = t.steps.find(({ run }) => run?.includes('gh release edit'))!
-    expect(publicar.run).toBe('gh release edit "build-$SHA" --draft=false --latest')
-  })
-
-  it("el secreto COMPILACIONES_TOKEN solo está en publicar-desarrollo y, como `!= ''`, en comprobar-version", () => {
-    const permitidas: Record<string, string[]> = {
-      'comprobar-version': ["${{ secrets.COMPILACIONES_TOKEN != '' }}"],
-      'publicar-desarrollo': ['${{ secrets.COMPILACIONES_TOKEN }}']
-    }
-    for (const [nombre, trabajo] of Object.entries(flujo.jobs)) {
-      const apariciones = JSON.stringify(trabajo).match(/\$\{\{[^}]*COMPILACIONES_TOKEN[^}]*\}\}/g)
-      expect(apariciones ?? [], nombre).toEqual(permitidas[nombre] ?? [])
-    }
-    expect(textoFlujo.match(/COMPILACIONES_TOKEN/g)).toHaveLength(2)
-    // El valor de la variable del repositorio sí puede leerse sin riesgo en estos trabajos.
-    const usan = Object.entries(flujo.jobs)
-      .filter(([, t]) => JSON.stringify(t).includes('vars.COMPILACIONES_REPO'))
-      .map(([n]) => n)
-    expect(usan).toEqual(['comprobar-version', 'preparar-desarrollo', 'publicar-desarrollo'])
+  it('no queda nada de Linux como destino ni del canal de desarrollo', () => {
+    expect(textoFlujo).not.toMatch(/AppImage|\.deb\b|linux-x64|COMPILACIONES_|desarrollo/)
   })
 
   it('no usa acciones de terceros', () => {
@@ -326,7 +282,7 @@ describe.skipIf(!hayJq)('publicar: composición de la parte 2 con un body de eje
 
   const cuerpoGitHub = [
     "## What's Changed",
-    '* Corrige el barrido by @Gomonsoft in https://github.com/shinobi-karaoke/shinobi-karaoke/pull/58',
+    '* Corrige el barrido by @shinobi in https://github.com/shinobi-karaoke/shinobi-karaoke/pull/58',
     '',
     '## New Contributors',
     '* @nueva made their first contribution in https://github.com/shinobi-karaoke/shinobi-karaoke/pull/59',
@@ -390,7 +346,7 @@ describe.skipIf(!hayJq)('publicar: composición de la parte 2 con un body de eje
         '',
         '## Qué cambió',
         '',
-        '* Corrige el barrido by @Gomonsoft in https://github.com/shinobi-karaoke/shinobi-karaoke/pull/58',
+        '* Corrige el barrido by @shinobi in https://github.com/shinobi-karaoke/shinobi-karaoke/pull/58',
         '',
         '### Personas que colaboran por primera vez',
         '* @nueva made their first contribution in https://github.com/shinobi-karaoke/shinobi-karaoke/pull/59',
