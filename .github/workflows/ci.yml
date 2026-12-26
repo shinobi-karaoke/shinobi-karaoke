@@ -11,7 +11,7 @@ permissions:
 
 # Versión de uv fijada en un único sitio (también en app/README.md y worker/uv.lock).
 env:
-  UV_VERSION: '0.13.7'
+  UV_VERSION: "0.13.7"
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -61,15 +61,26 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm test -- --reporter=verbose
 
-      # Solo la spec de captura (0246): 3840×2160 es mayor que el área de trabajo del runner de Windows,
-      # que es donde se vio el recorte de 0244. No se ejecuta la suite E2E completa: lanzar muchos
-      # procesos Electron falla ahí por el entorno (0xC0000142).
-      - name: Compilar para la spec de captura (Windows)
-        if: runner.os == 'Windows'
+      # Windows y Mac son los sistemas que se publican, así que recorren el flujo principal. La suite E2E
+      # completa va en Linux: lanzar muchos procesos Electron falla en Windows por el entorno (0xC0000142).
+      - name: Compilar para los E2E (Windows y Mac)
+        if: runner.os != 'Linux'
         run: npm run build
+      - name: E2E críticos (Windows y Mac)
+        if: runner.os != 'Linux'
+        run: npx playwright test --grep @critico --workers=1
+      # 3840×2160 es mayor que el área de trabajo del runner de Windows, donde se vio el recorte de 0244.
       - name: E2E de captura de exportación (Windows)
         if: runner.os == 'Windows'
         run: npx playwright test e2e/exportacion-captura.spec.ts --workers=1
+      - name: Guardar las trazas de lo que falló
+        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-fallos-${{ runner.os }}
+          path: app/test-results
+          retention-days: 7
+          if-no-files-found: ignore
 
   # Suite E2E completa, solo en Linux y repartida por archivos entre tres máquinas. `--workers=1`: las
   # ventanas de Electron comparten el puntero de Xvfb, y la interacción de una prueba detendría la

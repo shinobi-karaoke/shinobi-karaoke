@@ -14,16 +14,16 @@ function git(args, cwd) {
   }).trim()
 }
 
-/** Cuenta los commits del historial y devuelve el commit actual. Falla en un clon superficial. */
-export function contar({ cwd } = {}) {
+/** Cuenta los commits del historial de `commit`, por defecto el actual. Falla en un clon superficial. */
+export function contar({ cwd, commit = 'HEAD' } = {}) {
   if (git(['rev-parse', '--is-shallow-repository'], cwd) === 'true') {
     throw new Error(
       'El clon es superficial: N saldría mal. Usa fetch-depth: 0 (git fetch --unshallow).'
     )
   }
   return {
-    numero: Number(git(['rev-list', '--count', 'HEAD'], cwd)),
-    commit: git(['rev-parse', 'HEAD'], cwd)
+    numero: Number(git(['rev-list', '--count', commit], cwd)),
+    commit: git(['rev-parse', commit], cwd)
   }
 }
 
@@ -77,12 +77,13 @@ function principal(argv) {
   const [orden, ...resto] = argv
   const github = resto.includes('--salida-github')
   if (orden === 'contar') {
-    const { numero, commit } = contar({})
+    const i = resto.indexOf('--commit')
+    const { numero, commit } = contar(i < 0 ? {} : { commit: resto[i + 1] })
     if (github) salida({ numero, commit })
     console.log(`${numero} ${commit}`)
     return
   }
-  throw new Error('Uso: compilacion.mjs contar [--salida-github]')
+  throw new Error('Uso: compilacion.mjs contar [--commit <sha>] [--salida-github]')
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

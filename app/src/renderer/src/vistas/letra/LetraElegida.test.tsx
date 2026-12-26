@@ -81,6 +81,13 @@ function montar(o: Opciones = {}) {
 const area = async (): Promise<HTMLTextAreaElement> =>
   (await screen.findByLabelText('Texto de la letra')) as HTMLTextAreaElement
 
+/**
+ * `Letra` y `LetraElegida` se suscriben en un efecto: bajo carga, el área puede aparecer antes que la
+ * segunda suscripción y el evento se perdería.
+ */
+const suscrita = (eventos: unknown[]): Promise<void> =>
+  waitFor(() => expect(eventos).toHaveLength(2), { timeout: 5000 })
+
 describe('Letra elegida (C): resumen', () => {
   it.each([
     ['lrclib', 'de LRCLIB'],
@@ -315,6 +322,7 @@ describe('Letra elegida (C): botones y cambios externos', () => {
   it('una letra distinta llegada de fuera recarga el texto si no hay foco ni cambios', async () => {
     const { eventos, cambiarLetra } = montar()
     const a = await area()
+    await suscrita(eventos)
     cambiarLetra({ origen: 'archivo', lrclib_id: null, offset_ms: 0, lineas: lineasTexto() })
     await act(async () => {
       eventos.forEach((cb) => cb({ id: 'c1', resumen: resumenPrueba() }))
@@ -328,6 +336,7 @@ describe('Letra elegida (C): botones y cambios externos', () => {
   it('no recarga si el área tiene el foco', async () => {
     const { eventos, cambiarLetra } = montar()
     const a = await area()
+    await suscrita(eventos)
     const antes = a.value
     a.focus()
     cambiarLetra({ origen: 'archivo', lrclib_id: null, offset_ms: 0, lineas: lineasTexto() })
