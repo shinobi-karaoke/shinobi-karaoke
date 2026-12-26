@@ -178,6 +178,7 @@ export function AcercaDe() {
         <Boton onClick={abrirCarpeta}>{T.abrirCarpeta}</Boton>
         <Boton onClick={() => void copiar()}>{T.copiarInfo}</Boton>
       </div>
+      <p className={estilos.creditos}>{T.autores}</p>
       <p className={estilos.creditos}>{T.creditos}</p>
       {legal && <DialogoTextoLegal tipo={legal} alCerrar={() => setLegal(null)} />}
       {verAviso && <DialogoAvisoYoutube aceptadoEn={aviso} alCerrar={() => setVerAviso(false)} />}
