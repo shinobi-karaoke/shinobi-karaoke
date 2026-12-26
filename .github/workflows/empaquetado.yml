@@ -1,9 +1,9 @@
 name: Empaquetado y publicación
 
 on:
-  # Ensayo: construye y prueba los instaladores sin publicar nada. Sin `inputs` (ADR 0020).
+  # Ensayo: construye, prueba y certifica los instaladores sin publicar nada. Sin `inputs` (ADR 0020).
   workflow_dispatch:
-  # Publicación de una versión.
+  # Publicación: usa los instaladores del ensayo del mismo código, sin construirlos otra vez (ADR 0034).
   push:
     tags: ["v*"]
 
@@ -19,12 +19,16 @@ jobs:
     name: Comprobar versión
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     outputs:
       version: ${{ steps.version.outputs.version }}
       etiqueta: ${{ steps.version.outputs.etiqueta }}
       previa: ${{ steps.version.outputs.previa }}
       version_pep440: ${{ steps.version.outputs.version_pep440 }}
-      sha: ${{ github.sha }}
+      sha: ${{ steps.origen.outputs.sha }}
+      ejecucion: ${{ steps.origen.outputs.ejecucion }}
       numero: ${{ steps.contar.outputs.numero }}
       compilacion: ${{ steps.version.outputs.compilacion }}
     steps:
@@ -60,9 +64,25 @@ jobs:
           if [[ -n "$(git ls-remote --tags origin "refs/tags/$ETIQUETA_PREVISTA")" ]]; then
             echo "**Aviso:** la etiqueta \`$ETIQUETA_PREVISTA\` ya existe en el remoto." >> "$GITHUB_STEP_SUMMARY"
           fi
+      # Commit de los instaladores y ejecución que los construye: esta misma en un ensayo; con una
+      # etiqueta, el ensayo en verde de develop con los mismos archivos. Si no hay, falla aquí.
+      - name: Localizar los instaladores
+        id: origen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_ETIQUETA: ${{ steps.version_etiqueta.outputs.version }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            node app/scripts/ensayo.mjs --version "$VERSION_ETIQUETA"
+          else
+            echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            echo "ejecucion=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+          fi
       - name: Contar la compilación
         id: contar
-        run: node app/scripts/compilacion.mjs contar --salida-github
+        env:
+          COMMIT_CONSTRUIDO: ${{ steps.origen.outputs.sha }}
+        run: node app/scripts/compilacion.mjs contar --commit "$COMMIT_CONSTRUIDO" --salida-github
       - name: Exponer la versión
         id: version
         env:
@@ -71,12 +91,7 @@ jobs:
           PREVIA: ${{ steps.version_manual.outputs.previa || steps.version_etiqueta.outputs.previa }}
           PEP440: ${{ steps.version_manual.outputs.version_pep440 || steps.version_etiqueta.outputs.version_pep440 }}
           NUMERO: ${{ steps.contar.outputs.numero }}
-          COMMIT_CONTADO: ${{ steps.contar.outputs.commit }}
         run: |
-          if [[ "$COMMIT_CONTADO" != "$GITHUB_SHA" ]]; then
-            echo "::error::El commit contado ($COMMIT_CONTADO) no es el que se construye ($GITHUB_SHA)."
-            exit 1
-          fi
           {
             echo "version=$VERSION"
             echo "etiqueta=$ETIQUETA"
@@ -88,6 +103,7 @@ jobs:
   construir:
     name: Construir (${{ matrix.os }})
     needs: comprobar-version
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -199,7 +215,8 @@ jobs:
         with:
           name: ${{ steps.instaladores.outputs.nombre }}
           path: ${{ steps.instaladores.outputs.rutas }}
-          retention-days: 14
+          # Plazo para etiquetar después del ensayo.
+          retention-days: 30
           if-no-files-found: error
 
   probar-instalador:
@@ -342,16 +359,22 @@ jobs:
   preparar-publicacion:
     name: Preparar publicación
     needs: [comprobar-version, construir, probar-instalador]
+    # Con una etiqueta, construir y probar-instalador se omiten: ya los hizo el ensayo.
+    if: >-
+      !cancelled() && needs.comprobar-version.result == 'success' &&
+      (github.event_name == 'push' || needs.probar-instalador.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
+      actions: read
     env:
       VERSION: ${{ needs.comprobar-version.outputs.version }}
       ETIQUETA: ${{ needs.comprobar-version.outputs.etiqueta }}
       PREVIA: ${{ needs.comprobar-version.outputs.previa }}
       COMPILACION: ${{ needs.comprobar-version.outputs.compilacion }}
       COMMIT_CONSTRUIDO: ${{ needs.comprobar-version.outputs.sha }}
+      EJECUCION: ${{ needs.comprobar-version.outputs.ejecucion }}
       ENSAYO: ${{ github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -366,13 +389,15 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: ${{ steps.artefactos.outputs.patron }}
+          run-id: ${{ needs.comprobar-version.outputs.ejecucion }}
+          github-token: ${{ github.token }}
           merge-multiple: true
           path: entrada
       - name: Comprobar instaladores y sumas, y componer las notas
         run: |
           args=(--entrada entrada --salida publicacion --version "$VERSION" --etiqueta "$ETIQUETA" --previa "$PREVIA")
           args+=(--compilacion "$COMPILACION" --sha "$COMMIT_CONSTRUIDO")
-          args+=(--ejecucion "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")
+          args+=(--ejecucion "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$EJECUCION")
           if [[ "$ENSAYO" == true ]]; then args+=(--ensayo); fi
           node app/scripts/preparar-publicacion.mjs "${args[@]}"
           (cd publicacion && sha256sum -c SHA256SUMS.txt)
@@ -383,14 +408,40 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  # Certificado de procedencia: prueba pública de que estos instaladores salieron de este workflow.
+  # Trabajo aparte, sin checkout, para que ningún código del repositorio vea el permiso de firmar.
+  certificar:
+    name: Certificar la procedencia
+    needs: [comprobar-version, preparar-publicacion]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: publicacion-${{ needs.comprobar-version.outputs.version }}
+          path: publicacion
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            publicacion/*.exe
+            publicacion/*.dmg
+
   publicar:
     name: Publicar en GitHub Releases
     needs: [comprobar-version, preparar-publicacion]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    # `!cancelled()`: sin una función de estado, los trabajos omitidos de arriba omitirían este.
+    if: >-
+      !cancelled() && needs.preparar-publicacion.result == 'success' &&
+      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
+      attestations: read
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -409,6 +460,13 @@ jobs:
             echo "::error::Ya existe una Release para $ETIQUETA; no se sobrescribe."
             exit 1
           fi
+      - name: Comprobar el certificado de los instaladores
+        working-directory: publicacion
+        run: |
+          for archivo in *.exe *.dmg; do
+            gh attestation verify "$archivo" --repo "$GH_REPO" \
+              --signer-workflow "$GH_REPO/.github/workflows/empaquetado.yml"
+          done
       # Parte 2 de las notas (ADR 0020, fase 10 §3): «Qué cambió» generado por GitHub con los
       # encabezados en español, «Todos los cambios» y «Compilación». Solo shell y jq: no ejecuta
       # código del repositorio. Los textos salen de que-cambio.json (artefacto de preparar-publicacion).

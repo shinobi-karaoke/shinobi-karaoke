@@ -87,6 +87,7 @@ describe.skipIf(!tieneGit())('contar', () => {
     const completo = contar({ cwd: origen })
     expect(completo.numero).toBe(2)
     expect(completo.commit).toMatch(/^[0-9a-f]{40}$/)
+    expect(contar({ cwd: origen, commit: 'HEAD~1' }).numero).toBe(1)
 
     const superficial = join(raiz, 'superficial')
     execFileSync('git', ['clone', '-q', '--depth', '1', pathToFileURL(origen).href, superficial], {

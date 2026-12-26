@@ -63,8 +63,8 @@ describe('workflow de empaquetado y publicación', () => {
       'cancel-in-progress': false
     })
     for (const [nombre, trabajo] of Object.entries(flujo.jobs)) {
-      if (nombre === 'publicar') continue
-      if (trabajo.permissions) expect(trabajo.permissions).toEqual({ contents: 'read' })
+      if (nombre === 'publicar' || nombre === 'certificar') continue
+      for (const permiso of Object.values(trabajo.permissions ?? {})) expect(permiso).toBe('read')
     }
     const escritores = Object.entries(flujo.jobs).filter(
       ([, t]) => t.permissions?.contents === 'write'
@@ -76,7 +76,6 @@ describe('workflow de empaquetado y publicación', () => {
     const comprobar = flujo.jobs['comprobar-version']!
     expect(Object.keys(flujo.jobs)[0]).toBe('comprobar-version')
     expect(comprobar['timeout-minutes']).toBe(10)
-    expect(comprobar.permissions).toBeUndefined()
     expect(comprobar.steps.some(({ run }) => run?.includes('npm ci'))).toBe(false)
     expect(checkouts(comprobar)).toHaveLength(1)
     expect(checkouts(comprobar)[0]!.with).toEqual({ 'fetch-depth': 0 })
@@ -89,12 +88,13 @@ describe('workflow de empaquetado y publicación', () => {
     const salidas = (
       flujo.jobs['comprobar-version'] as unknown as { outputs: Record<string, string> }
     ).outputs
-    expect(salidas.sha).toBe('${{ github.sha }}')
-    for (const clave of ['numero', 'compilacion']) {
+    for (const clave of ['sha', 'ejecucion', 'numero', 'compilacion']) {
       expect(salidas[clave], clave).toMatch(/^\$\{\{ steps\./)
     }
     const contar = flujo.jobs['comprobar-version']!.steps.find(({ id }) => id === 'contar')!
-    expect(contar.run).toBe('node app/scripts/compilacion.mjs contar --salida-github')
+    expect(contar.run).toBe(
+      'node app/scripts/compilacion.mjs contar --commit "$COMMIT_CONSTRUIDO" --salida-github'
+    )
   })
 
   it('fija por SHA todas las acciones y no utiliza acciones de publicación', () => {
@@ -104,7 +104,7 @@ describe('workflow de empaquetado y publicación', () => {
     expect(acciones.length).toBeGreaterThan(0)
     for (const accion of acciones) {
       expect(accion).toMatch(
-        /^actions\/(checkout|setup-node|upload-artifact|download-artifact)@[a-f0-9]{40}$/
+        /^actions\/(checkout|setup-node|upload-artifact|download-artifact|attest)@[a-f0-9]{40}$/
       )
     }
   })
@@ -112,6 +112,7 @@ describe('workflow de empaquetado y publicación', () => {
   it('construye Windows y Mac con el commit y los datos de compilación', () => {
     const construir = flujo.jobs.construir!
     expect(construir.needs).toBe('comprobar-version')
+    expect(construir.if).toBe("github.event_name == 'workflow_dispatch'")
     expect(construir['timeout-minutes']).toBe(45)
     expect(construir.strategy?.['fail-fast']).toBe(false)
     expect(construir.strategy?.matrix.include.map(({ os }) => os)).toEqual([
@@ -131,7 +132,7 @@ describe('workflow de empaquetado y publicación', () => {
     expect(registro.run).toContain('process.env.COMPILACION')
     const subida = construir.steps.find(({ uses }) => uses?.startsWith('actions/upload-artifact@'))
     expect(subida?.with).toMatchObject({
-      'retention-days': 14,
+      'retention-days': 30,
       'if-no-files-found': 'error',
       path: '${{ steps.instaladores.outputs.rutas }}'
     })
@@ -141,7 +142,7 @@ describe('workflow de empaquetado y publicación', () => {
     for (const [nombre, trabajo] of Object.entries(flujo.jobs)) {
       if (nombre === 'comprobar-version') continue
       expect(JSON.stringify(trabajo), nombre).not.toContain('GITHUB_SHA')
-      if (nombre === 'publicar') {
+      if (nombre === 'publicar' || nombre === 'certificar') {
         expect(checkouts(trabajo), nombre).toHaveLength(0)
         continue
       }
@@ -150,7 +151,8 @@ describe('workflow de empaquetado y publicación', () => {
     }
     // Un trabajo con escritura no hace checkout.
     for (const trabajo of Object.values(flujo.jobs)) {
-      if (trabajo.permissions?.contents === 'write') expect(checkouts(trabajo)).toHaveLength(0)
+      if (Object.values(trabajo.permissions ?? {}).includes('write'))
+        expect(checkouts(trabajo)).toHaveLength(0)
     }
   })
 
@@ -190,7 +192,7 @@ describe('workflow de empaquetado y publicación', () => {
   it('prepara la publicación sin permisos de escritura y sube publicacion-…', () => {
     const preparar = flujo.jobs['preparar-publicacion']!
     expect(preparar.needs).toEqual(['comprobar-version', 'construir', 'probar-instalador'])
-    expect(preparar.permissions).toEqual({ contents: 'read' })
+    expect(preparar.permissions).toEqual({ contents: 'read', actions: 'read' })
     const subida = preparar.steps.find(({ uses }) => uses?.startsWith('actions/upload-artifact@'))
     expect(subida?.with).toMatchObject({
       name: 'publicacion-${{ needs.comprobar-version.outputs.version }}',
@@ -200,18 +202,24 @@ describe('workflow de empaquetado y publicación', () => {
     const descarga = preparar.steps.find(({ uses }) =>
       uses?.startsWith('actions/download-artifact@')
     )
-    expect(descarga?.with).toMatchObject({ 'merge-multiple': true })
+    expect(descarga?.with).toMatchObject({
+      'merge-multiple': true,
+      'run-id': '${{ needs.comprobar-version.outputs.ejecucion }}'
+    })
     const nombre = preparar.steps.find(({ id }) => id === 'artefactos')!
     expect(nombre.run).toContain('${COMMIT_CONSTRUIDO:0:7}')
     const paso = preparar.steps.find(({ run }) => run?.includes('preparar-publicacion.mjs'))!
     expect(paso.run).toContain('--compilacion "$COMPILACION" --sha "$COMMIT_CONSTRUIDO"')
-    expect(paso.run).toContain('actions/runs/$GITHUB_RUN_ID')
+    expect(paso.run).toContain('actions/runs/$EJECUCION')
   })
 
-  it('publicar es el único con escritura, solo con etiqueta y sin ejecutar código del repositorio', () => {
+  it('publicar es el único que escribe en el repositorio, solo con etiqueta y sin ejecutar código del repositorio', () => {
     const publicar = flujo.jobs.publicar!
-    expect(publicar.permissions).toEqual({ contents: 'write' })
-    expect(publicar.if).toBe("github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')")
+    expect(publicar.permissions).toEqual({ contents: 'write', attestations: 'read' })
+    expect(publicar.if).toContain(
+      "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
+    )
+    expect(publicar.if).toContain("needs.preparar-publicacion.result == 'success'")
     expect(publicar.needs).toEqual(['comprobar-version', 'preparar-publicacion'])
     const acciones = publicar.steps.flatMap(({ uses }) => (uses ? [uses] : []))
     expect(acciones).toHaveLength(1)
@@ -231,6 +239,25 @@ describe('workflow de empaquetado y publicación', () => {
     expect(todo).toContain('gh release list --exclude-drafts')
     const crear = publicar.steps.find(({ name }) => name?.startsWith('Crear la Release'))!
     expect(crear.run).toContain('--notes-file notas-final.md')
+  })
+
+  it('la etiqueta publica los instaladores de un ensayo, y el ensayo de develop los certifica', () => {
+    const origen = flujo.jobs['comprobar-version']!.steps.find(({ id }) => id === 'origen')!
+    expect(origen.run).toContain('node app/scripts/ensayo.mjs')
+    const preparar = flujo.jobs['preparar-publicacion']!
+    expect(preparar.if).toContain('!cancelled()')
+    expect(preparar.if).toContain("needs.probar-instalador.result == 'success'")
+    const certificar = flujo.jobs.certificar!
+    expect(certificar.if).toBe(
+      "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop'"
+    )
+    expect(certificar.permissions).toEqual({ 'id-token': 'write', attestations: 'write' })
+    expect(certificar.steps.every(({ run }) => run === undefined)).toBe(true)
+    const publicar = flujo.jobs.publicar!.steps.map(({ run }) => run ?? '').join('\n')
+    expect(publicar.indexOf('gh attestation verify')).toBeLessThan(
+      publicar.indexOf('gh release create')
+    )
+    expect(publicar).toContain('gh attestation verify')
   })
 
   it('no queda nada de Linux como destino ni del canal de desarrollo', () => {
