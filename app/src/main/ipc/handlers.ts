@@ -74,6 +74,7 @@ import type { ServicioExportacion } from '../exportacion/servicio'
 import type { ServicioActualizaciones } from '../actualizaciones'
 import type { ExportadorLrc } from '../letras/exportarLrc'
 import type { ServicioAlmacenamiento } from '../almacenamiento/servicio'
+import type { ServicioFondos } from '../fondos/servicio'
 import type { ServicioCopias } from '../copias'
 
 /** Subconjuntos de los servicios que usa la IPC (se simulan en los tests). */
@@ -355,6 +356,8 @@ export interface DependenciasIpc {
   copias?: CopiasIpc
   /** «Liberar espacio» (ADR 0032). */
   almacenamiento?: Pick<ServicioAlmacenamiento, 'estado' | 'liberar' | 'detener'>
+  /** Imagen o video de fondo (ADR 0036). */
+  fondos?: Pick<ServicioFondos, 'elegir' | 'cancelar'>
   /** Solicitud de cierre sin responder (la pregunta el renderer al montar su diálogo de cierre). */
   solicitudCierrePendiente?(): import('../../shared/sesion').SolicitudCierreIpc | null
   preparacion?: PreparacionIpc
@@ -575,6 +578,11 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     return deps.almacenamiento
   }
 
+  const fondos = (): NonNullable<DependenciasIpc['fondos']> => {
+    if (!deps.fondos) throw new Error('El servicio de fondos no está disponible.')
+    return deps.fondos
+  }
+
   const exportacion = (): ExportacionServicioIpc => {
     if (!deps.exportacion) throw new Error('El servicio de exportación no está disponible.')
     return deps.exportacion
@@ -774,6 +782,8 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     [CANALES.almacenamiento.detener]: envolver(CANALES.almacenamiento.detener, () =>
       almacenamiento().detener()
     ),
+    [CANALES.fondos.elegir]: envolver(CANALES.fondos.elegir, () => fondos().elegir()),
+    [CANALES.fondos.cancelar]: envolver(CANALES.fondos.cancelar, () => fondos().cancelar()),
     [CANALES.copias.cancelar]: envolver(CANALES.copias.cancelar, ({ trabajoId }) =>
       copias().cancelar(trabajoId)
     ),

@@ -167,6 +167,11 @@ const api: ApiShinobi = {
     detener: () => invocar(CANALES.almacenamiento.detener),
     alCambiar: (cb) => suscribir(CANALES.eventos.almacenamientoCambio, cb)
   },
+  fondos: {
+    elegir: () => invocar(CANALES.fondos.elegir),
+    cancelar: () => invocar(CANALES.fondos.cancelar),
+    alProgreso: (cb) => suscribir(CANALES.eventos.fondosProgreso, cb)
+  },
   alineacion: {
     estado: () => invocar(CANALES.alineacion.estado),
     descargarModelo: (idioma) => invocar(CANALES.alineacion.descargarModelo, { idioma }),

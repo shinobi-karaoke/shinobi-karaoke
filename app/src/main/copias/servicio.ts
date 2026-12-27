@@ -5,6 +5,7 @@ import type { CambioCopiaIpc, ProgresoCopiaIpc, ResumenPaqueteIpc } from '../../
 import type { CodigoError } from '../../shared/errores'
 import type { Avance, PuertosCopias } from './contexto'
 import { DestinosCopias, nombrePaquete, type DestinoPropuesto } from './destinos'
+import { planificarFondos } from './fondos'
 import { bytesDelPlan, codigoDeExportacion, exportarPaquete, planificarCanciones } from './exportar'
 import { EXTENSION_PAQUETE, ErrorPaquete } from './formato'
 import {
@@ -105,7 +106,15 @@ export class ServicioCopias<V = unknown> {
       planificarCanciones(this.p, ids, true),
       planificarCanciones(this.p, ids, false)
     ])
-    return { completoBytes: bytesDelPlan(completo.plan), ligeroBytes: bytesDelPlan(ligero.plan) }
+    const conFondos = async (plan: typeof completo.plan, conAudio: boolean): Promise<number> => {
+      const canciones = plan.map((c) => c.cancion)
+      const fondos = await planificarFondos(this.p, canciones, null, conAudio)
+      return bytesDelPlan(plan) + fondos.reduce((t, f) => t + f.bytes, 0)
+    }
+    return {
+      completoBytes: await conFondos(completo.plan, true),
+      ligeroBytes: await conFondos(ligero.plan, false)
+    }
   }
 
   elegirDestino(destinoId: string): Promise<DestinoPropuesto | null> {

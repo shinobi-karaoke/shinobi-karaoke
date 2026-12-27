@@ -24,6 +24,7 @@ import { hashCorto, identificador, lineaVersion, numeroVisible } from '@shared/c
 import { ID_APP_WINDOWS, ID_APP_WINDOWS_DESARROLLO, TITULO_APP } from '@shared/titulo'
 import { ServicioBiblioteca, ServicioLotes } from './biblioteca'
 import { ServicioAlmacenamiento } from './almacenamiento/servicio'
+import { fondosEnUso, ServicioFondos } from './fondos/servicio'
 import { ServicioCopias } from './copias'
 import { ExportadorLrc } from './letras/exportarLrc'
 import {
@@ -1217,6 +1218,18 @@ if (instanciaUnica)
         .catch((e: unknown) =>
           registro.escribir('aviso', 'almacenamiento', `limpieza al arrancar: ${String(e)}`)
         )
+      const fondos = new ServicioFondos({
+        dir: join(rutaDatos(), 'fondos'),
+        dialogo: dialogoConDoblePruebas(
+          { showOpenDialog: (o) => dialog.showOpenDialog(o) },
+          { env: process.env, empaquetada: app.isPackaged }
+        ),
+        ejecutar,
+        emitirProgreso: (v) => aPrincipal(CANALES.eventos.fondosProgreso, v)
+      })
+      void fondos
+        .limpiarAlArrancar(fondosEnUso(bibliotecaDeLotes, servicioTemas?.datos() ?? null))
+        .catch(() => undefined)
       registrarIpc(
         ipcMain,
         {
@@ -1230,6 +1243,7 @@ if (instanciaUnica)
           ...(exportadorLrc ? { lrc: exportadorLrc } : {}),
           ...(servicioCopias ? { copias: servicioCopias } : {}),
           almacenamiento,
+          fondos,
           ventanaExportacion: () => ventanaExportacionVigente,
           ...(servicioTemas ? { temas: servicioTemas } : {}),
           ventana: modoReproductor,

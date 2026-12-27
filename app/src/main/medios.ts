@@ -1,6 +1,6 @@
 import { createReadStream } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
-import { join, sep } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { MIME_AUDIO, NOMBRES_AUDIO, extensionDe, rutasDeAudio } from '../shared/audio'
 
@@ -67,6 +67,11 @@ export function interpretarUrlMedios(url: string): { id: string; ruta: string } 
   return { id, ruta }
 }
 
+/** `shinobi-media://fondos/<hash>.(jpg|webm)`: el nombre del archivo, o `null` (ADR 0036). */
+export function interpretarUrlFondo(url: string): string | null {
+  return /^shinobi-media:\/\/fondos\/([0-9a-f]{64}\.(?:jpg|webm))$/.exec(url)?.[1] ?? null
+}
+
 type Rango = { inicio: number; fin: number } | 'invalido' | null
 
 /** Interpreta `Range: bytes=a-b` (un solo rango; varios o sintaxis rara se ignoran como petición completa). */
@@ -109,18 +114,21 @@ export async function servirMedio(
     return noEncontrado()
   const conCors = cors
   if (metodo !== 'GET' && metodo !== 'HEAD') return noEncontrado(conCors)
-  const pedido = interpretarUrlMedios(url)
-  if (!pedido) return noEncontrado(conCors)
+  const fondo = interpretarUrlFondo(url)
+  const pedido = fondo ? null : interpretarUrlMedios(url)
+  if (!pedido && !fondo) return noEncontrado(conCors)
 
   let rutaReal: string
-  let servida = pedido.ruta
+  let servida = fondo ?? pedido!.ruta
   let tam: number
   try {
-    const raiz = await realpath(join(dirBiblioteca, pedido.id))
-    const raizBiblioteca = await realpath(dirBiblioteca)
+    // `fondos/` es hermana de `biblioteca/` (ADR 0036).
+    const padre = await realpath(pedido ? dirBiblioteca : dirname(dirBiblioteca))
+    const carpeta = pedido ? pedido.id : 'fondos'
+    const raiz = await realpath(join(padre, carpeta))
     // La carpeta de la canción debe ser hija directa de la biblioteca (no un enlace hacia fuera).
-    if (raiz !== join(raizBiblioteca, pedido.id)) return noEncontrado(conCors)
-    const candidatas = PERMITIDOS[pedido.ruta] as readonly string[]
+    if (raiz !== join(padre, carpeta)) return noEncontrado(conCors)
+    const candidatas = pedido ? PERMITIDOS[pedido.ruta]! : [servida]
     for (const c of candidatas) {
       servida = c
       if (await stat(join(raiz, ...c.split('/'))).catch(() => null)) break
@@ -134,7 +142,9 @@ export async function servirMedio(
     return noEncontrado(conCors)
   }
 
-  const tipo = MIME_AUDIO[extensionDe(servida)] ?? 'image/jpeg'
+  const tipo = fondo?.endsWith('.webm')
+    ? 'video/webm'
+    : (MIME_AUDIO[extensionDe(servida)] ?? 'image/jpeg')
   const rango = interpretarRango(cabeceraRango, tam)
   if (rango === 'invalido') return rangoNoSatisfacible(tam, conCors)
 

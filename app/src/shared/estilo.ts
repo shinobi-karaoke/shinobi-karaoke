@@ -47,6 +47,45 @@ const fondoDegradado = z
 
 export const fondoSchema = z.discriminatedUnion('tipo', [fondoSolido, fondoDegradado])
 
+/** Lo más que se oscurece un medio de fondo; más allá ya no se distingue. */
+export const OSCURECER_MAX = 0.8
+export const OSCURECER_PREDETERMINADO = 0.4
+export const ZOOM_FONDO_MAX = 4
+
+/**
+ * Imagen o video de fondo (ADR 0036 §1), delante de `fondo`. El archivo vive en `fondos/` y `id` es el
+ * hash de su contenido. `x` e `y` son el punto del medio que se centra; `fps` y `duracion_ms`, del video.
+ */
+export const fondoMedioSchema = z
+  .object({
+    id: z.string().regex(/^[0-9a-f]{64}$/),
+    tipo: z.enum(['imagen', 'video']),
+    ajuste: z.enum(['llenar', 'ajustar']),
+    x: unidad,
+    y: unidad,
+    zoom: z.number().min(1).max(ZOOM_FONDO_MAX),
+    oscurecer: z.number().min(0).max(OSCURECER_MAX),
+    fps: z.number().positive().max(30).optional(),
+    duracion_ms: z.number().int().positive().optional()
+  })
+  .refine((m) => m.tipo === 'imagen' || (m.fps !== undefined && m.duracion_ms !== undefined), {
+    message: 'Un video de fondo necesita sus FPS y su duración'
+  })
+export type FondoMedio = z.infer<typeof fondoMedioSchema>
+
+/**
+ * Instante del video (en segundos) que toca en `tAudioMs`: se repite si es más corto que la canción y
+ * apunta al centro del fotograma, para que el redondeo nunca caiga en el de al lado.
+ */
+export function instanteDeFondo(
+  medio: Required<Pick<FondoMedio, 'fps' | 'duracion_ms'>>,
+  tAudioMs: number
+): number {
+  const total = Math.max(1, Math.round((medio.duracion_ms * medio.fps) / 1000))
+  const n = Math.floor((Math.max(0, tAudioMs) * medio.fps) / 1000 + 1e-6) % total
+  return (n + 0.5) / medio.fps
+}
+
 export const fuenteLetraSchema = z.object({
   // Una familia incluida desconocida cae a la predeterminada (ADR 0006).
   familia: z.string().transform(familiaValida),
@@ -71,6 +110,8 @@ export const coloresPartesSchema = z.object({
 export const estiloSchema = z.object({
   version: z.literal(1),
   fondo: fondoSchema,
+  /** Tolerante: si no se entiende, se ve `fondo`. */
+  fondo_medio: fondoMedioSchema.optional().catch(undefined),
   letra: z.object({
     fuente: fuenteLetraSchema,
     color: colorHex,

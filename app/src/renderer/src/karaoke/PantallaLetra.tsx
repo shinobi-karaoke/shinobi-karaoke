@@ -23,6 +23,7 @@ import { Icono } from '../componentes/Icono'
 import estilosComponentes from '../componentes/componentes.module.css'
 import { recorteBarrido } from './barrido'
 import { suelosDeOpacidad, sueloDeContraste, textoSobre } from './contraste'
+import { CapaFondo } from './CapaFondo'
 import { colorDeLinea, colorDeTextoListo, fondoCss, fondoCssEn, variablesEstilo } from './estiloCss'
 import { disponerBloque } from './pantalla'
 import { type FotogramaLetra, type LineaEnPantalla, type LineaRender } from './render'
@@ -592,6 +593,15 @@ export function PantallaLetra({
         } as CSSProperties
       }
     >
+      {estilo.fondo_medio && (
+        <CapaFondo
+          medio={estilo.fondo_medio}
+          reproduciendo={reproduciendo}
+          obtenerTiempoAudio={obtenerTiempoAudio}
+          tiempoFijoMs={tiempoFijoMs}
+          estatico={fondoEstatico || reducido}
+        />
+      )}
       {cuentaAtras ? (
         <div className={estilos.cuenta}>{cuentaAtras}</div>
       ) : enTitulo ? (

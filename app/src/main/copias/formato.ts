@@ -50,7 +50,9 @@ export const rutaEnPaquete = (id: string, archivo: ArchivoCancion): string =>
 export const LIMITES = {
   /** 5 archivos por canción como mucho, hasta 5 000 canciones, más manifiesto, temas y ajustes. */
   maxCanciones: 5000,
-  maxEntradas: 5000 * MAX_ARCHIVOS_CANCION + 3,
+  maxEntradas: 5000 * MAX_ARCHIVOS_CANCION + 3 + 2000,
+  maxFondos: 2000,
+  maxFondo: 1024 ** 3,
   maxManifiesto: 16 * 1024 * 1024,
   maxTemas: 8 * 1024 * 1024,
   maxAjustes: 1024 * 1024,
@@ -104,6 +106,15 @@ const cancionManifiestoSchema = z.object({
   archivos: z.array(archivoManifiestoSchema).max(MAX_ARCHIVOS_CANCION)
 })
 
+/** Imagen o video de fondo (ADR 0036 §8). Aditivo: una versión anterior lo ignora. */
+const fondoManifiestoSchema = archivoManifiestoSchema.extend({
+  ruta: z.string().regex(/^fondos\/[0-9a-f]{64}\.(?:jpg|webm)$/),
+  bytes: z.number().int().nonnegative().max(LIMITES.maxFondo),
+  fps: z.number().positive().max(30).optional(),
+  duracion_ms: z.number().int().positive().optional()
+})
+export type FondoManifiesto = z.infer<typeof fondoManifiestoSchema>
+
 export const manifiestoSchema = z.object({
   formato: z.literal('shinobi'),
   version_formato: z.number().int().min(1),
@@ -114,7 +125,8 @@ export const manifiestoSchema = z.object({
   canciones: z.array(cancionManifiestoSchema).max(LIMITES.maxCanciones),
   temas: z.array(z.string().max(64)).max(10_000),
   /** `temas.json` y `ajustes.json`, con su comprobación como los archivos de las canciones. */
-  extras: z.array(archivoManifiestoSchema).max(2).default([])
+  extras: z.array(archivoManifiestoSchema).max(2).default([]),
+  fondos: z.array(fondoManifiestoSchema).max(LIMITES.maxFondos).default([])
 })
 
 export type Manifiesto = z.infer<typeof manifiestoSchema>

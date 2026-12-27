@@ -66,6 +66,7 @@ test('window.shinobi.biblioteca.listar() devuelve la semilla y el renderer no ve
       'config',
       'copias',
       'exportacion',
+      'fondos',
       'fuente',
       'letras',
       'pantallas',
