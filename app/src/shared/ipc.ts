@@ -1298,6 +1298,16 @@ export const leerArchivosSchema = z.strictObject({
   rutas: z.array(z.string().min(1).max(4096)).min(1).max(500).optional()
 })
 export const leerCarpetaSchema = z.strictObject({ ruta: z.string().min(1).max(4096).optional() })
+/** Búsqueda en YouTube (propuesta 050): lo que se muestra de cada resultado. */
+export const MAX_BUSQUEDA_YOUTUBE = 200
+export const resultadoBusquedaSchema = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
+  titulo: z.string(),
+  canal: z.string(),
+  duracionS: z.number().nonnegative(),
+  miniaturaDataUrl: z.string().nullable()
+})
+export type ResultadoBusquedaIpc = z.infer<typeof resultadoBusquedaSchema>
 export const infoListaSchema = z.strictObject({ url: z.string().min(1).max(2048) })
 export const listaYoutubeSchema = z.object({
   titulo: z.string(),
@@ -2024,6 +2034,10 @@ export const CONTRATO = {
     args: z.tuple([leerCarpetaSchema]),
     res: lecturaLoteSchema.nullable()
   },
+  [CANALES.fuente.buscarYoutube]: {
+    args: z.tuple([z.string().trim().min(1).max(MAX_BUSQUEDA_YOUTUBE)]),
+    res: z.array(resultadoBusquedaSchema)
+  },
   [CANALES.fuente.infoLista]: { args: z.tuple([infoListaSchema]), res: listaYoutubeSchema },
   [CANALES.fuente.lote]: { args: z.tuple([loteSchema]), res: resultadoLoteSchema },
   [CANALES.fuente.espacioLibre]: { args: z.tuple([]), res: espacioLibreSchema },
@@ -2428,6 +2442,8 @@ export interface ApiShinobi {
     leerArchivos(rutas?: string[]): Promise<LecturaLoteIpc | null>
     /** Recorre una carpeta (3 niveles, 500 elementos); sin ruta abre el diálogo. */
     leerCarpeta(ruta?: string): Promise<LecturaLoteIpc | null>
+    /** Busca videos en YouTube (exige el aviso legal); `cancelarInfo()` la cancela. */
+    buscarYoutube(texto: string): Promise<ResultadoBusquedaIpc[]>
     /** Lee una lista o álbum de YouTube sin descargar nada (exige el aviso legal de listas). */
     infoLista(url: string): Promise<ListaYoutubeIpc>
     /** Crea las canciones del lote con la fuente pendiente y encola su preparación. */

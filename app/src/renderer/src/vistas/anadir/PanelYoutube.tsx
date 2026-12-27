@@ -22,6 +22,7 @@ import { esErrorGenerico, textoDeError } from '../progreso/textos'
 import { AvisoBusqueda } from './AvisoBusqueda'
 import { guardarBorrador, leerBorrador, olvidarBorrador } from './borrador'
 import { CamposDatos, metadatosParaIpc, type ValoresDatos } from './CamposDatos'
+import { BuscadorYoutube, type Busqueda } from './BuscadorYoutube'
 import { Miniatura } from './Miniatura'
 import { AvisoLarga } from './AvisoLarga'
 import { clasificarEnlaces, type Enlace } from './lote/enlaces'
@@ -83,6 +84,8 @@ interface PanelYoutubeProps extends PropsPasoAnadir {
   restaurar?: boolean
   /** Varios enlaces o una lista: pasa a la tabla de revisión (spec 03 · feature 7). */
   alLote?: (tabla: TablaLote) => void
+  /** Pegar enlaces o buscar (propuesta 050). */
+  modo?: 'enlace' | 'buscar'
 }
 
 /** Errores de la consulta que paran todo el lote (el resto deja una fila con ✕). */
@@ -99,7 +102,8 @@ export function PanelYoutube({
   alElegir,
   alOcupar,
   alAtras,
-  video
+  video,
+  modo = 'enlace'
 }: PanelYoutubeProps) {
   const { ir } = useNavegacion()
   // Lo recuperado de Ajustes (lectura sin consumir: sobrevive a un doble montaje).
@@ -123,6 +127,16 @@ export function PanelYoutube({
     null
   )
   const [url, setUrl] = useState(restaurado?.url ?? '')
+  const [buscado, setBuscado] = useState<{
+    texto: string
+    /** `null`: sin tocar; sigue al tipo de audio. */
+    karaoke: boolean | null
+    resultados: Busqueda['resultados']
+  }>({ texto: '', karaoke: null, resultados: null })
+  const busqueda: Busqueda = {
+    ...buscado,
+    karaoke: buscado.karaoke ?? tipoAudio === 'instrumental'
+  }
   const [buscando, setBuscando] = useState(false)
   const [actualizando, setActualizando] = useState(false)
   const [info, setInfo] = useState<InfoYoutubeIpc | null>(null)
@@ -378,6 +392,28 @@ export function PanelYoutube({
     void consultarLote([lista], { ignorados: 0, repetidos: 0 }, conservar)
   }
 
+  /** Busca en YouTube; elegir un resultado sigue como un enlace pegado. */
+  const buscarTexto = async (texto: string) => {
+    if (ref.current.buscando) return
+    const gen = ++ref.current.gen
+    ref.current.buscando = true
+    setError(null)
+    setBuscando(true)
+    setActualizando(false)
+    try {
+      const resultados = await window.shinobi.fuente.buscarYoutube(texto)
+      if (gen === ref.current.gen) setBuscado((b) => ({ ...b, resultados }))
+    } catch (err) {
+      if (gen === ref.current.gen) setError(comoErrorVista(err))
+    } finally {
+      if (gen === ref.current.gen) {
+        ref.current.buscando = false
+        setBuscando(false)
+        setActualizando(false)
+      }
+    }
+  }
+
   const cancelarBusqueda = useCallback(() => {
     ref.current.gen++
     ref.current.buscando = false
@@ -556,7 +592,26 @@ export function PanelYoutube({
 
   return (
     <div className={estilos.formulario}>
-      {(!info || iniciales) && (
+      {modo === 'buscar' && !info && (
+        <BuscadorYoutube
+          valor={busqueda}
+          buscando={buscando}
+          alCambiar={(b) =>
+            setBuscado({
+              ...b,
+              karaoke: b.karaoke === busqueda.karaoke ? buscado.karaoke : b.karaoke
+            })
+          }
+          alBuscar={(texto) => void buscarTexto(texto)}
+          alCancelar={cancelarBusqueda}
+          alElegir={({ id }) => {
+            const enlace = `https://www.youtube.com/watch?v=${id}`
+            setUrl(enlace)
+            void buscar(enlace)
+          }}
+        />
+      )}
+      {modo === 'enlace' && (!info || iniciales) && (
         <form
           className={estilos.formulario}
           noValidate

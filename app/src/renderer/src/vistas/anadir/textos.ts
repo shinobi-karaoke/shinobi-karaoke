@@ -107,6 +107,20 @@ export const TIPO = {
   lote: 'Todas son instrumentales, sin voz'
 } as const
 
+export const BUSCAR = {
+  origen: 'Buscar en YouTube',
+  etiqueta: 'Título o artista',
+  buscar: 'Buscar',
+  buscando: 'Buscando…',
+  cancelar: 'Cancelar',
+  karaoke: 'Buscar versión karaoke',
+  ayuda: 'Lo que escribas se envía a YouTube solo al pulsar «Buscar».',
+  vacio: 'Escribe qué buscar.',
+  nada: 'No hay resultados. Prueba con otras palabras o pega el enlace del video.',
+  resultados: 'Resultados de YouTube',
+  n: (n: number): string => (n === 1 ? '1 resultado' : `${n} resultados`)
+} as const
+
 export const TRATO = {
   titulo: '¿Qué hacemos con el video?',
   youtube: { audio: 'Descargar solo el audio', video: 'Descargar el video' },

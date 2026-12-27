@@ -15,6 +15,7 @@ import {
   type ImportacionLeidaIpc,
   type LecturaLoteIpc,
   type ListaYoutubeIpc,
+  type ResultadoBusquedaIpc,
   type LoteIpc,
   type OpcionesConfirmarFuente,
   type resultadoLoteSchema,
@@ -163,6 +164,7 @@ export interface FuenteLoteIpc {
 
 /** Subconjunto del servicio de YouTube (0049) que usa la IPC. Ausente con el módulo desactivado. */
 export interface YoutubeIpc {
+  buscar(texto: string): Promise<ResultadoBusquedaIpc[]>
   info(url: string): Promise<InfoYoutubeIpc>
   cancelarInfo(consultaId?: string): Promise<void>
   confirmar(
@@ -971,6 +973,9 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     ),
     [CANALES.fuente.infoYoutube]: envolver(CANALES.fuente.infoYoutube, (url) =>
       youtube().info(url)
+    ),
+    [CANALES.fuente.buscarYoutube]: envolver(CANALES.fuente.buscarYoutube, (texto) =>
+      youtube().buscar(texto)
     ),
     [CANALES.fuente.cancelarInfo]: envolver(CANALES.fuente.cancelarInfo, (...ids) =>
       youtube().cancelarInfo(ids[0])
