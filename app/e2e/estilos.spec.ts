@@ -87,11 +87,13 @@ test.describe('Estilos', () => {
     await conTemas('estilos-ajustes', async (v, datos) => {
       const sol = leerCatalogo(datos).temas.find((t: { id: string }) => t.id === TEMA_SOL).nombre
       await v.getByRole('button', { name: 'Ajustes', exact: true }).click()
-      // Se trae a la vista antes de abrirlo: el menú se cierra al desplazar la página.
+      // El menú se cierra si la página se mueve, y Ajustes aún puede estar cargando secciones.
       const mas = v.getByRole('button', { name: AJT.menu.etiqueta(sol) })
-      await mas.scrollIntoViewIfNeeded()
-      await mas.click()
-      await v.getByRole('menuitem', { name: AJT.menu.aspecto }).click()
+      await expect(async () => {
+        await mas.scrollIntoViewIfNeeded()
+        await mas.click()
+        await v.getByRole('menuitem', { name: AJT.menu.aspecto }).click({ timeout: 1500 })
+      }).toPass({ timeout: 20_000 })
       await expect(v.getByRole('heading', { level: 2, name: sol })).toBeVisible()
     })
   })
