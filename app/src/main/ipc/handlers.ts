@@ -902,11 +902,11 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     ),
     [CANALES.biblioteca.editarDatosVariasPrevisualizar]: envolver(
       CANALES.biblioteca.editarDatosVariasPrevisualizar,
-      ({ ids, artista, album }) => lotes().previsualizarDatos(ids, { artista, album })
+      ({ ids, ...datos }) => lotes().previsualizarDatos(ids, datos)
     ),
     [CANALES.biblioteca.editarDatosVariasEjecutar]: envolver(
       CANALES.biblioteca.editarDatosVariasEjecutar,
-      ({ ids, artista, album, version }) => lotes().ejecutarDatos(ids, { artista, album }, version)
+      ({ ids, version, ...datos }) => lotes().ejecutarDatos(ids, datos, version)
     ),
     [CANALES.biblioteca.eliminarVariasPrevisualizar]: envolver(
       CANALES.biblioteca.eliminarVariasPrevisualizar,

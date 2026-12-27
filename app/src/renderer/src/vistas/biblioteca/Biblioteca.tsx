@@ -12,6 +12,7 @@ import {
 import { createPortal } from 'react-dom'
 import { ListMusic, Mic, MonitorUp, SquareCheck } from 'lucide-react'
 import { vistaAlContinuar } from '@shared/derivados'
+import { extraDe } from '@shared/datosExtra'
 import type { ResumenCancionIpc } from '@shared/ipc'
 import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
 import { Boton } from '../../componentes/Boton'
@@ -68,6 +69,7 @@ import {
   casillaDe,
   contarBandeja,
   contarPorFiltro,
+  etiquetasEnUso,
   filtrarCanciones,
   type FiltroBiblioteca
 } from './filtrado'
@@ -258,6 +260,11 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
   const [plegados, setPlegados] = useState<ReadonlySet<string>>(plegadosDeSesion)
   // Canción que sigue visible tras «Editar datos» aunque ya no coincida, hasta el siguiente cambio.
   const [anclada, setAnclada] = useState<string | null>(null)
+  const etiquetas = useMemo(() => etiquetasEnUso(canciones), [canciones])
+  const [etiquetaElegida, setEtiquetaElegida] = useState<string | null>(null)
+  // Si la etiqueta deja de usarse, el filtro se quita solo.
+  const etiqueta =
+    etiquetaElegida !== null && etiquetas.includes(etiquetaElegida) ? etiquetaElegida : null
   const [movida, setMovida] = useState<{ id: string; grupoId: string; titulo: string } | null>(null)
   const [anuncio, setAnuncio] = useState('')
   const [cambioDeVista, setCambioDeVista] = useState(0)
@@ -282,8 +289,8 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
   } | null>(null)
 
   const visibles = useMemo(
-    () => filtrarCanciones(canciones, filtro, busqueda, anclada, casilla),
-    [canciones, filtro, busqueda, anclada, casilla]
+    () => filtrarCanciones(canciones, filtro, busqueda, anclada, casilla, etiqueta),
+    [canciones, filtro, busqueda, anclada, casilla, etiqueta]
   )
   const { buscando, coincidencias } = useBusquedaLetra(busqueda, canciones)
   // Solo las que no están ya en la rejilla, en el orden de la biblioteca y con el mismo filtro.
@@ -291,13 +298,13 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
     if (coincidencias.length === 0) return []
     const porId = new Map(coincidencias.map((c) => [c.id, c]))
     const arriba = new Set(visibles.map((c) => c.id))
-    return filtrarCanciones(canciones, filtro, '', null, casilla).flatMap((resumen) => {
+    return filtrarCanciones(canciones, filtro, '', null, casilla, etiqueta).flatMap((resumen) => {
       const coincidencia = porId.get(resumen.id)
       return coincidencia && !resumen.danada && !arriba.has(resumen.id)
         ? [{ resumen, coincidencia }]
         : []
     })
-  }, [coincidencias, visibles, canciones, filtro, casilla])
+  }, [coincidencias, visibles, canciones, filtro, casilla, etiqueta])
   // Los grupos por fecha se calculan al mostrar la vista (no bajo el cursor ni al pasar la medianoche).
   const [ahora] = useState(() => new Date())
   const grupos = useMemo(
@@ -496,7 +503,7 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
       setAnuncio(letra > 0 ? BUS.letraAnuncio(recuento, letra) : recuento)
     }, RETRASO_ANUNCIO_MS)
     return () => clearTimeout(plazo)
-  }, [busqueda, filtro, agrupar])
+  }, [busqueda, filtro, agrupar, etiqueta])
 
   // «Editar datos» movió la canción de grupo: se despliega el grupo, se enfoca y se anuncia.
   useEffect(() => {
@@ -605,6 +612,7 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
           titulo: m.titulo,
           artista: m.artista,
           album: m.album,
+          ...extraDe(m),
           lrclib: datosLrclibDe(cancion)
         }
       })
@@ -1131,7 +1139,7 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
 
   const pendientesCola = sesion.estado?.pendientes.length ?? 0
   const cuentas = contarPorFiltro(canciones)
-  const filtrando = filtro !== 'todas' || busqueda.trim() !== ''
+  const filtrando = filtro !== 'todas' || busqueda.trim() !== '' || etiqueta !== null
   const texto = busqueda.trim()
   const agrupacion = AGRUPACIONES.find((a) => a.valor === agrupar) ?? AGRUPACIONES[0]!
 
@@ -1242,6 +1250,18 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
                 alAlternar={alternarCasilla}
               />
               <div className={estilos.finHerramientas}>
+                {etiquetas.length > 0 && (
+                  <MenuContextual
+                    etiqueta={BUS.etiquetaMenu}
+                    textoBoton={BUS.etiqueta(etiqueta)}
+                    items={[null, ...etiquetas].map((e) => ({
+                      id: e ?? '',
+                      etiqueta: e ?? BUS.etiquetaTodas,
+                      marcado: e === etiqueta,
+                      alSeleccionar: () => setEtiquetaElegida(e)
+                    }))}
+                  />
+                )}
                 <MenuContextual
                   etiqueta={BUS.agruparMenu}
                   textoBoton={BUS.agrupar(agrupacion.etiqueta, agrupar === 'ninguno')}
@@ -1298,7 +1318,13 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
             {enLetra.length > 0 && !sel.activo ? (
               <p>{BUS.letraSolo(texto)}</p>
             ) : (
-              !buscando && <p>{textoSinResultados(filtro, texto)}</p>
+              !buscando && (
+                <p>
+                  {etiqueta !== null && texto === ''
+                    ? BUS.sinEtiqueta(etiqueta)
+                    : textoSinResultados(filtro, texto)}
+                </p>
+              )
             )}
             {texto !== '' && enLetra.length === 0 && !buscando && (
               <div className={estilos.accionesVacio}>

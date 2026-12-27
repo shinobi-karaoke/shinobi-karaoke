@@ -1,3 +1,4 @@
+import { CLAVES_EXTRA, extraDe, type DatosExtra } from '../../shared/datosExtra'
 import type {
   AparienciaResumenIpc,
   Cancion,
@@ -62,6 +63,8 @@ export interface ResumenCancion {
   album: string | null
   /** Claves de identidad para agrupar (ADR 0016 §4). */
   claves: { artista: string | null; album: string | null }
+  /** Invitados, año, género y etiquetas, si los tiene. */
+  extra?: DatosExtra | undefined
   apariencia: AparienciaResumenIpc
   /** Ruta absoluta de la miniatura si existe en disco. */
   miniatura: string | null
@@ -211,6 +214,9 @@ export function resumirCancion(
       // Clave del álbum dentro de su artista (`claveAlbumTexto`): distingue homónimos de artistas distintos.
       album: ((c) => (c ? claveAlbumTexto(c) : null))(claveAlbum(cancion.metadatos))
     },
+    ...(CLAVES_EXTRA.some((k) => cancion.metadatos[k] !== undefined) && {
+      extra: extraDe(cancion.metadatos)
+    }),
     apariencia: aparienciaDeResolucion(cancion, resolucion),
     miniatura,
     pasos,

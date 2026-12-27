@@ -1,8 +1,15 @@
 import { useState, type FormEvent } from 'react'
+import { extraDe, type DatosExtra } from '@shared/datosExtra'
+import type { MetadatosEditables } from '@shared/ipc'
 import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
 import { Boton } from '../../componentes/Boton'
 import { Dialogo } from '../../componentes/Dialogo'
-import { CamposDatos, MAX_METADATO, type DatosLrclib } from '../anadir/CamposDatos'
+import {
+  CamposDatos,
+  MAX_METADATO,
+  metadatosParaIpc,
+  type DatosLrclib
+} from '../anadir/CamposDatos'
 import { mensajeDeError } from './errores'
 
 export { MAX_METADATO }
@@ -60,11 +67,7 @@ export function DialogoConfirmar({
   )
 }
 
-export interface DatosEditables {
-  titulo: string
-  artista: string
-  album: string | null
-}
+export type DatosEditables = MetadatosEditables
 
 /** Lo que se muestra al abrir «Editar datos»: los datos y lo que LRCLIB dejó en la canción. */
 export interface InicialEditar extends DatosEditables {
@@ -82,6 +85,7 @@ export function DialogoEditarDatos({ inicial, alGuardar, alCancelar }: EditarPro
   const [titulo, setTitulo] = useState(inicial.titulo)
   const [artista, setArtista] = useState(inicial.artista)
   const [album, setAlbum] = useState(inicial.album ?? '')
+  const [extra, setExtra] = useState<DatosExtra>(() => extraDe(inicial))
   const [errorTitulo, setErrorTitulo] = useState<string | undefined>()
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
@@ -98,8 +102,7 @@ export function DialogoEditarDatos({ inicial, alGuardar, alCancelar }: EditarPro
     setErrorGeneral(null)
     setOcupado(true)
     try {
-      const a = album.trim()
-      await alGuardar({ titulo: t, artista: artista.trim(), album: a === '' ? null : a })
+      await alGuardar(metadatosParaIpc({ titulo: t, artista, album, extra }))
     } catch (err) {
       setErrorGeneral(`No se pudieron guardar los datos. ${mensajeDeError(err)}`.trim())
       setOcupado(false)
@@ -128,11 +131,12 @@ export function DialogoEditarDatos({ inicial, alGuardar, alCancelar }: EditarPro
         style={{ display: 'flex', flexDirection: 'column', gap: 'var(--e-3)' }}
       >
         <CamposDatos
-          valores={{ titulo, artista, album }}
+          valores={{ titulo, artista, album, extra }}
           onCambio={(v) => {
             setTitulo(v.titulo)
             setArtista(v.artista)
             setAlbum(v.album)
+            setExtra(v.extra ?? {})
           }}
           idTitulo="editar-titulo"
           etiquetaTitulo="Título"

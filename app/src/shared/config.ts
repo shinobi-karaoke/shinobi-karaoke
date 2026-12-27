@@ -211,7 +211,7 @@ const editorSchema = objetoTolerante({
   carriles_juntos: z.boolean().catch(false)
 })
 
-export const AGRUPACIONES_BIBLIOTECA = ['ninguno', 'artista', 'album', 'fecha'] as const
+export const AGRUPACIONES_BIBLIOTECA = ['ninguno', 'artista', 'album', 'genero', 'fecha'] as const
 export type AgruparBiblioteca = (typeof AGRUPACIONES_BIBLIOTECA)[number]
 
 /** Preferencias de la Biblioteca (ADR 0016 §9): lectura tolerante, como `editor.paneles`. */

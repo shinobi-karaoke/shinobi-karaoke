@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { anadirALista, MAX_ETIQUETAS } from '@shared/datosExtra'
 import type { ResumenCancionIpc } from '@shared/ipc'
 import { AvisoEnLinea } from '../../../componentes/AvisoEnLinea'
 import { Boton } from '../../../componentes/Boton'
@@ -34,19 +35,48 @@ export function valorComun(valores: readonly string[]): string | null {
 interface Peticion {
   artista?: string
   album?: string | null
+  genero?: string | null
+  anadirEtiquetas?: string[]
 }
 
-const peticionDe = (artista: Campo, album: Campo): Peticion => ({
+const peticionDe = (artista: Campo, album: Campo, genero: Campo, etiquetas: Campo): Peticion => ({
   ...(artista.marcado ? { artista: artista.valor.trim() } : {}),
-  ...(album.marcado ? { album: album.valor.trim() === '' ? null : album.valor.trim() } : {})
+  ...(album.marcado ? { album: album.valor.trim() || null } : {}),
+  ...(genero.marcado ? { genero: genero.valor.trim() || null } : {}),
+  ...(etiquetas.marcado
+    ? { anadirEtiquetas: anadirALista([], etiquetas.valor.split(','), MAX_ETIQUETAS) }
+    : {})
 })
+
+const CAMPOS = {
+  artista: {
+    etiqueta: ACC.datos.artista,
+    cambiar: ACC.datos.cambiarArtista,
+    vaciar: ACC.datos.vaciarArtista
+  },
+  album: {
+    etiqueta: ACC.datos.album,
+    cambiar: ACC.datos.cambiarAlbum,
+    vaciar: ACC.datos.vaciarAlbum
+  },
+  genero: {
+    etiqueta: ACC.datos.genero,
+    cambiar: ACC.datos.cambiarGenero,
+    vaciar: ACC.datos.vaciarGenero
+  },
+  etiquetas: {
+    etiqueta: ACC.datos.etiquetas,
+    cambiar: ACC.datos.cambiarEtiquetas,
+    vaciar: ACC.datos.ayudaEtiquetas
+  }
+} as const
 
 interface Props {
   canciones: ResumenCancionIpc[]
   alCerrar(salida: SalidaAccion): void
 }
 
-/** «Editar datos…» de varias (docs/ux/02 · Feature 8): artista y álbum con casilla; el título nunca. */
+/** «Editar datos…» de varias (docs/ux/02 · Feature 8): artista, álbum, género y etiquetas con casilla; el título nunca. */
 export function DialogoDatos({ canciones, alCerrar }: Props) {
   const [ids, setIds] = useState(() => canciones.map((c) => c.id))
   const seleccion = canciones.filter((c) => ids.includes(c.id))
@@ -54,8 +84,11 @@ export function DialogoDatos({ canciones, alCerrar }: Props) {
   const comunAlbum = valorComun(seleccion.map((c) => c.album ?? ''))
   const [artista, setArtista] = useState<Campo>({ marcado: false, valor: comunArtista ?? '' })
   const [album, setAlbum] = useState<Campo>({ marcado: false, valor: comunAlbum ?? '' })
+  const comunGenero = valorComun(seleccion.map((c) => c.extra?.genero ?? ''))
+  const [genero, setGenero] = useState<Campo>({ marcado: false, valor: comunGenero ?? '' })
+  const [etiquetas, setEtiquetas] = useState<Campo>({ marcado: false, valor: '' })
   const [verCanciones, setVerCanciones] = useState(false)
-  const escrita = peticionDe(artista, album)
+  const escrita = peticionDe(artista, album, genero, etiquetas)
   const claveEscrita = JSON.stringify(escrita)
   // La petición que se previsualiza va 300 ms por detrás de lo escrito.
   const [claveCalculada, setClaveCalculada] = useState(claveEscrita)
@@ -69,7 +102,7 @@ export function DialogoDatos({ canciones, alCerrar }: Props) {
   }, [claveEscrita])
   const pendiente = claveCalculada !== claveEscrita
 
-  const hayCampos = artista.marcado || album.marcado
+  const hayCampos = artista.marcado || album.marcado || genero.marcado || etiquetas.marcado
   const a = useAccionVarias(
     {
       previsualizar: (i) =>
@@ -93,7 +126,14 @@ export function DialogoDatos({ canciones, alCerrar }: Props) {
   const cambian = previa?.canciones.filter((c) => c.aplica).length ?? 0
   const yaLo = previa?.canciones.filter((c) => c.motivo === 'NADA_QUE_HACER').length ?? 0
   const aspecto = previa?.canciones.filter((c) => c.aplica && c.cambiaTema).length ?? 0
-  const campo = artista.marcado && album.marcado ? 'los dos' : artista.marcado ? 'artista' : 'album'
+  const campo =
+    genero.marcado || etiquetas.marcado
+      ? 'datos'
+      : artista.marcado && album.marcado
+        ? 'los dos'
+        : artista.marcado
+          ? 'artista'
+          : 'album'
 
   const resultado = a.resultado
   useEffect(() => {
@@ -163,12 +203,12 @@ export function DialogoDatos({ canciones, alCerrar }: Props) {
     : ACC.datos.titulo(ids.length)
 
   const fila = (
-    clave: 'artista' | 'album',
+    clave: keyof typeof CAMPOS,
     estado: Campo,
     poner: (c: Campo) => void,
     comun: string | null
   ) => {
-    const etiqueta = clave === 'artista' ? ACC.datos.artista : ACC.datos.album
+    const { etiqueta, cambiar, vaciar } = CAMPOS[clave]
     return (
       <div className={estilos.campoDatosLote}>
         <label className={estilos.casillaDatosLote}>
@@ -177,7 +217,7 @@ export function DialogoDatos({ canciones, alCerrar }: Props) {
             checked={estado.marcado}
             disabled={ocupado}
             data-foco-inicial={clave === 'artista' ? '' : undefined}
-            aria-label={clave === 'artista' ? ACC.datos.cambiarArtista : ACC.datos.cambiarAlbum}
+            aria-label={cambiar}
             onChange={(e) =>
               // Desmarcar restaura el valor mostrado.
               poner(
@@ -197,10 +237,10 @@ export function DialogoDatos({ canciones, alCerrar }: Props) {
             onChange={(e) => poner({ marcado: true, valor: e.target.value })}
             ayuda={
               estado.marcado && estado.valor.trim() === ''
-                ? clave === 'artista'
-                  ? ACC.datos.vaciarArtista
-                  : ACC.datos.vaciarAlbum
-                : undefined
+                ? vaciar
+                : clave === 'etiquetas'
+                  ? ACC.datos.ayudaEtiquetas
+                  : undefined
             }
           />
         </div>
@@ -254,6 +294,8 @@ export function DialogoDatos({ canciones, alCerrar }: Props) {
           <>
             {fila('artista', artista, setArtista, comunArtista)}
             {fila('album', album, setAlbum, comunAlbum)}
+            {fila('genero', genero, setGenero, comunGenero)}
+            {fila('etiquetas', etiquetas, setEtiquetas, '')}
             <p className={temas.texto}>{ACC.datos.ayuda}</p>
             {a.obsoleta && <AvisoEnLinea tipo="error">{TEMA.obsoleto}</AvisoEnLinea>}
             {a.fase === 'error' && (

@@ -1,3 +1,4 @@
+import { extraDe } from '../../shared/datosExtra'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, normalize } from 'node:path'
@@ -259,10 +260,15 @@ export class ServicioBiblioteca {
     }
     const artistas = new Map<string, Grupo>()
     const albumes = new Map<string, Grupo>()
+    const generos = new Map<string, Grupo>()
+    const etiquetas = new Map<string, Grupo>()
     for (const { cancion } of this.indice.values()) {
       if (!cancion) continue
       const { artista, album } = cancion.metadatos
       agrupar(artistas, artista, cancion, null)
+      for (const i of cancion.metadatos.invitados ?? []) agrupar(artistas, i, cancion, null)
+      agrupar(generos, cancion.metadatos.genero, cancion, null)
+      for (const e of cancion.metadatos.etiquetas ?? []) agrupar(etiquetas, e, cancion, null)
       agrupar(albumes, album, cancion, claveTexto(artista))
     }
     const lista = (grupos: Map<string, Grupo>, conArtistas: boolean): ValoresDatosIpc['artistas'] =>
@@ -274,7 +280,12 @@ export class ServicioBiblioteca {
           ...(conArtistas ? { artistas: [...g.artistas] } : {})
         }))
         .sort((a, b) => b.canciones - a.canciones || a.valor.localeCompare(b.valor))
-    return { artistas: lista(artistas, false), albumes: lista(albumes, true) }
+    return {
+      artistas: lista(artistas, false),
+      albumes: lista(albumes, true),
+      generos: lista(generos, false),
+      etiquetas: lista(etiquetas, false)
+    }
   }
 
   /**
@@ -434,7 +445,8 @@ export class ServicioBiblioteca {
       const candidata = structuredClone(previa) as Cancion
       candidata.fuente = structuredClone(datos.fuente)
       if (esInstrumental(previa)) candidata.fuente.instrumental = true
-      candidata.metadatos = structuredClone(datos.metadatos)
+      // Cambiar el audio no borra invitados, género ni etiquetas.
+      candidata.metadatos = { ...extraDe(previa.metadatos), ...structuredClone(datos.metadatos) }
       candidata.pasos.fuente = {
         estado: 'completado',
         actualizado: this.ahora().toISOString(),

@@ -13,6 +13,7 @@ import {
   WandSparkles
 } from 'lucide-react'
 import { estiloPredeterminado } from '@shared/estilo'
+import { artistaConInvitados } from '@shared/datosExtra'
 import type { ResumenCancionIpc } from '@shared/ipc'
 import { useExportaciones } from '../../exportacion/contexto'
 import { EXP_MENU } from '../../exportacion/dialogo/textosProgreso'
@@ -188,6 +189,7 @@ export function TarjetaCancion({
   // En un borrador sin otro trabajo activo, la línea de exportación sustituye a «Falta…».
   const lineaPaso = lineaExportacion && resumen.estado !== 'lista' && !vivo ? null : d.linea
   const duracion = formatearDuracion(resumen.duracionMs)
+  const artista = artistaConInvitados(resumen.artista, resumen.extra?.invitados)
   const id = resumen.id
   const tema = temaDeTarjeta(resumen)
   const lineaCola = lineaDeCola(estado, id)
@@ -530,9 +532,7 @@ export function TarjetaCancion({
         </div>
         <div className={estilos.filaEstado}>
           <p className={`t-pequeno ${estilos.artista}`}>
-            {resumen.artista !== '' && duracion
-              ? `${resumen.artista} · ${duracion}`
-              : resumen.artista || duracion}
+            {artista !== '' && duracion ? `${artista} · ${duracion}` : artista || duracion}
           </p>
           {/* «Lista» no se escribe: lo dice su botón «Reproducir» (y el nombre accesible). */}
           {d.insignia !== 'lista' && <InsigniaEstado estado={d.insignia} ayuda={d.ayudaEstado} />}

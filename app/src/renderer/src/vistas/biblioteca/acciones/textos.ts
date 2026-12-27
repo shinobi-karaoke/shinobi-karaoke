@@ -35,6 +35,9 @@ export const MOTIVO: Record<string, string> = {
 export const motivoDe = (codigo: string | undefined): string =>
   (codigo && MOTIVO[codigo]) || MOTIVO.ERROR_INTERNO!
 
+/** Qué se cambia en «Editar datos…» de varias: `datos` si incluye género o etiquetas. */
+type CampoDatos = 'artista' | 'album' | 'los dos' | 'datos'
+
 export const ACC = {
   barra: 'Acciones para las canciones seleccionadas',
   preparar: 'Preparar',
@@ -110,23 +113,30 @@ export const ACC = {
     album: 'Álbum',
     cambiarArtista: 'Cambiar el artista',
     cambiarAlbum: 'Cambiar el álbum',
+    genero: 'Género',
+    etiquetas: 'Añadir etiquetas',
+    cambiarGenero: 'Cambiar el género',
+    cambiarEtiquetas: 'Añadir etiquetas a todas',
+    vaciarGenero: 'Quedarán sin género.',
+    ayudaEtiquetas: 'Separadas por comas. Se suman a las que ya tenga cada canción.',
     varios: '(varios)',
     ayuda: 'Solo cambian los campos marcados. El título se cambia canción a canción.',
     vaciarArtista: 'Quedarán sin artista.',
     vaciarAlbum: 'Quedarán sin álbum.',
-    impacto: (campo: 'artista' | 'album' | 'los dos', a: number, b: number): string => {
+    impacto: (campo: CampoDatos, a: number, b: number): string => {
       if (a === 0) return 'Todas tienen ya esos datos.'
+      if (campo === 'datos') return `Cambiarán los datos de ${canciones(a)}.`
       if (campo === 'los dos') return `Cambiará el artista o el álbum de ${canciones(a)}.`
       const nombre = campo === 'artista' ? 'artista' : 'álbum'
       return `Cambiará el ${nombre} de ${canciones(a)}${b > 0 ? `; ${b} ya ${plural(b, 'lo tiene', 'lo tienen')}` : ''}.`
     },
-    aspecto: (k: number, campo: 'artista' | 'album' | 'los dos'): string => {
+    aspecto: (k: number, campo: CampoDatos): string => {
       const de = campo === 'artista' ? 'artista' : campo === 'album' ? 'álbum' : 'artista o álbum'
       return k === 1
         ? `⚠ 1 cambiará de aspecto: usará el tema de su nuevo ${de}.`
         : `⚠ ${k} cambiarán de aspecto: usarán el tema de su nuevo ${de}.`
     },
-    nada: 'Marca el artista o el álbum para cambiarlo.',
+    nada: 'Marca un campo para cambiarlo.',
     boton: (n: number): string => `Cambiar ${canciones(n)}`,
     cambiando: (i: number, n: number): string => `Cambiando… ${i} de ${n}`,
     toast: (n: number): string => `Datos cambiados en ${canciones(n)}.`,
