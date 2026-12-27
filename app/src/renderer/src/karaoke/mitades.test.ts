@@ -48,6 +48,13 @@ describe('estrofa por mitades', () => {
     expect(despues.get('l6')!.centroY).toBeLessThan(despues.get('l3')!.centroY)
   })
 
+  it('lo que falta por cantar se ve entero, también en una frase corta', () => {
+    const s = sitios(6000)
+    expect(['l1', 'l2', 'l3', 'l5'].map((id) => s.get(id)!.opacidad)).toEqual([1, 1, 1, 1])
+    // Lo ya cantado baja un poco: la que suena sigue destacando.
+    expect(sitios(8900).get('l0')!.opacidad).toBeLessThan(1)
+  })
+
   it('una frase corta se ve como una sola página', () => {
     const corta = { lineas: letra.lineas.slice(0, 2) } as Letra
     const f = fotogramaEn(corta, 6000, { duracionMs: 30_000, titulo: '', artista: '', pantalla })
