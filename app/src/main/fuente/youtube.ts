@@ -6,6 +6,7 @@ import {
   analizarUrlYoutube,
   esCodigoError,
   metadatosEditablesSchema,
+  resultadoBuscarYoutubeSchema,
   resultadoDescargarYoutubeSchema,
   resultadoInfoYoutubeSchema,
   type Cancion,
@@ -15,6 +16,7 @@ import {
   type MetadatosEditables,
   type OpcionesConfirmarFuente,
   type PropuestaDatos,
+  type ResultadoBusquedaIpc,
   type ResultadoInfoYoutube,
   type UsoVideo,
   type ValoresDatosIpc
@@ -95,7 +97,12 @@ type Ejecutar = (
   opciones?: OpcionesConCerrojo
 ) => Promise<Record<string, unknown>>
 
-const COMANDOS_YTDLP = new Set(['info-youtube', 'info-lista-youtube', 'descargar-youtube'])
+const COMANDOS_YTDLP = new Set([
+  'info-youtube',
+  'info-lista-youtube',
+  'buscar-youtube',
+  'descargar-youtube'
+])
 
 /** Envuelve el cliente del worker: los comandos de yt-dlp pasan por el cerrojo de lectura. */
 export function ejecutarConCerrojo(ejecutar: Ejecutar, cerrojo: CerrojoYtdlp): Ejecutar {
@@ -312,7 +319,7 @@ export class ServicioYoutube {
    * sola vez (0050). Cancelar la consulta no aborta la actualización: sigue en silencio.
    */
   private async leer(
-    comando: 'info-youtube' | 'info-lista-youtube',
+    comando: 'info-youtube' | 'info-lista-youtube' | 'buscar-youtube',
     args: Record<string, unknown>,
     controlador: AbortController,
     consultaId: string
@@ -357,6 +364,34 @@ export class ServicioYoutube {
         terminar()
         if (this.lectura === propia) this.lectura = null
       }
+    }
+  }
+
+  /** `fuente.buscarYoutube` (propuesta 050): comparte la ranura de lectura, así que `cancelarInfo()` la cancela. */
+  async buscar(texto: string): Promise<ResultadoBusquedaIpc[]> {
+    if (this.deps.config.obtener().aviso_youtube_aceptado === null) {
+      throw argumentos('Falta aceptar el aviso legal de YouTube.')
+    }
+    const { controlador, cerrar } = await this.abrirLectura()
+    try {
+      const bruto = await this.leer('buscar-youtube', { texto }, controlador, randomUUID())
+      if (controlador.signal.aborted) throw new ErrorYoutube('CANCELADO', 'Consulta cancelada.')
+      const r = resultadoBuscarYoutubeSchema.safeParse(bruto)
+      if (!r.success) {
+        throw new ErrorYoutube('ERROR_INTERNO', 'El worker devolvió un resultado no válido.')
+      }
+      return r.data.resultados.map((v) => ({
+        id: v.id,
+        titulo: v.titulo,
+        canal: v.canal,
+        duracionS: v.duracion_s,
+        miniaturaDataUrl:
+          v.miniatura_jpeg_base64 && `data:image/jpeg;base64,${v.miniatura_jpeg_base64}`
+      }))
+    } catch (e) {
+      throw this.aErrorYoutube(e, 'buscar-youtube')
+    } finally {
+      cerrar()
     }
   }
 

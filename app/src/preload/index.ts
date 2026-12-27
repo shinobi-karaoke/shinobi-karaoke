@@ -260,6 +260,7 @@ const api: ApiShinobi = {
     leerArchivos: (rutas) =>
       invocar(CANALES.fuente.leerArchivos, rutas === undefined ? {} : { rutas }),
     leerCarpeta: (ruta) => invocar(CANALES.fuente.leerCarpeta, ruta === undefined ? {} : { ruta }),
+    buscarYoutube: (texto) => invocar(CANALES.fuente.buscarYoutube, texto),
     infoLista: (url) => invocar(CANALES.fuente.infoLista, { url }),
     lote: (lote) => invocar(CANALES.fuente.lote, lote),
     espacioLibre: () => invocar(CANALES.fuente.espacioLibre)
