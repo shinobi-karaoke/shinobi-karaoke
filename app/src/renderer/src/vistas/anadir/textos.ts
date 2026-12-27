@@ -88,6 +88,7 @@ export const TEXTO_YT = {
     'Pega el enlace de un video, varios enlaces (uno por renglón) o el de una lista de reproducción o un álbum.',
   buscar: 'Buscar',
   buscando: 'Buscando…',
+  completando: 'Completando título, artista y álbum. Puedes seguir eligiendo.',
   reintentoYtdlp:
     'Actualizando el descargador de YouTube y volviendo a buscar… Puede tardar hasta medio minuto.',
   descargar: 'Descargar y continuar',

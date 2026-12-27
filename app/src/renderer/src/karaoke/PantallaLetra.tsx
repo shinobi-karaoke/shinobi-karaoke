@@ -8,7 +8,7 @@ import {
   type CSSProperties
 } from 'react'
 import { LoaderCircle, Users } from 'lucide-react'
-import { normalizarEstilo, type Estilo } from '@shared/estilo'
+import { fondoVisible, normalizarEstilo, type Estilo } from '@shared/estilo'
 import { palabrasVisibles, type Letra } from '@shared/letra'
 import {
   insignia,
@@ -265,7 +265,10 @@ export function PantallaLetra({
   const fijo = tiempoFijoMs !== undefined
   const anunciada = useRef<string | null>(null)
   const anunciar = useRef(alAnunciarEspera)
-  const normalizado = useMemo(() => normalizarEstilo(estilo), [estilo])
+  const normalizado = useMemo(
+    () => normalizarEstilo({ ...estilo, fondo: fondoVisible(estilo) }),
+    [estilo]
+  )
   const { fondo, pantalla } = normalizado
   // Una vez por estilo resuelto, nunca por fotograma (ADR 0022 §4).
   const suelos = useMemo(() => suelosDeOpacidad(estilo, pantalla), [estilo, pantalla])

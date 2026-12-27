@@ -289,3 +289,10 @@
 .accionHallazgo {
   color: var(--texto-2);
 }
+
+/* La letra pegada se lee y se corrige aquí: ocupa casi toda la ventana. */
+.areaLetra {
+  min-height: max(20rem, 60vh);
+  font-size: 1.25rem;
+  line-height: 2rem;
+}

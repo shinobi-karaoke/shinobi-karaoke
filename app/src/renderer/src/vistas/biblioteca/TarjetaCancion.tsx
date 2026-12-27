@@ -12,7 +12,7 @@ import {
   TriangleAlert,
   WandSparkles
 } from 'lucide-react'
-import { estiloPredeterminado } from '@shared/estilo'
+import { estiloPredeterminado, fondoVisible } from '@shared/estilo'
 import { urlDePortada } from '../portada/imagen'
 import { POR } from '../portada/textos'
 import { artistaConInvitados } from '@shared/datosExtra'
@@ -20,6 +20,7 @@ import type { ResumenCancionIpc } from '@shared/ipc'
 import { useExportaciones } from '../../exportacion/contexto'
 import { EXP_MENU } from '../../exportacion/dialogo/textosProgreso'
 import { lineaDeExportacion } from '../../exportacion/lineas'
+import { MiniaturaFondo } from '../../karaoke/CapaFondo'
 import { fondoCss } from '../../karaoke/estiloCss'
 import { Boton } from '../../componentes/Boton'
 import { Icono } from '../../componentes/Icono'
@@ -130,7 +131,7 @@ function Portada({ resumen, accion }: { resumen: ResumenCancionIpc; accion: () =
   const propia = resumen.danada ? undefined : resumen.portada
   const miniatura = !propia && usaMiniatura(resumen)
   const estilo = resumen.estilo ?? estiloPredeterminado()
-  const fondo = resumen.danada ? undefined : fondoCss(estilo.fondo)
+  const fondo = resumen.danada ? undefined : fondoCss(fondoVisible(estilo))
   const clases = [
     estilos.portada,
     resumen.danada && estilos.portadaDanada,
@@ -153,6 +154,7 @@ function Portada({ resumen, accion }: { resumen: ResumenCancionIpc; accion: () =
             : null)
       }}
     >
+      {!resumen.danada && !propia && !miniatura && <MiniaturaFondo medio={estilo.fondo_medio} />}
       {miniatura && <div className={estilos.velo} />}
       <button
         type="button"

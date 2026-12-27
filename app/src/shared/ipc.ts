@@ -1247,6 +1247,7 @@ export const tandaPreparacionSchema = z.object({
       resultado: z
         .enum([
           'lista_para_revisar',
+          'lista',
           'elige_letra',
           'sin_letra',
           'letra_pendiente',

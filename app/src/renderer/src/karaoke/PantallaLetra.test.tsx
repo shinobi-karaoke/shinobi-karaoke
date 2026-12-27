@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { letra, linea } from '@shared/__fixtures__'
-import { estiloPredeterminado, normalizarEstilo } from '@shared/estilo'
+import { fondoVisible, estiloPredeterminado, normalizarEstilo } from '@shared/estilo'
 import { fondoCssEn } from './estiloCss'
 import { PantallaLetra } from './PantallaLetra'
 import estilos from './pantallaLetra.module.css'
@@ -401,7 +401,7 @@ it('E1: con tiempo fijo no usa requestAnimationFrame y pinta fondo, barrido y en
   expect(actual.dataset.naceMs).toBeUndefined()
   expect(container.querySelectorAll('[data-nace-ms]')).toHaveLength(0)
   expect(fondoDe(container)).toBe(
-    fondoCssEn(normalizarEstilo(estiloFase5(true)).fondo, 3000, { estatico: false })
+    fondoCssEn(fondoVisible(normalizarEstilo(estiloFase5(true))), 3000, { estatico: false })
   )
 })
 

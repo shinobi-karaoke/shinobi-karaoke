@@ -111,6 +111,7 @@ export function PegarLetra({
         etiqueta={TEXTO_PEGAR.etiquetaArea}
         value={texto}
         spellCheck={false}
+        className={estilos.areaLetra}
         data-foco-inicial
         onChange={(e) => onTexto(e.target.value)}
       />

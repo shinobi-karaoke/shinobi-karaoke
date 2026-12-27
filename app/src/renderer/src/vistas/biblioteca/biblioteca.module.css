@@ -474,6 +474,7 @@
 }
 
 .miniLetra {
+  position: relative;
   height: 2.5rem;
   border-radius: var(--r-s);
   background-position: center !important;

@@ -1,6 +1,6 @@
 import type { ServicioBiblioteca } from '../biblioteca'
 import type { ServicioSesion } from '../sesion'
-import type { PuertoSala } from '../../shared/sala'
+import type { PuertoSala, YoutubeSala } from '../../shared/sala'
 import type { EntradaIpc } from '../../shared/sesion'
 import { ErrorCola } from '../sesion/cola'
 import { ErrorSesion } from '../sesion/servicio'
@@ -16,9 +16,11 @@ const deEntrada = (e: EntradaIpc): ReturnType<PuertoSala['cola']>['pendientes'][
 /** La biblioteca y la cola, vistas desde la sala: solo las canciones listas y sin daños. */
 export function puertoDeSala(
   biblioteca: Pick<ServicioBiblioteca, 'listar'>,
-  sesion: Pick<ServicioSesion, 'estadoPrincipal' | 'agregar' | 'quitar'>
+  sesion: Pick<ServicioSesion, 'estadoPrincipal' | 'agregar' | 'quitar'>,
+  youtube?: YoutubeSala
 ): PuertoSala {
   return {
+    ...(youtube ? { youtube } : {}),
     catalogo: () =>
       biblioteca
         .listar()

@@ -13,7 +13,7 @@ import type { Modalidad } from '@shared/cancion'
 import { envolvente, tramosCoro } from '@shared/coros'
 import type { Letra } from '@shared/letra'
 import { vozEnCoros } from '@shared/reparto'
-import type { Estilo } from '@shared/estilo'
+import { fondoVisible, type Estilo } from '@shared/estilo'
 import type { ApiReproductor } from '@shared/ipc'
 import { fondoCssEn, variablesEstilo } from '../../karaoke/estiloCss'
 import { useMovimientoReducido } from '../../karaoke/useMovimientoReducido'
@@ -626,7 +626,7 @@ export function Reproductor({
           // La pantalla final se queda en la fase del último instante (movimiento reducido: fase 0).
           ...(finalizado && !esSesion
             ? {
-                '--k-fondo': fondoCssEn(cancion.estilo.fondo, Math.max(0, tiempoAudio()), {
+                '--k-fondo': fondoCssEn(fondoVisible(cancion.estilo), Math.max(0, tiempoAudio()), {
                   estatico: movimientoReducido
                 })
               }

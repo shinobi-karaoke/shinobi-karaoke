@@ -1,4 +1,4 @@
-import type { Estilo } from '@shared/estilo'
+import { fondoVisible, type Estilo } from '@shared/estilo'
 import { colorDeParte, type Parte } from '@shared/reparto'
 import { buscarFuente, FUENTE_PREDETERMINADA } from '@shared/fuentes'
 
@@ -73,7 +73,7 @@ export function variablesEstilo(estilo: Estilo): Record<string, string> {
     '--k-color-gris': grisDeLetra(estilo.letra.color),
     '--k-fuente': `"${fuente.familia}"`,
     '--k-peso': String(fuente.peso),
-    '--k-fondo': fondoCss(estilo.fondo),
+    '--k-fondo': fondoCss(fondoVisible(estilo)),
     ...(estilo.letra.contorno && {
       '--k-contorno': estilo.letra.contorno === 'grueso' ? '0.16em' : '0.08em',
       // Oscuro con letra clara y claro con letra oscura.

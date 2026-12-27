@@ -25,6 +25,7 @@ import { ID_APP_WINDOWS, ID_APP_WINDOWS_DESARROLLO, TITULO_APP } from '@shared/t
 import { ServicioBiblioteca, ServicioLotes } from './biblioteca'
 import { ServicioAlmacenamiento } from './almacenamiento/servicio'
 import { puertoDeSala } from './sala/puerto'
+import { youtubeDeSala } from './sala/youtube'
 import { ServicioSala } from './sala/servicio'
 import { fondosEnUso, ServicioFondos } from './fondos/servicio'
 import { ServicioCopias } from './copias'
@@ -1041,7 +1042,18 @@ if (instanciaUnica)
           aPrincipal(CANALES.eventos.salaCambio, e)
           sesionDeSala.salaCambiada()
         },
-        puerto: puertoDeSala(biblioteca, sesionDeSala)
+        puerto: puertoDeSala(
+          biblioteca,
+          sesionDeSala,
+          servicioYoutube
+            ? youtubeDeSala(
+                biblioteca,
+                servicioYoutube,
+                () => (servicioConfig?.obtener().aviso_youtube_aceptado ?? null) !== null,
+                (mensaje) => registro.escribir('aviso', 'sala', mensaje)
+              )
+            : undefined
+        )
       })
       const salaAbierta = servicioSala
       biblioteca.suscribir(() => salaAbierta.bibliotecaCambiada())

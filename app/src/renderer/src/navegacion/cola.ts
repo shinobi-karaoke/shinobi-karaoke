@@ -30,6 +30,7 @@ export const COLA = {
   ver: 'Ver',
   ir: 'Ir',
   res: {
+    lista: 'Lista para cantar',
     lista_para_revisar: 'Lista para revisar',
     elige_letra: 'Elige la letra',
     sin_letra: 'No encontramos la letra',
@@ -110,6 +111,7 @@ export function textoResultado(c: CancionTanda, busquedaAutomatica: boolean): st
     case 'sin_letra':
       return busquedaAutomatica ? COLA.res.sin_letra : COLA.res.sinBuscar
     case 'lista_para_revisar':
+    case 'lista':
     case 'elige_letra':
     case 'letra_pendiente':
     case 'cancelada':

@@ -3,9 +3,11 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net'
 import { extname, join } from 'node:path'
 import {
+  buscarVideoSchema,
   entrarSchema,
   ErrorSala,
   pedirSchema,
+  pedirVideoSchema,
   retirarSchema,
   type CodigoErrorSala,
   type Sala
@@ -81,6 +83,12 @@ export async function abrirServidor(o: OpcionesServidor): Promise<{
     }
     if (ruta === '/api/pedir') {
       return { resultado: await o.sala.pedir(token, validar(pedirSchema, cuerpo).cancionId) }
+    }
+    if (ruta === '/api/buscar') {
+      return o.sala.buscarVideos(token, validar(buscarVideoSchema, cuerpo).texto)
+    }
+    if (ruta === '/api/pedir-video') {
+      return { resultado: o.sala.pedirVideo(token, validar(pedirVideoSchema, cuerpo).videoId) }
     }
     if (ruta === '/api/retirar') {
       await o.sala.retirar(token, validar(retirarSchema, cuerpo).id)

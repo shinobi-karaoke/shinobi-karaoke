@@ -73,6 +73,7 @@ let d: {
 let cola: ColaPreparacion
 
 const cancion = (extra: Partial<Cancion> = {}): Partial<Cancion> => ({
+  fuente: {} as Cancion['fuente'],
   pasos: {
     fuente: { estado: 'completado' },
     separacion: { estado: 'pendiente' }
@@ -636,6 +637,25 @@ describe('cerrar con trabajos en cola y volver a abrir los reanuda (criterio de 
       ['a', 1],
       ['b', 0],
       ['c', 0]
+    ])
+  })
+
+  it('una instrumental acaba con la fuente: lista si es un karaoke en video, o sin letra', async () => {
+    cola = montar()
+    cola.arrancar()
+    const instrumental = { fuente: { instrumental: true } as Cancion['fuente'] }
+    canciones.set('video', cancion({ ...instrumental, estado: 'lista' }))
+    canciones.set('pista', cancion({ ...instrumental, estado: 'borrador' }))
+    canciones.set('voz', cancion({ fuente: {} as Cancion['fuente'], estado: 'borrador' }))
+    const ids = ['video', 'pista', 'voz']
+    for (const id of ids) oyenteGestor(trabajo(id, {}, 'descargar-youtube'))
+    for (const id of ids) oyenteGestor(terminado(id, 'completado', 'descargar-youtube'))
+    await Promise.resolve()
+    expect(cola.estado()!.canciones).toEqual([
+      { id: 'video', resultado: 'lista' },
+      { id: 'pista', resultado: 'sin_letra', motivo: 'SIN_BUSCAR' },
+      // Falta separarla.
+      { id: 'voz', resultado: null }
     ])
   })
 })

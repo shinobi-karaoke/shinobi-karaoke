@@ -154,3 +154,22 @@ VIDEO_PUBLICO = "aqz-KE-bpKQ"
 
 def miniatura_ok(fuente, info) -> bool:
     return youtube.miniatura_jpeg_base64(fuente, info) is not None
+
+
+def test_info_rapida_y_si_no_basta_completa(monkeypatch):
+    fuente = youtube.FuenteYoutubeReal()
+    llamadas = []
+
+    def falsa(url, **extra):
+        llamadas.append(extra)
+        if extra:
+            raise ErrorWorker("ERROR_INTERNO", "sin formatos")
+        return {"id": "completa"}
+
+    monkeypatch.setattr(fuente, "_info", falsa)
+    assert fuente.info("u") == {"id": "completa"}
+    assert llamadas == [{"extractor_args": youtube._SOLO_DATOS}, {}]
+    llamadas.clear()
+    monkeypatch.setattr(fuente, "_info", lambda url, **extra: llamadas.append(extra) or {"id": "r"})
+    assert fuente.info("u") == {"id": "r"}
+    assert len(llamadas) == 1

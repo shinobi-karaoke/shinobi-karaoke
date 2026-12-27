@@ -123,6 +123,38 @@ export function DialogoSala({ sala, alCerrar }: Props) {
               />
               {ORG.aprobar}
             </label>
+            {estado.youtube === null ? (
+              <p className={estilos.nota}>{ORG.youtubeSinAviso}</p>
+            ) : (
+              <>
+                <label className={estilos.casilla}>
+                  <input
+                    type="checkbox"
+                    checked={estado.youtube}
+                    onChange={(e) =>
+                      sinError(window.shinobi.sala.configurar({ youtube: e.target.checked }))
+                    }
+                  />
+                  {ORG.youtube}
+                </label>
+                <p className={estilos.nota}>{ORG.youtubeAyuda}</p>
+              </>
+            )}
+            {estado.preparando.length > 0 && (
+              <section>
+                <h3 className="t-pequeno">{ORG.preparando}</h3>
+                <ul className={estilos.lista}>
+                  {estado.preparando.map((p) => (
+                    <li key={p.id}>
+                      <span>
+                        <strong>{p.titulo}</strong>
+                        <span className={estilos.nota}> · {p.nombre}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {estado.peticiones.length > 0 && (
               <section>
                 <h3 className="t-pequeno">{ORG.peticiones}</h3>

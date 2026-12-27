@@ -1,4 +1,4 @@
-import type { Cancion, Config, TrabajoIpc } from '../../shared'
+import { esInstrumental, type Cancion, type Config, type TrabajoIpc } from '../../shared'
 import type { TandaPreparacionIpc } from '../../shared/ipc'
 import type { ConfigParcial } from '../configuracion'
 import type { DiarioPendientes, TipoPendiente } from '../trabajos/diario'
@@ -345,7 +345,19 @@ export class ColaPreparacion {
       ) {
         this.cerrarCancion(id, 'sin_letra', 'SIN_BUSCAR')
       }
+      // La preparación, si la hay, empieza en este mismo turno: se mira después.
+      if (t.paso === 'fuente') queueMicrotask(() => this.cerrarSinSeparar(id))
     }
+    this.comprobarFin()
+  }
+
+  /** Una instrumental no se separa: sin búsqueda de letra (o si es un karaoke en video), acaba con la fuente. */
+  private cerrarSinSeparar(id: string): void {
+    const cancion = this.deps.biblioteca.obtener(id)
+    if (!cancion || !esInstrumental(cancion) || this.deps.preparacion.ids().includes(id)) return
+    if (this.tanda?.miembros.get(id)?.resultado !== null) return
+    if (cancion.estado === 'lista') this.cerrarCancion(id, 'lista')
+    else this.cerrarCancion(id, 'sin_letra', 'SIN_BUSCAR')
     this.comprobarFin()
   }
 
@@ -508,7 +520,7 @@ export class ColaPreparacion {
   private resumen(t: Tanda): ResumenTanda {
     const r: ResumenTanda = { total: t.miembros.size, listas: 0, esperanLetra: 0, conError: 0 }
     for (const m of t.miembros.values()) {
-      if (m.resultado === 'lista_para_revisar') r.listas++
+      if (m.resultado === 'lista_para_revisar' || m.resultado === 'lista') r.listas++
       else if (m.resultado === 'error') r.conError++
       else if (
         m.resultado === 'elige_letra' ||
