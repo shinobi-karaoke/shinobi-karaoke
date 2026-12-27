@@ -93,6 +93,9 @@ export const fuenteLetraSchema = z.object({
   origen: z.literal('incluida')
 })
 
+export const CONTORNOS = ['fino', 'grueso'] as const
+export const LECTURA_MAX = 0.9
+
 /**
  * Colores de las partes (ADR 0029 §4): cinco ranuras opcionales, cada una tolerante (un color inválido
  * se lee como ausente = su predeterminado). El Cantante 1 es siempre `color_resaltado`, así que una clave
@@ -118,7 +121,11 @@ export const estiloSchema = z.object({
     color_resaltado: colorHex,
     colores_partes: coloresPartesSchema.optional().catch(undefined),
     /** Subrayado de lo ya cantado (ADR 0022 §5); ausente = apagado. Sin reemplazo por canción. */
-    subrayar_cantado: z.boolean().optional().catch(undefined)
+    subrayar_cantado: z.boolean().optional().catch(undefined),
+    /** Borde de la letra (ADR 0022, revisión 2026-12-26); ausente = solo la sombra. */
+    contorno: z.enum(CONTORNOS).optional().catch(undefined),
+    /** Opacidad del fondo oscuro tras cada línea; ausente = sin fondo. */
+    lectura: z.number().min(0.1).max(LECTURA_MAX).optional().catch(undefined)
   }),
   espera: esperaSchema.optional(),
   /** Letra en pantalla (ADR 0022 §1); ausente = `PANTALLA_PREDETERMINADA`. */

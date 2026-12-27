@@ -34,6 +34,8 @@ import { SeccionColoresPartes, partesVisibles } from './estilo/SeccionColoresPar
 import { nombreDeParte, T_PARTES as TP } from './estilo/textosPartes'
 import { SeccionEspera, type ControlEspera } from './estilo/SeccionEspera'
 import { SeccionPantalla, type ControlPantalla } from './estilo/SeccionPantalla'
+import { ControlesLegibilidad } from './estilo/ControlesLegibilidad'
+import { T_LEGIBILIDAD } from './estilo/textosLegibilidad'
 import { T_SUBRAYADO as TS } from './estilo/textosSubrayado'
 import { E } from './textos'
 import { LL } from './textosLetraLista'
@@ -158,6 +160,8 @@ function ResumenSoloLectura({
             Lo ya cantado {letra.color_resaltado}
           </span>
           {letra.subrayar_cantado && <span>{TS.resumen}</span>}
+          {letra.contorno && <span>{T_LEGIBILIDAD.resumenContorno[letra.contorno]}</span>}
+          {letra.lectura && <span>{T_LEGIBILIDAD.resumenLectura}</span>}
         </dd>
         {cancion && partes.length > 0 && (
           <>
@@ -498,6 +502,12 @@ function PanelEstiloActivo({
                 <p className={estilos.nota}>{LL.contrasteSoloEditor}</p>
               )}
             </div>
+            <ControlesLegibilidad
+              letra={letra}
+              alCambiar={(nueva, clave) => {
+                if (!inactivo) alCambiar({ ...estilo, letra: nueva }, clave)
+              }}
+            />
             {cancion && (
               <SeccionColoresPartes
                 estilo={estilo}

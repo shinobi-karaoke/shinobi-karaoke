@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { AJT } from '../src/renderer/src/vistas/ajustes/textos'
 import { EST } from '../src/renderer/src/vistas/estilos/textos'
+import { T_LEGIBILIDAD } from '../src/renderer/src/vistas/editor/estilo/textosLegibilidad'
 import { conTemas, leerCatalogo, TEMA_NEON, TEMA_SOL } from './fixtures/temas'
 
 /** Vista Estilos (spec 11, EST-1 a EST-5) en Electron real, con la semilla de temas de 0168. */
@@ -49,6 +50,36 @@ test.describe('Estilos', () => {
       expect(leerCatalogo(datos).temas.map((t: { nombre: string }) => t.nombre)).toContain(
         'Tema de prueba'
       )
+    })
+  })
+
+  test('contorno y fondo de lectura: se ven en el ejemplo sin mover la letra y se guardan', async () => {
+    await conTemas('estilos-legibilidad', async (v, datos) => {
+      await v.getByRole('button', { name: EST.titulo, exact: true }).click()
+      await v.getByRole('button', { name: /^Neón/ }).click()
+      const linea = v.locator('[data-linea]').first()
+      const medir = () =>
+        linea.evaluate((n) => ({
+          alto: (n as HTMLElement).offsetHeight,
+          trazo: getComputedStyle(n).webkitTextStrokeWidth
+        }))
+      const antes = await medir()
+      const grupo = (nombre: string) => v.getByRole('radiogroup', { name: nombre })
+      await grupo(T_LEGIBILIDAD.contorno).getByRole('radio', { name: 'Grueso' }).click()
+      await grupo(T_LEGIBILIDAD.lectura).getByRole('radio', { name: 'Fuerte' }).click()
+      const despues = await medir()
+      expect(despues.alto).toBe(antes.alto)
+      expect(antes.trazo).toBe('0px')
+      expect(parseFloat(despues.trazo)).toBeGreaterThan(1)
+      if (process.env.SHINOBI_CAPTURAS_SALA) {
+        await v.screenshot({ path: `${process.env.SHINOBI_CAPTURAS_SALA}/legibilidad.png` })
+      }
+      await v.getByRole('button', { name: 'Guardar en el tema…' }).click()
+      await v.getByRole('dialog').getByRole('button', { name: 'Guardar en «Neón»' }).click()
+      await expect(v.getByRole('dialog')).toHaveCount(0)
+      expect(estiloDe(datos, TEMA_NEON)).toMatchObject({
+        letra: { contorno: 'grueso', lectura: 0.7 }
+      })
     })
   })
 
