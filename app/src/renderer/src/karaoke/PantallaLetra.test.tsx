@@ -18,6 +18,22 @@ const props = {
 
 let cajas: DOMRect[]
 
+/** Medidas que jsdom no calcula. El estilo calculado es de solo lectura, como en un navegador. */
+function medidas(fijas: Record<string, string>): void {
+  const obtener = window.getComputedStyle
+  vi.stubGlobal(
+    'getComputedStyle',
+    (nodo: Element) =>
+      new Proxy(obtener(nodo), {
+        get: (estilo, clave) => {
+          if (typeof clave === 'string' && clave in fijas) return fijas[clave]
+          const valor: unknown = Reflect.get(estilo, clave, estilo)
+          return typeof valor === 'function' ? valor.bind(estilo) : valor
+        }
+      })
+  )
+}
+
 beforeEach(() => {
   cajas = [new DOMRect(0, 0, 120, 20), new DOMRect(30, 24, 60, 20)]
   vi.spyOn(document, 'createRange').mockImplementation(
@@ -30,12 +46,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
     () => new DOMRect(0, 0, 120, 44)
   )
-  const obtenerEstilo = window.getComputedStyle
-  vi.stubGlobal('getComputedStyle', (nodo: Element) => {
-    const estilo = obtenerEstilo(nodo)
-    estilo.width = '120px'
-    return estilo
-  })
+  medidas({ width: '120px' })
 })
 
 afterEach(() => {
@@ -552,13 +563,7 @@ describe('Feature 1: puestos', () => {
 
   it('R17: una línea conserva su reducción por longitud y su nodo en todos los puestos', () => {
     // La línea larga no cabe en dos renglones hasta el 85 %; las demás sí.
-    const conAltura = window.getComputedStyle
-    vi.stubGlobal('getComputedStyle', (nodo: Element) => {
-      const estilo = conAltura(nodo)
-      estilo.width = '120px'
-      estilo.lineHeight = '20px'
-      return estilo
-    })
+    medidas({ width: '120px', lineHeight: '20px' })
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
       this: HTMLElement
     ) {
@@ -690,13 +695,7 @@ describe('Feature 1: puestos', () => {
 describe('Feature 2: subrayado', () => {
   beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(ALTO)
-    const conTamano = window.getComputedStyle
-    vi.stubGlobal('getComputedStyle', (nodo: Element) => {
-      const estilo = conTamano(nodo)
-      estilo.width = '120px'
-      estilo.fontSize = '20px'
-      return estilo
-    })
+    medidas({ width: '120px', fontSize: '20px' })
   })
   const fijo = (extra = {}) => (
     <PantallaLetra
