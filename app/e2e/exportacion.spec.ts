@@ -433,3 +433,51 @@ test('exporta un dúo con coro: cada cantante barre en su color y el tiempo por 
     await app.close().catch(() => undefined)
   }
 })
+
+test('MP4 con los códecs del equipo: el archivo sale completo y en H.264', async () => {
+  test.setTimeout(240_000)
+  const { salida, id, app } = await preparar('exportacion-mp4', 3000)
+  try {
+    const ventana = await app.firstWindow()
+    const e = await ventana.evaluate(
+      async ({ cancionId }) => {
+        const api = (globalThis as unknown as { shinobi: ApiShinobi }).shinobi.exportacion
+        const { perfiles } = await api.perfiles()
+        const medida = { formato: 'mp4_h264', ancho: 640, alto: 480, fps: 24 } as const
+        const p = perfiles.find(
+          (x) => x.formato === 'mp4_h264' && x.ancho === 640 && x.alto === 480 && x.fps === 24
+        )
+        if (!p?.soportado) return null
+        const { destinoId } = await api.destinoPropuesto({ cancionId, formato: 'mp4_h264' })
+        const { trabajoId } = await api.iniciar({
+          cancionId,
+          ...medida,
+          audio: 'instrumental',
+          destinoId
+        })
+        const inicio = Date.now()
+        for (;;) {
+          const x = (await api.estado()).find((y) => y.trabajoId === trabajoId)
+          if (x?.estado === 'terminada') return x
+          if (Date.now() - inicio > 200_000) throw new Error('la exportación no terminó')
+          await new Promise((res) => setTimeout(res, 250))
+        }
+      },
+      { cancionId: id }
+    )
+    // Mac, Linux y algunos Windows no aportan códec: ahí el formato no se ofrece (ADR 0041).
+    test.skip(e === null, 'Este equipo no tiene códec H.264 propio')
+    expect(e).toMatchObject({ resultado: 'completada', fotogramas: 72, limpiezaFallida: false })
+    expect(e!.archivo).toMatch(/\.mp4$/)
+    expect(sondear(join(salida, e!.archivo))).toMatchObject({
+      n: 72,
+      w: 640,
+      h: 480,
+      a: 1,
+      fps: 24,
+      seg: 3
+    })
+  } finally {
+    await app.close().catch(() => undefined)
+  }
+})

@@ -1,4 +1,5 @@
-"""Comando `exportar`: fotogramas BGRA por stdin + audio -> MKV (AV1) o WebM (VP9) con Opus.
+"""Comando `exportar`: fotogramas BGRA por stdin + audio -> MKV (AV1) o WebM (VP9) con Opus, o MP4
+(H.264 + AAC) con los códecs del equipo (ADR 0041).
 
 ADR 0019 §4. Base: docs/spikes/0019-exportacion/codificar.py (solo referencia). Sin estado propio y
 sin escribir fuera de `temporal`; en cualquier error el temporal se borra.
@@ -15,7 +16,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from . import protocolo
+from . import h264_sistema, protocolo
 from .errores import ArgumentosNoValidos, ErrorWorker
 
 FRECUENCIA = 48000
@@ -23,10 +24,11 @@ BLOQUE_AUDIO = 4800  # 100 ms: granularidad del intercalado con el video
 PICO_MAXIMO = 0.999
 INTERVALO_PROGRESO_S = 0.25  # <= 4 mensajes por segundo
 
-# formato -> (contenedor, codificador de video)
+# formato -> (contenedor, codificador de video); el de MP4 lo elige `h264_sistema` en cada equipo
 FORMATOS = {
     "mkv_av1": ("matroska", "libsvtav1"),
     "webm_vp9": ("webm", "libvpx-vp9"),
+    "mp4_h264": ("mp4", None),
 }
 
 
@@ -140,7 +142,7 @@ def _validar(args: dict[str, Any]) -> dict[str, Any]:
         return v
 
     if args.get("formato") not in FORMATOS:
-        raise ArgumentosNoValidos("'formato' debe ser mkv_av1 o webm_vp9")
+        raise ArgumentosNoValidos("'formato' debe ser mkv_av1, webm_vp9 o mp4_h264")
     temporal = args.get("temporal")
     if not isinstance(temporal, str) or not temporal or "\0" in temporal:
         raise ArgumentosNoValidos("'temporal' debe ser una ruta no vacía")
@@ -149,9 +151,10 @@ def _validar(args: dict[str, Any]) -> dict[str, Any]:
         raise ArgumentosNoValidos("'audio.instrumental' debe ser una ruta")
     _validar_envolvente(audio)
     parametros = args.get("parametros")
-    clave = "preset" if args["formato"] == "mkv_av1" else "cpu_used"
-    if not isinstance(parametros, dict) or "crf" not in parametros or clave not in parametros:
-        raise ArgumentosNoValidos(f"'parametros' debe incluir crf y {clave}")
+    claves = {"mkv_av1": ("crf", "preset"), "webm_vp9": ("crf", "cpu_used"), "mp4_h264": ("crf",)}
+    faltan = claves[args["formato"]]
+    if not isinstance(parametros, dict) or any(c not in parametros for c in faltan):
+        raise ArgumentosNoValidos(f"'parametros' debe incluir {' y '.join(faltan)}")
     ancho, alto = entero("ancho", 2), entero("alto", 2)
     if ancho % 2 or alto % 2:
         raise ArgumentosNoValidos("'ancho' y 'alto' deben ser pares")
@@ -228,7 +231,13 @@ def _exportar(cfg: dict[str, Any], entrada: BinaryIO | None, estado: dict[str, A
     ancho, alto, fps, total = cfg["ancho"], cfg["alto"], cfg["fps"], cfg["total"]
     contenedor, codec = FORMATOS[cfg["formato"]]
     temporal: Path = cfg["temporal"]
-    if not codificador_disponible(codec) or not codificador_disponible("libopus"):
+    mp4 = codec is None
+    if mp4:
+        codec = h264_sistema.codificador_de_video(ancho, alto, fps)
+        disponible = codec is not None and h264_sistema.hay_audio()
+    else:
+        disponible = codificador_disponible(codec) and codificador_disponible("libopus")
+    if not disponible:
         raise ErrorWorker("SIN_CODIFICADOR", "Este equipo no puede codificar ese formato")
 
     protocolo.progreso("preparando", None)
@@ -237,20 +246,35 @@ def _exportar(cfg: dict[str, Any], entrada: BinaryIO | None, estado: dict[str, A
     if entrada is None:
         entrada = getattr(sys.stdin.buffer, "raw", sys.stdin.buffer)
 
-    salida = av.open(str(temporal), mode="w", format=contenedor)
+    # El índice al principio: el MP4 empieza a verse sin leerlo entero.
+    del_contenedor = {"movflags": "+faststart"} if mp4 else {}
+    salida = av.open(str(temporal), mode="w", format=contenedor, options=del_contenedor)
     estado["salida"] = salida
-    opciones = _opciones(cfg["formato"], cfg["parametros"])
+    if mp4:
+        opciones = h264_sistema.opciones(codec, int(cfg["parametros"]["crf"]))
+        pix_fmt = h264_sistema.pix_fmt(codec)
+    else:
+        opciones = _opciones(cfg["formato"], cfg["parametros"])
+        pix_fmt = "yuv420p"
     video = salida.add_stream(codec, rate=Fraction(fps), options=opciones)
     video.width, video.height = ancho, alto
-    video.pix_fmt = "yuv420p"
+    video.pix_fmt = pix_fmt
     ctx = video.codec_context
     ctx.time_base = Fraction(1, fps)
     ctx.gop_size = fps * 5
     ctx.color_range, ctx.colorspace, ctx.color_primaries, ctx.color_trc = 1, 1, 1, 1
     if cfg["hilos"]:
         ctx.thread_count = cfg["hilos"]
-    sonido = salida.add_stream("libopus", rate=FRECUENCIA, layout="stereo")
+    sonido = salida.add_stream(
+        h264_sistema.AUDIO if mp4 else "libopus", rate=FRECUENCIA, layout="stereo"
+    )
     sonido.bit_rate = 192_000
+    # El AAC de Windows pide enteros de 16 bits en bloques de 1024.
+    a_aac = (
+        av.AudioResampler(format="s16", layout="stereo", rate=FRECUENCIA, frame_size=1024)
+        if mp4
+        else None
+    )
 
     escritas = 0
 
@@ -263,8 +287,9 @@ def _exportar(cfg: dict[str, Any], entrada: BinaryIO | None, estado: dict[str, A
             trama.sample_rate = FRECUENCIA
             trama.pts = escritas
             trama.time_base = Fraction(1, FRECUENCIA)
-            for paquete in sonido.encode(trama):
-                salida.mux(paquete)
+            for t in a_aac.resample(trama) if a_aac else [trama]:
+                for paquete in sonido.encode(t):
+                    salida.mux(paquete)
             escritas = fin
 
     # Fotograma BGRA reutilizable: la entrada se lee directamente en su plano.
@@ -292,7 +317,7 @@ def _exportar(cfg: dict[str, Any], entrada: BinaryIO | None, estado: dict[str, A
             for y in range(alto):
                 vista[y * paso : y * paso + fila] = intermedio[y * fila : (y + 1) * fila]
         yuv = origen.reformat(
-            format="yuv420p", dst_colorspace="ITU709", dst_color_range="MPEG", threads=0
+            format=pix_fmt, dst_colorspace="ITU709", dst_color_range="MPEG", threads=0
         )
         yuv.pts = n
         for paquete in video.encode(yuv):
@@ -308,6 +333,9 @@ def _exportar(cfg: dict[str, Any], entrada: BinaryIO | None, estado: dict[str, A
     for paquete in video.encode(None):
         salida.mux(paquete)
     audio_hasta(mezcla.shape[1] / FRECUENCIA)
+    for t in a_aac.resample(None) if a_aac else []:
+        for paquete in sonido.encode(t):
+            salida.mux(paquete)
     for paquete in sonido.encode(None):
         salida.mux(paquete)
     salida.close()

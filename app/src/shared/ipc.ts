@@ -1051,7 +1051,9 @@ export const listoExportacionSchema = z.strictObject({
 })
 
 export const perfilesIpcSchema = z.object({
-  formatos: z.array(z.object({ id: formatoExportacionSchema, extension: z.enum(['mkv', 'webm']) })),
+  formatos: z.array(
+    z.object({ id: formatoExportacionSchema, extension: z.enum(['mkv', 'webm', 'mp4']) })
+  ),
   perfiles: z.array(
     z.object({
       formato: formatoExportacionSchema,

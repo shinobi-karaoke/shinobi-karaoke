@@ -216,6 +216,9 @@ export function OpcionesVideo(p: PropsOpcionesVideo) {
             <p>
               <strong>WebM (VP9 + Opus)</strong>: {AYUDA_FORMATO.webm}
             </p>
+            <p>
+              <strong>MP4 (H.264 + AAC)</strong>: {AYUDA_FORMATO.mp4}
+            </p>
             <p>{AYUDA_FORMATO.cierre}</p>
           </div>
         )}
