@@ -42,12 +42,13 @@ const SEMVER_SUELTO = String.raw`\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?`
 /**
  * Sexto sitio (fase 10, estado E½ del README): los enlaces de descarga y las novedades llevan la
  * versión de la etiqueta. Solo se tocan estos patrones acotados; el grupo 2 es la versión.
+ * El enlace a la página de la 0.2.3 es fijo: es la última versión con Linux.
  * Si el archivo no los contiene (estado E0) no se comprueba ni se cambia nada.
  */
 export const ARCHIVOS_ENLACES = ['README.md', 'INSTALAR.md']
 export const PATRONES_ENLACES = [
   new RegExp(
-    String.raw`(github\.com/shinobi-karaoke/shinobi-karaoke/releases/(?:download|tag)/v)(${SEMVER_SUELTO})([/)])`,
+    String.raw`(github\.com/shinobi-karaoke/shinobi-karaoke/releases/(?:download|tag)/v)(?!0\.2\.3\))(${SEMVER_SUELTO})([/)])`,
     'g'
   ),
   new RegExp(String.raw`(\*\*Última versión: )(${SEMVER_SUELTO})(, versión preliminar)`, 'g'),
