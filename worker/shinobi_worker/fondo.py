@@ -32,9 +32,9 @@ DURACION_CANCION_MAXIMA_S = 1200
 #: WebM y Matroska guardan los tiempos redondeados al milisegundo.
 _REDONDEO_S = 0.002
 _CALIDAD_JPEG = 3 * 118  # qscale 3 en unidades lambda
-#: Tope del video: unos 75 MB en 4 minutos; con imágenes sencillas ocupa mucho menos.
-BIT_RATE_MAXIMO = 2_500_000
-_OPCIONES_VP9 = {"deadline": "realtime", "cpu-used": "6", "crf": "33", "row-mt": "1"}
+#: Objetivo, no tope: con mucho movimiento se pasa (ADR 0037).
+BIT_RATE_OBJETIVO = 1_500_000
+_OPCIONES_VP9 = {"deadline": "realtime", "cpu-used": "6", "crf": "38", "row-mt": "1"}
 
 
 def medidas(ancho: int, alto: int, maximo: tuple[int, int]) -> tuple[int, int]:
@@ -91,7 +91,7 @@ def _video(entrada: Path, salida: Path, exacta_s: float | None = None) -> dict[s
             if video is None:
                 video = destino.add_stream("libvpx-vp9", rate=fps, options=_OPCIONES_VP9)
                 video.width, video.height = medidas(trama.width, trama.height, VIDEO_MAXIMO)
-                video.pix_fmt, video.bit_rate = "yuv420p", BIT_RATE_MAXIMO
+                video.pix_fmt, video.bit_rate = "yuv420p", BIT_RATE_OBJETIVO
                 video.gop_size = max(1, round(fps))
                 video.codec_context.thread_count = 0
             lista = trama.reformat(width=video.width, height=video.height, format="yuv420p")

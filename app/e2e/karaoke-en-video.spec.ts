@@ -190,9 +190,17 @@ test('de un archivo: el video dura lo que la canción y con voz va de fondo', as
       .last()
       .click()
     await expect
-      .poll(() => leerCancion(env.datos, idDe(env.datos, 'Con imagen')).pasos.fuente.estado, {
-        timeout: 60_000
-      })
+      .poll(
+        () => {
+          // La app puede estar escribiendo el archivo en ese instante.
+          try {
+            return leerCancion(env.datos, idDe(env.datos, 'Con imagen')).pasos.fuente.estado
+          } catch {
+            return null
+          }
+        },
+        { timeout: 60_000 }
+      )
       .toBe('completado')
     const c = leerCancion(env.datos, idDe(env.datos, 'Con imagen'))
     expect(c.fuente.instrumental).toBeUndefined()
