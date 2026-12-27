@@ -50,6 +50,8 @@ export const entradaIpcSchema = z.strictObject({
   cancionId: idCancionSchema,
   titulo: textoSchema,
   artista: textoSchema,
+  /** Quien la pidió desde la sala (ADR 0038). */
+  canta: z.string().max(40).optional(),
   disponibilidad: z.union([z.literal('ok'), motivoNoDisponibleSchema])
 })
 export type EntradaIpc = z.infer<typeof entradaIpcSchema>
@@ -179,6 +181,7 @@ export const estadoSecundariaIpcSchema = z.strictObject({
       entradaId: uuidSchema,
       titulo: textoSchema,
       artista: textoSchema,
+      canta: z.string().max(40).optional(),
       estilo: estiloSchema
     })
     .nullable(),
@@ -203,7 +206,9 @@ export const estadoSecundariaIpcSchema = z.strictObject({
   pendientes: z.int().min(0),
   cierrePendiente: z.strictObject({ origen: rolOrigenSchema }).nullable(),
   /** Fallo genérico para el público (S4); `null` si no hay. */
-  motivoFallo: motivoFalloSchema.nullable()
+  motivoFallo: motivoFalloSchema.nullable(),
+  /** Sala abierta: su enlace y su código, para el QR entre canciones (ADR 0038). */
+  sala: z.strictObject({ enlace: z.string(), codigo: z.string() }).optional()
 })
 export type EstadoSecundariaIpc = z.infer<typeof estadoSecundariaIpcSchema>
 

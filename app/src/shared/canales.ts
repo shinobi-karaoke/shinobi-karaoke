@@ -230,6 +230,15 @@ export const CANALES = {
     liberar: 'almacenamiento:liberar',
     detener: 'almacenamiento:detener'
   },
+  /** Sala para pedir canciones desde el celular (ADR 0038). */
+  sala: {
+    estado: 'sala:estado',
+    abrir: 'sala:abrir',
+    cerrar: 'sala:cerrar',
+    configurar: 'sala:configurar',
+    resolver: 'sala:resolver',
+    expulsar: 'sala:expulsar'
+  },
   /** Imagen o video de fondo (ADR 0036). */
   fondos: {
     elegir: 'fondos:elegir',
@@ -312,6 +321,8 @@ export const CANALES = {
     almacenamientoCambio: 'almacenamiento:cambio',
     /** Avance de la preparación de un fondo, 0..1 o `null` (ADR 0036). */
     fondosProgreso: 'fondos:progreso',
+    /** Estado de la sala, o `null` al cerrarla (ADR 0038). */
+    salaCambio: 'sala:cambio',
     /** Progreso de la alineación y de la descarga de modelos (ADR 0028 §3.2). */
     alineacionProgreso: 'alineacion:progreso',
     /** Resultado de una alineación, en tiempo de audio (pregunta 0166). */
@@ -482,6 +493,12 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.copias.importar]: PRINCIPAL,
   [CANALES.copias.origenDesdeRuta]: PRINCIPAL,
   [CANALES.copias.cancelar]: PRINCIPAL,
+  [CANALES.sala.estado]: PRINCIPAL,
+  [CANALES.sala.abrir]: PRINCIPAL,
+  [CANALES.sala.cerrar]: PRINCIPAL,
+  [CANALES.sala.configurar]: PRINCIPAL,
+  [CANALES.sala.resolver]: PRINCIPAL,
+  [CANALES.sala.expulsar]: PRINCIPAL,
   [CANALES.almacenamiento.estado]: PRINCIPAL,
   [CANALES.almacenamiento.liberar]: PRINCIPAL,
   [CANALES.almacenamiento.detener]: PRINCIPAL,

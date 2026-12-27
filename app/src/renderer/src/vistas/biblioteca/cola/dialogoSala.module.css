@@ -1,0 +1,65 @@
+.cuerpo,
+.datos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+}
+
+.acceso {
+  display: flex;
+  align-items: center;
+  gap: var(--e-5);
+}
+
+.qr {
+  flex: none;
+  width: 200px;
+  height: 200px;
+  border-radius: var(--r-m);
+}
+
+.nota {
+  color: var(--texto-2);
+}
+
+.codigo {
+  font-size: 1.6em;
+  letter-spacing: 0.12em;
+}
+
+.direccion {
+  user-select: text;
+}
+
+.casilla {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+}
+
+.casilla input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--acento);
+}
+
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-2);
+  margin: var(--e-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lista li {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+}
+
+.lista li > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

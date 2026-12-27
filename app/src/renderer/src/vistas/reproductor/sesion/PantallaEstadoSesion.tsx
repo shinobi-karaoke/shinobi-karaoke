@@ -21,6 +21,7 @@ import { numeroDeCuenta } from './cuenta'
 import { PantallaEspera } from './PantallaEspera'
 import { PantallaFallo } from './PantallaFallo'
 import { PantallaFinCola } from './PantallaFinCola'
+import { TarjetaSala } from './TarjetaSala'
 import { TarjetaSiguiente } from './TarjetaSiguiente'
 import estilosSesion from './sesion.module.css'
 
@@ -221,6 +222,7 @@ export function PantallaEstadoSesion({
       )}
       {enCuenta && candidata && <TarjetaSiguiente {...candidata} />}
       {enEspera && <PantallaEspera candidata={candidata} />}
+      {estado.sala && !enFallo && <TarjetaSala sala={estado.sala} />}
       {enFin && (
         <PantallaFinCola
           titulo={ultima?.titulo ?? ''}

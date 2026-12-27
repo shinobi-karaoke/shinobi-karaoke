@@ -15,6 +15,7 @@ import {
 } from './cancion'
 import { CODIGOS_ERROR } from './errores'
 import { compilacionSchema } from './compilacion'
+import { ajustesSalaSchema, estadoSalaSchema, type AjustesSala, type EstadoSala } from './sala'
 import { estiloSchema } from './estilo'
 import {
   AUDIOS_EXPORTACION,
@@ -2104,6 +2105,15 @@ export const CONTRATO = {
   [CANALES.almacenamiento.estado]: { args: vacio, res: estadoAlmacenamientoSchema },
   [CANALES.almacenamiento.liberar]: { args: vacio, res: z.void() },
   [CANALES.almacenamiento.detener]: { args: vacio, res: z.void() },
+  [CANALES.sala.estado]: { args: vacio, res: estadoSalaSchema.nullable() },
+  [CANALES.sala.abrir]: { args: vacio, res: estadoSalaSchema },
+  [CANALES.sala.cerrar]: { args: vacio, res: z.void() },
+  [CANALES.sala.configurar]: { args: z.tuple([ajustesSalaSchema]), res: z.void() },
+  [CANALES.sala.resolver]: {
+    args: z.tuple([z.strictObject({ id: z.uuid(), aprobar: z.boolean() })]),
+    res: z.void()
+  },
+  [CANALES.sala.expulsar]: { args: z.tuple([z.uuid()]), res: z.void() },
   [CANALES.fondos.elegir]: { args: vacio, res: medioElegidoSchema.nullable() },
   [CANALES.fondos.cancelar]: { args: vacio, res: z.void() },
   [CANALES.alineacion.estado]: { args: vacio, res: estadoAlineacionSchema },
@@ -2215,6 +2225,17 @@ export interface ApiShinobi {
     /** `CONFIRMACION_OBSOLETA` si la revisión cambió. */
     confirmarCierre(cola: 'eliminar' | 'conservar', revision: number): Promise<void>
     cancelarCierre(): Promise<void>
+  }
+  /** Sala para pedir canciones desde el celular (ADR 0038). */
+  sala: {
+    /** `null`: no hay sala. */
+    estado(): Promise<EstadoSala | null>
+    abrir(): Promise<EstadoSala>
+    cerrar(): Promise<void>
+    configurar(ajustes: AjustesSala): Promise<void>
+    resolver(peticionId: string, aprobar: boolean): Promise<void>
+    expulsar(invitadoId: string): Promise<void>
+    alCambiar(cb: (estado: EstadoSala | null) => void): () => void
   }
   /** Cola de reproducción; las entradas se refieren por id (ADR 0017 §6). */
   cola: {

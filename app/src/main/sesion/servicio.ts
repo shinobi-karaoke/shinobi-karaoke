@@ -91,6 +91,8 @@ export interface DepsServicioSesion {
   reposo: Pick<GestorReposo, 'retener' | 'liberar'>
   /** Libera la visita de letra que siguiera abierta al aceptar la sesión. */
   liberarVisitaLetra?(): void
+  /** Sala abierta, para el QR de la pantalla del público. */
+  sala?(): { enlace: string; codigo: string } | null
   ahora?(): number
   /** `setTimeout` inyectable; devuelve la cancelación. */
   programar?(ms: number, cb: () => void): () => void
@@ -182,7 +184,18 @@ export class ServicioSesion {
   }
 
   estadoSecundaria(): EstadoSecundariaIpc | null {
-    return aIpcSecundaria(this.estado, this.ahora(), (id) => this.estiloDe(id))
+    return this.paraPublico(this.estado, this.ahora())
+  }
+
+  /** Se abrió, cerró o cambió la sala: la pantalla del público muestra u oculta su QR (ADR 0038). */
+  salaCambiada(): void {
+    this.difundir(this.estado)
+  }
+
+  private paraPublico(estado: EstadoMaquina, ahora: number): EstadoSecundariaIpc | null {
+    const e = aIpcSecundaria(estado, ahora, (id) => this.estiloDe(id))
+    const sala = this.deps.sala?.()
+    return e && sala ? { ...e, sala } : e
   }
 
   /** El estado que corresponde al rol que llama; la secundaria exige una sesión. */
@@ -391,7 +404,8 @@ export class ServicioSesion {
 
   async agregar(
     cancionId: string,
-    donde: DondeAgregar
+    donde: DondeAgregar,
+    canta?: string
   ): Promise<{ estado: EstadoSesionIpc; entradaId: string }> {
     const resumen = this.deps.biblioteca.obtenerResumen(cancionId)
     if (!resumen) throw new ErrorSesion('CANCION_NO_DISPONIBLE')
@@ -401,6 +415,7 @@ export class ServicioSesion {
         cancionId,
         titulo: resumen.titulo,
         artista: resumen.artista,
+        ...(canta ? { canta } : {}),
         donde
       })
     )
@@ -551,7 +566,7 @@ export class ServicioSesion {
   private difundir(estado: EstadoMaquina): void {
     const ahora = this.ahora()
     this.deps.enviarA('principal', CANALES.eventos.sesionEstado, aIpcPrincipal(estado, ahora))
-    const secundaria = aIpcSecundaria(estado, ahora, (id) => this.estiloDe(id))
+    const secundaria = this.paraPublico(estado, ahora)
     if (secundaria) {
       this.deps.enviarA('secundaria', CANALES.eventos.sesionEstadoSecundaria, secundaria)
     }
