@@ -31,10 +31,12 @@ test('los botones de debajo de la letra siempre caben en la ventana', async () =
       }, alto)
       await expect.poll(() => v.evaluate(() => innerHeight)).toBe(alto)
       await expect.poll(() => sobra(v, 'Ir al editor')).toBeLessThan(0)
+      // La ventana grande cabe desde el principio: se espera a que el cuadro crezca.
+      const previo = altos[0] === undefined ? 0 : altos[0] + 200
+      await expect.poll(async () => (await area.boundingBox())!.height).toBeGreaterThan(previo)
       altos.push((await area.boundingBox())!.height)
       await v.screenshot({ path: test.info().outputPath(`${alto}.png`) })
     }
-    expect(altos[1]! - altos[0]!).toBeGreaterThan(200)
   } finally {
     await salirSinConfirmar(app)
   }
