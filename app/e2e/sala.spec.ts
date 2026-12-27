@@ -64,6 +64,8 @@ test('un invitado pide desde el celular; con aprobación, espera; y la pantalla 
     await celular.getByRole('button', { name: 'Entrar', exact: true }).click()
     await expect(celular.getByRole('heading', { name: 'Hola, Ana' })).toBeVisible()
 
+    // La casilla cambia cuando la app confirma: `check()` exigiría que fuera al instante.
+    const aprobar = dialogo.getByLabel(/^Aprobar cada canción/)
     const pedir = celular.getByRole('button', { name: /^Pedir «/ })
     await pedir.first().click()
     await expect(celular.getByRole('status')).toContainText('está en la cola')
@@ -72,7 +74,8 @@ test('un invitado pide desde el celular; con aprobación, espera; y la pantalla 
       principal.evaluate(() => (window as unknown as Api).shinobi.sesion.estado())
     expect((await estado()).pendientes[0]).toMatchObject({ canta: 'Ana' })
 
-    await dialogo.getByLabel(/^Aprobar cada canción/).check()
+    await aprobar.click()
+    await expect(aprobar).toBeChecked()
     await pedir.nth(1).click()
     await expect(celular.getByRole('status')).toContainText('Falta que la aprueben')
     expect((await estado()).pendientes).toHaveLength(1)
@@ -85,7 +88,8 @@ test('un invitado pide desde el celular; con aprobación, espera; y la pantalla 
     await expect(celular.getByRole('button', { name: /^Retirar «/ })).toHaveCount(2)
     await foto(celular, 'celular-cola')
     // Pide otra y la retira: quedan dos.
-    await dialogo.getByLabel(/^Aprobar cada canción/).uncheck()
+    await aprobar.click()
+    await expect(aprobar).not.toBeChecked()
     await celular.getByRole('button', { name: 'Canciones' }).click()
     await pedir.nth(1).click()
     await expect.poll(async () => (await estado()).pendientes.length).toBe(3)
