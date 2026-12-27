@@ -178,6 +178,7 @@
   display: grid;
   gap: var(--e-2);
 }
-.canta label {
-  font-weight: 600;
+.canta button[aria-pressed='true'] {
+  border-color: var(--acento-texto);
+  box-shadow: inset 0 0 0 1px var(--acento-texto);
 }

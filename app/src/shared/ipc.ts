@@ -1,3 +1,5 @@
+import { historialSchema, type EntradaHistorial } from './historial'
+import { listasSchema, operacionListaSchema, type Lista, type OperacionLista } from './listas'
 import { z } from 'zod'
 import { MAX_BUSQUEDA_LETRA } from './busqueda'
 import { CANALES } from './canales'
@@ -52,6 +54,7 @@ import { letraSchema } from './letra'
 import { nombreTemaSchema, type Procedencia } from './temas'
 import {
   AGRUPACIONES_BIBLIOTECA,
+  TIPOS_MUSICA,
   ANCHO_COLA,
   TRANSICION_S,
   configSchema,
@@ -709,6 +712,14 @@ export const configParcialRendererSchema = z.strictObject({
     .optional(),
   sala: z
     .strictObject({ youtube: z.boolean().optional(), videos: z.enum(VIDEOS_SALA).optional() })
+    .optional(),
+  // Música entre canciones (ADR 0045).
+  musica: z
+    .strictObject({
+      tipo: z.enum(TIPOS_MUSICA).optional(),
+      id: z.string().min(1).max(200).nullable().optional(),
+      volumen: z.number().min(0).max(1).optional()
+    })
     .optional(),
   aviso_youtube_aceptado: z.iso.datetime().nullable().optional(),
   // Preferencias de paneles del editor (0155): estrictas y sin `.catch`; un valor inválido se rechaza.
@@ -2012,6 +2023,9 @@ export const CONTRATO = {
   [CANALES.cola.agregar]: { args: z.tuple([agregarColaSchema]), res: agregarColaResSchema },
   [CANALES.cola.mover]: { args: z.tuple([moverColaSchema]), res: estadoSesionIpcSchema },
   [CANALES.cola.quitar]: { args: z.tuple([quitarColaSchema]), res: quitarColaResSchema },
+  [CANALES.cola.guardada]: { args: vacio, res: z.number().int().min(0) },
+  [CANALES.cola.recuperar]: { args: vacio, res: z.number().int().min(0) },
+  [CANALES.cola.descartar]: { args: vacio, res: z.void() },
   [CANALES.cola.canta]: { args: z.tuple([cantaColaSchema]), res: estadoSesionIpcSchema },
   [CANALES.cola.vaciar]: { args: z.tuple([vaciarColaSchema]), res: estadoSesionIpcSchema },
   // --- Fase 6 (ADR 0019 §10) ---
@@ -2176,6 +2190,11 @@ export const CONTRATO = {
   [CANALES.almacenamiento.detener]: { args: vacio, res: z.void() },
   [CANALES.almacenamiento.uso]: { args: vacio, res: usoAlmacenamientoSchema },
   [CANALES.almacenamiento.vaciarCaches]: { args: vacio, res: usoAlmacenamientoSchema },
+  [CANALES.historial.obtener]: { args: vacio, res: historialSchema },
+  [CANALES.historial.anotar]: { args: z.tuple([idCancionSchema]), res: z.void() },
+  [CANALES.historial.borrar]: { args: vacio, res: z.void() },
+  [CANALES.listas.obtener]: { args: vacio, res: listasSchema },
+  [CANALES.listas.cambiar]: { args: z.tuple([operacionListaSchema]), res: listasSchema },
   [CANALES.sala.estado]: { args: vacio, res: estadoSalaSchema.nullable() },
   [CANALES.fuente.descargarDirecta]: { args: z.tuple([idCancionSchema]), res: z.void() },
   [CANALES.sala.abrir]: { args: vacio, res: estadoSalaSchema },
@@ -2304,6 +2323,20 @@ export interface ApiShinobi {
     cancelarCierre(): Promise<void>
   }
   /** Sala para pedir canciones desde el celular (ADR 0038). */
+  /** Lo cantado, de lo más antiguo a lo más reciente (ADR 0044). */
+  historial: {
+    obtener(): Promise<EntradaHistorial[]>
+    /** Cantada en el reproductor de esta ventana; la otra pantalla la anota main. */
+    anotar(cancionId: string): Promise<void>
+    borrar(): Promise<void>
+    alCambiar(cb: (entradas: EntradaHistorial[]) => void): () => void
+  }
+  /** Listas de reproducción; «Favoritos» siempre es la primera (ADR 0043). */
+  listas: {
+    obtener(): Promise<Lista[]>
+    cambiar(op: OperacionLista): Promise<Lista[]>
+    alCambiar(cb: (listas: Lista[]) => void): () => void
+  }
   sala: {
     /** `null`: no hay sala. */
     estado(): Promise<EstadoSala | null>
@@ -2325,6 +2358,11 @@ export interface ApiShinobi {
     ): Promise<{ estado: EstadoSesionIpc; entradaId: string }>
     /** Quién canta una pendiente o la que suena; vacío, nadie en concreto. */
     canta(entradaId: string, canta: string): Promise<EstadoSesionIpc>
+    /** Pendientes que quedaron al cerrar la app (ADR 0046). */
+    guardada(): Promise<number>
+    /** Las devuelve a la cola; resuelve con cuántas. */
+    recuperar(): Promise<number>
+    descartar(): Promise<void>
     mover(entradaId: string, antesDe: string | null): Promise<EstadoSesionIpc>
     quitar(entradaId: string): Promise<{ estado: EstadoSesionIpc; antesDe: string | null }>
     vaciar(contexto: boolean): Promise<EstadoSesionIpc>

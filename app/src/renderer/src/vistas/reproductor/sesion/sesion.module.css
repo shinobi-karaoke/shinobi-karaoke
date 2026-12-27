@@ -247,7 +247,7 @@
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
-  animation: rotulo 8s both;
+  animation: rotulo 12s both;
 }
 @keyframes rotulo {
   0%,
@@ -255,8 +255,8 @@
     visibility: hidden;
     opacity: 0;
   }
-  6%,
-  92% {
+  4%,
+  96% {
     visibility: visible;
     opacity: 1;
   }

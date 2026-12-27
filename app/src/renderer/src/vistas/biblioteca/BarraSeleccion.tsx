@@ -2,6 +2,7 @@ import { forwardRef, type KeyboardEvent } from 'react'
 import {
   FileMusic,
   Film,
+  ListMusic,
   ListPlus,
   PackageOpen,
   Pencil,
@@ -12,6 +13,7 @@ import {
 import { Boton } from '../../componentes/Boton'
 import { Icono } from '../../componentes/Icono'
 import { MenuContextual, type ItemMenu } from '../../componentes/MenuContextual'
+import { LIS } from '../../listas/textos'
 import type { AccionLote } from './acciones/modelo'
 import { ACC } from './acciones/textos'
 import { SEL } from './textosSeleccion'
@@ -33,6 +35,7 @@ interface Props {
   cuentas: Record<AccionLote, CuentaAccion>
   alAccion(accion: AccionLote): void
   alAplicar(): void
+  alAnadirALista(): void
   alSeleccionarVisibles(): void
   alQuitar(): void
   alTerminar(): void
@@ -60,6 +63,7 @@ export const BarraSeleccion = forwardRef<HTMLButtonElement, Props>(function Barr
     cuentas,
     alAccion,
     alAplicar,
+    alAnadirALista,
     alSeleccionarVisibles,
     alQuitar,
     alTerminar
@@ -83,6 +87,13 @@ export const BarraSeleccion = forwardRef<HTMLButtonElement, Props>(function Barr
   })
   const items: ItemMenu[] = [
     entrada('cola', ACC.menu.cola),
+    {
+      id: 'lista',
+      etiqueta: LIS.anadir,
+      icono: ListMusic,
+      noDisponible: n === 0 ? SEL.ninguna : undefined,
+      alSeleccionar: alAnadirALista
+    },
     entrada('exportar', ACC.menu.exportar),
     entrada('paquete', ACC.menu.paquete),
     entrada('letra', ACC.menu.letra),

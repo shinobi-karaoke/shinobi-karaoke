@@ -1,5 +1,6 @@
 import type { Cancion, Catalogo } from '../../shared'
 import type { ResumenCancion } from '../biblioteca/resumen'
+import type { ServicioListas } from '../listas/servicio'
 import type { PuertoCanciones } from '../temas'
 import type { ConfigParcial } from '../configuracion'
 import type { Config } from '../../shared'
@@ -35,6 +36,8 @@ export interface PuertosCopias {
   biblioteca: BibliotecaCopias
   /** Ausente: sin catálogo (las canciones entran con su apariencia guardada). */
   temas?: TemasCopias | undefined
+  /** Ausente: las listas de reproducción no viajan. */
+  listas?: Pick<ServicioListas, 'obtener' | 'importar'> | undefined
   config: ConfigCopias
   libreBytes(carpeta: string): Promise<number | null>
   /** `false` si la canción suena en una sesión: «Sustituir» no se aplica a esa. */

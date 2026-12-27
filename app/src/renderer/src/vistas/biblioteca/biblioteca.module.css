@@ -812,3 +812,33 @@
   font-size: var(--t-subtitulo, 1.25rem);
   font-weight: 600;
 }
+
+/* Favorita: el corazón se ve siempre; el de las demás, al acercarse. */
+.corazon {
+  position: absolute;
+  top: var(--e-2);
+  right: var(--e-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 0;
+  border-radius: var(--r-pildora);
+  color: #fff;
+  background: rgb(0 0 0 / 55%);
+  opacity: 0;
+  transition: opacity var(--transicion);
+}
+.corazon[aria-pressed='true'] {
+  color: var(--acento-texto);
+}
+.corazon[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.tarjeta:hover .corazon,
+.tarjeta:focus .corazon,
+.tarjeta:focus-within .corazon,
+.corazon[aria-pressed='true'] {
+  opacity: 1;
+}

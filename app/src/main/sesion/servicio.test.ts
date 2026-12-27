@@ -81,6 +81,7 @@ class Banco {
   silencios: boolean[] = []
   reposo: string[] = []
   visitasLiberadas = 0
+  cantadas: [string, string | undefined][] = []
   ventanasCreadas = 0
   cierres: string[] = []
   oyentesVentana: Record<string, ((...a: unknown[]) => void)[]> = {}
@@ -126,6 +127,8 @@ class Banco {
         liberar: (t) => void this.reposo.push(`liberar:${t}`)
       },
       liberarVisitaLetra: () => void this.visitasLiberadas++,
+      cantada: (id, canta) => void this.cantadas.push([id, canta]),
+      musica: () => ({ canciones: ['cancion-9'], volumen: 0.4 }),
       ahora: () => this.ahora,
       programar: (ms, cb) => {
         const t = { ms, cb, activo: true }
@@ -834,5 +837,38 @@ describe('el rol y la secundaria', () => {
     const inicial = await b.servicio.inicial(b.webContents)
     expect(inicial.comandoActual?.tipo).toBe('cargar')
     expect(inicial.estado.sesionId).toBe(b.sesionId())
+  })
+})
+
+describe('historial y música entre canciones (ADR 0044 y 0045)', () => {
+  it('se anota una vez al llegar a los 30 s, con quien canta; la que se pasa antes, no', async () => {
+    const b = await conCola(1, 2)
+    await b.abrirYSonar()
+    const primera = b.entradaDe('cancion-1')
+    await b.servicio.canta(primera, 'Ana')
+    const posicion = (entradaId: string, posicionMs: number) =>
+      b.informar({ tipo: 'posicion', sesionId: b.sesionId(), entradaId, posicionMs })
+    await posicion(primera, 29_000)
+    expect(b.cantadas).toEqual([])
+    await posicion(primera, 30_500)
+    await posicion(primera, 31_000)
+    await b.informar({ tipo: 'fin', sesionId: b.sesionId(), entradaId: primera })
+    expect(b.cantadas).toEqual([['cancion-1', 'Ana']])
+  })
+
+  it('la música solo llega mientras no se canta', async () => {
+    const b = await conCola(1)
+    await b.abrirYSonar()
+    expect(b.estadosSecundaria().at(-1)?.musica).toBeUndefined()
+    await b.informar({
+      tipo: 'fin',
+      sesionId: b.sesionId(),
+      entradaId: b.entradaDe('cancion-1')
+    })
+    expect(b.cantadas).toEqual([['cancion-1', undefined]])
+    expect(b.estadosSecundaria().at(-1)?.musica).toEqual({
+      canciones: ['cancion-9'],
+      volumen: 0.4
+    })
   })
 })

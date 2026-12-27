@@ -9,6 +9,7 @@ import {
   type RefObject
 } from 'react'
 import { createPortal } from 'react-dom'
+import { CANTADA_MS } from '@shared/historial'
 import type { Modalidad } from '@shared/cancion'
 import { envolvente, tramosCoro } from '@shared/coros'
 import type { Letra } from '@shared/letra'
@@ -363,6 +364,23 @@ export function Reproductor({
     // Con la sesión, el reposo lo retiene main durante toda su vida (ADR 0017 §4).
     if (!esSesion) ignorarError(window.shinobi.ventana.evitarReposo(sonando))
   }, [esSesion, sonando, finalizado, errorPrincipal])
+
+  // Cantada en esta ventana (ADR 0044): la otra pantalla la anota main.
+  const anotada = useRef(false)
+  const cantada = modo === 'karaoke' && origen === 'biblioteca'
+  useEffect(() => {
+    if (!cantada || (!sonando && !finalizado)) return
+    const anotar = (): void => {
+      if (anotada.current) return
+      anotada.current = true
+      // Las pruebas de otras vistas montan una API sin historial.
+      const api = window.shinobi.historial as typeof window.shinobi.historial | undefined
+      if (api) ignorarError(api.anotar(cancion.id))
+    }
+    if (finalizado) return anotar()
+    const t = setInterval(() => tiempoAudio() >= CANTADA_MS && anotar(), 1000)
+    return () => clearInterval(t)
+  }, [cantada, sonando, finalizado, tiempoAudio, cancion.id])
 
   // Posición a main: como mucho 2 por segundo mientras suena.
   useEffect(() => {

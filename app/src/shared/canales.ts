@@ -76,7 +76,11 @@ export const CANALES = {
     agregarVarias: 'cola:agregarVarias',
     quitarVarias: 'cola:quitarVarias',
     vaciar: 'cola:vaciar',
-    canta: 'cola:canta'
+    canta: 'cola:canta',
+    /** Cola de la vez anterior (ADR 0046). */
+    guardada: 'cola:guardada',
+    recuperar: 'cola:recuperar',
+    descartar: 'cola:descartar'
   },
   /** Exportación de video (ADR 0019 §10). `inicial` y `listo` son solo de la ventana de exportación. */
   exportacion: {
@@ -249,6 +253,14 @@ export const CANALES = {
     expulsar: 'sala:expulsar',
     mostrarQr: 'sala:mostrarQr'
   },
+  /** Listas de reproducción (ADR 0043). */
+  listas: { obtener: 'listas:obtener', cambiar: 'listas:cambiar' },
+  /** Lo cantado (ADR 0044). */
+  historial: {
+    obtener: 'historial:obtener',
+    anotar: 'historial:anotar',
+    borrar: 'historial:borrar'
+  },
   /** Imagen o video de fondo (ADR 0036). */
   fondos: {
     elegir: 'fondos:elegir',
@@ -333,6 +345,8 @@ export const CANALES = {
     fondosProgreso: 'fondos:progreso',
     /** Estado de la sala, o `null` al cerrarla (ADR 0038). */
     salaCambio: 'sala:cambio',
+    listasCambio: 'listas:cambio',
+    historialCambio: 'historial:cambio',
     /** Progreso de la alineación y de la descarga de modelos (ADR 0028 §3.2). */
     alineacionProgreso: 'alineacion:progreso',
     /** Resultado de una alineación, en tiempo de audio (pregunta 0166). */
@@ -465,6 +479,9 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.cola.quitar]: PRINCIPAL,
   [CANALES.cola.vaciar]: PRINCIPAL,
   [CANALES.cola.canta]: PRINCIPAL,
+  [CANALES.cola.guardada]: PRINCIPAL,
+  [CANALES.cola.recuperar]: PRINCIPAL,
+  [CANALES.cola.descartar]: PRINCIPAL,
   [CANALES.biblioteca.valoresDatos]: PRINCIPAL,
   [CANALES.biblioteca.buscarEnLetra]: PRINCIPAL,
   [CANALES.biblioteca.guardarPortada]: PRINCIPAL,
@@ -509,6 +526,11 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.copias.importar]: PRINCIPAL,
   [CANALES.copias.origenDesdeRuta]: PRINCIPAL,
   [CANALES.copias.cancelar]: PRINCIPAL,
+  [CANALES.historial.obtener]: PRINCIPAL,
+  [CANALES.historial.anotar]: PRINCIPAL,
+  [CANALES.historial.borrar]: PRINCIPAL,
+  [CANALES.listas.obtener]: PRINCIPAL,
+  [CANALES.listas.cambiar]: PRINCIPAL,
   [CANALES.sala.estado]: PRINCIPAL,
   [CANALES.sala.abrir]: PRINCIPAL,
   [CANALES.sala.cerrar]: PRINCIPAL,

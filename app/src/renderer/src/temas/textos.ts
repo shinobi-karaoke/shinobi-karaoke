@@ -127,6 +127,8 @@ export function lineasDesglose(d: ImpactoIpc['desglose']): string[] {
 // ------------------------------------------------------------------ editor (06)
 
 export const TEMA = {
+  verTodos: (n: number): string => `Ver los ${n} temas`,
+  verMenos: 'Ver menos',
   usos: (n: number): string =>
     n === 0 ? 'Ninguna canción lo usa.' : n === 1 ? 'Lo usa 1 canción.' : `Lo usan ${n} canciones.`,
   verCanciones: 'Ver las canciones',

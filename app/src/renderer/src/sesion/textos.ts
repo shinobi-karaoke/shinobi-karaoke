@@ -312,3 +312,32 @@ export const CANTA = {
   cancelar: 'Cancelar',
   guardar: 'Guardar'
 } as const
+
+/** Música entre canciones (docs/ux/02). */
+export const MUSICA = {
+  boton: (n: string | null): string => (n ? `Entre canciones: ${n}` : 'Música entre canciones…'),
+  titulo: 'Música entre canciones',
+  ayuda:
+    'Suena en la otra pantalla mientras nadie canta, con la grabación original y al azar si es una lista.',
+  opciones: 'Qué suena',
+  nada: 'Sin música',
+  vacia: 'Esta lista está vacía.',
+  cancion: 'O una sola canción',
+  resultados: 'Canciones encontradas',
+  sinResultados: 'Ninguna canción coincide.',
+  volumen: 'Volumen',
+  volumenAria: 'Volumen de la música entre canciones',
+  cerrar: 'Cerrar'
+} as const
+
+/** Cola de la vez anterior (docs/ux/02). */
+export const COLA_GUARDADA = {
+  texto: (n: number): string =>
+    n === 1
+      ? 'La última vez dejaste 1 canción en la cola.'
+      : `La última vez dejaste ${n} canciones en la cola.`,
+  recuperar: 'Recuperar la cola',
+  descartar: 'Descartar',
+  parcial: (r: number, n: number): string =>
+    `Se recuperaron ${r} de ${n}. Las demás ya no se pueden cantar.`
+} as const

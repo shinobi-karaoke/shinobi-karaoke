@@ -8,6 +8,9 @@ import type { ItemMenu } from '../../../componentes/MenuContextual'
 import { useSesion } from '../../../sesion/ProveedorSesion'
 import { COLA } from '../../../sesion/textos'
 import { formatearDuracion } from '../tarjeta'
+import { DialogoLista } from '../../../listas/DialogoLista'
+import { LIS } from '../../../listas/textos'
+import { useListas } from '../../../listas/useListas'
 import { DialogoCanta } from './DialogoCanta'
 import { FilaPendiente } from './FilaPendiente'
 import estilos from './listaPendientes.module.css'
@@ -70,6 +73,8 @@ export function ListaPendientes({
   const [activaId, setActivaId] = useState<string | null>(null)
   const [anuncio, setAnuncio] = useState('')
   const [vaciando, setVaciando] = useState(false)
+  const [guardando, setGuardando] = useState(false)
+  const datosListas = useListas()
   const [deCanta, setDeCanta] = useState<EntradaIpc | null>(null)
   const [foco] = useState(() => new SeguimientoFoco())
   const idsPrevios = useRef<string[]>([])
@@ -328,6 +333,11 @@ export function ListaPendientes({
         >
           {COLA.pendientes(total)}
         </h3>
+        {total > 0 && (
+          <Boton variante="fantasma" onClick={() => setGuardando(true)}>
+            {LIS.guardarCola}
+          </Boton>
+        )}
         {total >= 2 && (
           <Boton variante="fantasma" aria-label={COLA.vaciarAria} onClick={() => setVaciando(true)}>
             {COLA.vaciar}
@@ -391,6 +401,13 @@ export function ListaPendientes({
         {anuncio}
       </div>
 
+      {guardando && (
+        <DialogoLista
+          pedido={{ tipo: 'crear', canciones: [...new Set(pendientes.map((e) => e.cancionId))] }}
+          datos={datosListas}
+          alCerrar={() => setGuardando(false)}
+        />
+      )}
       {deCanta && <DialogoCanta entrada={deCanta} alCerrar={() => setDeCanta(null)} />}
       <Dialogo
         abierto={vaciando}

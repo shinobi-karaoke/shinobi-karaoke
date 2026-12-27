@@ -1,6 +1,7 @@
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { MAX_CANTA, type EntradaIpc } from '@shared/sesion'
 import { Boton } from '../../../componentes/Boton'
+import { CampoTexto } from '../../../componentes/Campos'
 import { Dialogo } from '../../../componentes/Dialogo'
 import { useSala } from '../../../sala/useSala'
 import { useSesion } from '../../../sesion/ProveedorSesion'
@@ -15,7 +16,6 @@ const MAX_SUGERENCIAS = 8
 export function DialogoCanta({ entrada, alCerrar }: { entrada: EntradaIpc; alCerrar(): void }) {
   const { estado, acciones } = useSesion()
   const sala = useSala()
-  const id = useId()
   const formulario = useRef<HTMLFormElement>(null)
   const [nombre, setNombre] = useState(entrada.canta ?? '')
   const enCola = [estado?.activa, ...(estado?.pendientes ?? [])].flatMap((e) => e?.canta ?? [])
@@ -56,17 +56,15 @@ export function DialogoCanta({ entrada, alCerrar }: { entrada: EntradaIpc; alCer
           guardar(nombre)
         }}
       >
-        <label htmlFor={id}>{CANTA.nombre}</label>
-        <input
-          id={id}
-          type="text"
+        <CampoTexto
+          etiqueta={CANTA.nombre}
+          ayuda={CANTA.ayuda}
           data-canta=""
           maxLength={MAX_CANTA}
           autoComplete="off"
           value={nombre}
           onChange={(e) => setNombre(e.target.value)}
         />
-        <p className={estilos.nota}>{CANTA.ayuda}</p>
         {sugerencias.length > 0 && (
           <div className={estilos.acciones} role="group" aria-label={CANTA.sugerencias}>
             {sugerencias.map((n) => (

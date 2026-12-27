@@ -278,7 +278,8 @@ export async function exportarPaquete(
       canciones,
       temas: temasPaquete?.temas.map((t) => t.id) ?? [],
       extras,
-      fondos: fondosEscritos
+      fondos: fondosEscritos,
+      ...(peticion.tipo === 'copia' && p.listas ? { listas: p.listas.obtener() } : {})
     }
     await escritor.anadirBuffer(
       ENTRADA_MANIFIESTO,

@@ -4,7 +4,9 @@ import {
   Check,
   FileMusic,
   Flag,
+  Heart,
   ListChecks,
+  ListMusic,
   ListPlus,
   Package,
   Pencil,
@@ -27,6 +29,7 @@ import { Shuriken } from '../../componentes/Shuriken'
 import { Icono } from '../../componentes/Icono'
 import { InsigniaEstado } from '../../componentes/InsigniaEstado'
 import { MenuContextual, type ItemMenu } from '../../componentes/MenuContextual'
+import { LIS } from '../../listas/textos'
 import { mostrarToast } from '../../componentes/gestorToasts'
 import { useSesion } from '../../sesion/ProveedorSesion'
 import { BIB_COLA, BIB_VIDEO, EDI_BLOQUEO, SES, MANDO } from '../../sesion/textos'
@@ -76,6 +79,10 @@ export interface AccionesTarjeta {
   agregarSiguiente(id: string): void
   /** «Reproducir en otra pantalla…» (solo sin sesión): abre el diálogo de pantallas con esa canción. */
   reproducirEnOtraPantalla(id: string): void
+  /** Corazón y menú: pone o quita la canción de «Favoritos» (ADR 0043). */
+  alternarFavorita?(id: string): void
+  /** «Añadir a una lista…» del menú ⋯. */
+  anadirALista?(id: string): void
   /** «Aplicar tema…» del menú ⋯: la cablea 0173; sin ella, el menú no ofrece la opción. */
   aplicarTema?(id: string): void
   /** «Revisar» de una «Lista para revisar»: abre el editor (la feature 11 lo abre en su revisión). */
@@ -118,6 +125,11 @@ interface TarjetaProps {
    * Espacio e Intro alternan la casilla. Sin él, la tarjeta es la de siempre.
    */
   seleccion?: SeleccionTarjeta
+  favorita?: boolean
+  /** Con una lista abierta: sus entradas del menú ⋯ (subir, bajar y quitar). */
+  itemsDeLista?: ItemMenu[]
+  /** En «Cantadas hace poco»: cuándo y quién. */
+  lineaCantada?: string
 }
 
 export interface SeleccionTarjeta {
@@ -194,7 +206,10 @@ export function TarjetaCancion({
   activa,
   alEnfocar,
   vivo,
-  seleccion
+  seleccion,
+  favorita = false,
+  itemsDeLista,
+  lineaCantada
 }: TarjetaProps) {
   const titulo = tituloDeTarjeta(resumen)
   const raiz = useRef<HTMLElement>(null)
@@ -376,6 +391,22 @@ export function TarjetaCancion({
       alSeleccionar: () => acciones.cambiarPortada(id)
     })
   }
+  if (acciones.anadirALista && !resumen.danada) {
+    items.push({
+      id: 'favorita',
+      etiqueta: favorita ? LIS.noFavorita : LIS.favorita,
+      icono: Heart,
+      separadorAntes: true,
+      alSeleccionar: () => acciones.alternarFavorita?.(id)
+    })
+    items.push({
+      id: 'lista',
+      etiqueta: LIS.anadir,
+      icono: ListMusic,
+      alSeleccionar: () => acciones.anadirALista?.(id)
+    })
+    items.push(...(itemsDeLista ?? []))
+  }
   // Fase 6: «Exportar video…» en las Listas; «Ver exportación» si esa canción se está exportando.
   if (!resumen.danada && (lista || exportando)) {
     items.push({
@@ -535,6 +566,19 @@ export function TarjetaCancion({
             onChange={() => undefined}
           />
         )}
+        {acciones.alternarFavorita && !resumen.danada && !seleccion && (
+          <button
+            type="button"
+            tabIndex={-1}
+            className={estilos.corazon}
+            aria-label={LIS.favoritaAria(titulo)}
+            aria-pressed={favorita}
+            title={favorita ? LIS.noFavorita : LIS.favorita}
+            onClick={() => acciones.alternarFavorita?.(id)}
+          >
+            <Icono icono={Heart} tamano={20} />
+          </button>
+        )}
         {lista && !seleccion && (
           <button
             type="button"
@@ -580,6 +624,7 @@ export function TarjetaCancion({
             {MANDO.sinDescargar}
           </p>
         )}
+        {lineaCantada && <p className={`t-pequeno ${estilos.artista}`}>{lineaCantada}</p>}
         {lineaCola && (
           <p className={`t-pequeno ${estilos.lineaCola}`} data-linea-cola>
             {lineaCola}

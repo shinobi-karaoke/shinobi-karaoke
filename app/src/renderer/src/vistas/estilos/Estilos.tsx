@@ -16,6 +16,7 @@ import { useNavegacion, vistaAjustesDesde } from '../../navegacion/estado'
 import { DialogoEliminarTema } from '../../temas/DialogoEliminarTema'
 import { DialogoNombreTema, type ModoNombreTema } from '../../temas/DialogoNombreTema'
 import { MuestraTema } from '../../temas/MuestraTema'
+import { useRecorte } from '../../temas/recorte'
 import { TEMA } from '../../temas/textos'
 import { ordenarTemas, useCatalogoTemas, type TemaCatalogo } from '../../temas/useCatalogoTemas'
 import { AJT } from '../ajustes/textos'
@@ -69,6 +70,7 @@ export function Estilos({ temaId = null }: { temaId?: string | null }) {
     temas.find((t) => t.id === catalogo?.predeterminado) ??
     temas[0] ??
     null
+  const recorte = useRecorte(temas, [tema?.id, catalogo?.predeterminado])
   const edicion = useEdicionTema(tema)
   const { borrador, despachar, deshacer, rehacer } = edicion
   const [voces, setVoces] = useState<VocesEjemplo>('uno')
@@ -255,7 +257,7 @@ export function Estilos({ temaId = null }: { temaId?: string | null }) {
           </div>
           {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Safari quita la semántica con list-style none */}
           <ul role="list">
-            {temas.map((t) => (
+            {recorte.visibles.map((t) => (
               <li key={t.id}>
                 <button
                   type="button"
@@ -277,6 +279,15 @@ export function Estilos({ temaId = null }: { temaId?: string | null }) {
               </li>
             ))}
           </ul>
+          {recorte.recortable && (
+            <Boton
+              variante="fantasma"
+              aria-expanded={recorte.todos}
+              onClick={() => recorte.setTodos(!recorte.todos)}
+            >
+              {recorte.todos ? TEMA.verMenos : TEMA.verTodos(temas.length)}
+            </Boton>
+          )}
         </section>
         <PreviaEstilo
           estilo={estilo}
