@@ -74,3 +74,15 @@ mac:
   notarize: false
 dmg:
   sign: false
+  title: Shinobi Karaoke
+  # Claro: Finder escribe los nombres de los iconos en negro.
+  background: build/background.png
+  iconSize: 80
+  contents:
+    - x: 130
+      y: 210
+      type: file
+    - x: 410
+      y: 210
+      type: link
+      path: /Applications

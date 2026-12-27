@@ -138,6 +138,9 @@
   padding-inline: 0.25rem;
   overflow-y: auto;
 }
+.vacioIcono {
+  color: var(--logo-rojo);
+}
 .vacio {
   display: grid;
   align-content: start;

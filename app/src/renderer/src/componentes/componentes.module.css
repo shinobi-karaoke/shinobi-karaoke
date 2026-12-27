@@ -567,7 +567,7 @@
   display: block;
   width: 100%;
   min-height: var(--objetivo-minimo);
-  accent-color: var(--acento);
+  accent-color: var(--control);
 }
 
 .popover {

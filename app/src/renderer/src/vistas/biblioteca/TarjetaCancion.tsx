@@ -23,6 +23,7 @@ import { lineaDeExportacion } from '../../exportacion/lineas'
 import { MiniaturaFondo } from '../../karaoke/CapaFondo'
 import { fondoCss } from '../../karaoke/estiloCss'
 import { Boton } from '../../componentes/Boton'
+import { Shuriken } from '../../componentes/Shuriken'
 import { Icono } from '../../componentes/Icono'
 import { InsigniaEstado } from '../../componentes/InsigniaEstado'
 import { MenuContextual, type ItemMenu } from '../../componentes/MenuContextual'
@@ -156,6 +157,11 @@ function Portada({ resumen, accion }: { resumen: ResumenCancionIpc; accion: () =
       }}
     >
       {!resumen.danada && !propia && !miniatura && <MiniaturaFondo medio={estilo.fondo_medio} />}
+      {!resumen.danada && !propia && !miniatura && !estilo.fondo_medio && (
+        <span style={{ color: estilo.letra.color }}>
+          <Shuriken className={estilos.marcaPortada} />
+        </span>
+      )}
       {miniatura && <div className={estilos.velo} />}
       <button
         type="button"
