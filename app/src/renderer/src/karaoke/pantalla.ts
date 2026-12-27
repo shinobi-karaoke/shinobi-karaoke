@@ -197,6 +197,8 @@ interface OpcionesPagina {
   altura(id: string): number
   suelos: Readonly<Record<number, number>>
   aparicion: number
+  /** «Por mitades»: lo que falta por cantar se lee entero, sin atenuar. */
+  porCantarEntera: boolean
 }
 
 /** Una línea quieta: solo cambian la luz y, un poco, el tamaño. */
@@ -208,7 +210,8 @@ function enSuSitio(
 ): LineaDispuesta {
   const luz = l.luz ?? 0
   const cantada = l.progreso >= 1
-  const sinLuz = Math.max(OPACIDAD_SIN_LUZ, o.suelos[cantada ? -1 : 1] ?? 0)
+  const sinLuz =
+    o.porCantarEntera && !cantada ? 1 : Math.max(OPACIDAD_SIN_LUZ, o.suelos[cantada ? -1 : 1] ?? 0)
   const opacidad = mezclar(sinLuz, 1, luz) * l.retirada * o.aparicion
   return {
     id: l.id,
@@ -305,7 +308,15 @@ export function disponerBloque(entrada: EntradaBloque): BloqueDispuesto {
   const conSuelo = (c: Colocada, puesto: number, nivel: number) =>
     c.opacidad > 0 ? Math.max(c.opacidad * nivel, suelos[puesto] ?? 0) : 0
   if (lineas[0]?.pagina) {
-    return disponerPagina(lineas, { tamano, region, limites, altura, suelos, aparicion })
+    return disponerPagina(lineas, {
+      tamano,
+      region,
+      limites,
+      altura,
+      suelos,
+      aparicion,
+      porCantarEntera: pantalla.transicion === 'mitades'
+    })
   }
 
   const resultado = lineas.map((linea): LineaDispuesta => {

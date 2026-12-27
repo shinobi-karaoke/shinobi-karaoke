@@ -103,6 +103,7 @@ export function PantallaError({
   const titulo = useRef<HTMLHeadingElement>(null)
   const [cargando, setCargando] = useState(false)
   const [copiado, setCopiado] = useState(false)
+  const [falloCarpeta, setFalloCarpeta] = useState(false)
   const [abierto, setAbierto] = useState(detallesAbiertos)
 
   useEffect(() => {
@@ -218,7 +219,22 @@ export function PantallaError({
             <p className={estilos.mensaje} data-mensaje-error="">
               {detalles.mensaje}
             </p>
-            <div className={estilos.acciones}>{botonCopiar}</div>
+            <div className={estilos.acciones}>
+              {botonCopiar}
+              <Boton
+                onClick={() => {
+                  setFalloCarpeta(false)
+                  window.shinobi.sistema.abrirRegistros().catch(() => setFalloCarpeta(true))
+                }}
+              >
+                {ERR.registros}
+              </Boton>
+            </div>
+            {falloCarpeta && (
+              <p className={estilos.aviso} role="alert">
+                {ERR.registrosError}
+              </p>
+            )}
             {copiado && (
               <p className={estilos.aviso} role="status">
                 {ERR.copiado}

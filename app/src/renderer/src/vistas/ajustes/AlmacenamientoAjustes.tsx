@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useId, useState } from 'react'
-import type { EstadoAlmacenamientoIpc, ProcesoAlmacenamientoIpc } from '@shared/ipc'
+import type {
+  EstadoAlmacenamientoIpc,
+  ProcesoAlmacenamientoIpc,
+  UsoAlmacenamientoIpc
+} from '@shared/ipc'
 import { BarraProgreso } from '../../componentes/BarraProgreso'
 import { Boton } from '../../componentes/Boton'
 import { Dialogo } from '../../componentes/Dialogo'
@@ -16,6 +20,67 @@ function textoFinal(p: ProcesoAlmacenamientoIpc): string {
   if (p.estado === 'terminado') return AJALM.fin(p.liberados > 0 ? x : '0 MB')
   if (p.estado === 'detenido') return AJALM.detenido(p.liberados > 0 ? x : '0 MB')
   return p.estado === 'espacio' ? AJALM.espacio : AJALM.error
+}
+
+const tamano = (bytes: number): string => (bytes > 0 ? formatearTamano(bytes) : '0 MB')
+
+/** Lo que ocupa la app aparte de las canciones, y vaciar lo que se vuelve a crear solo. */
+function UsoDeLaApp() {
+  const [uso, setUso] = useState<UsoAlmacenamientoIpc | null>(null)
+  const [vaciando, setVaciando] = useState(false)
+  const [aviso, setAviso] = useState('')
+  useEffect(() => {
+    let activo = true
+    window.shinobi.almacenamiento.uso().then(
+      (u) => activo && setUso(u),
+      () => undefined
+    )
+    return () => {
+      activo = false
+    }
+  }, [])
+  const vaciar = () => {
+    setVaciando(true)
+    setAviso('')
+    window.shinobi.almacenamiento
+      .vaciarCaches()
+      .then(
+        (u) => {
+          setUso(u)
+          setAviso(AJALM.vaciado)
+        },
+        () => setAviso(AJALM.vaciarError)
+      )
+      .finally(() => setVaciando(false))
+  }
+  return (
+    <>
+      <p>
+        {uso
+          ? AJALM.partes(
+              tamano(uso.motor),
+              tamano(uso.modelos),
+              tamano(uso.fondos),
+              tamano(uso.caches)
+            )
+          : AJALM.midiendo}
+      </p>
+      <div className={estilos.acciones}>
+        <Boton
+          variante="secundario"
+          cargando={vaciando}
+          textoCargando={AJALM.vaciando}
+          disabled={!uso}
+          onClick={vaciar}
+        >
+          {AJALM.vaciar}
+        </Boton>
+      </div>
+      <p role="status" className={estilos.suave}>
+        {aviso}
+      </p>
+    </>
+  )
 }
 
 /** Sección «Almacenamiento» (docs/ux/08 · 0.2.3.1): lo que ocupan las canciones y «Liberar espacio». */
@@ -113,6 +178,7 @@ export function AlmacenamientoAjustes() {
       ) : (
         estado.canciones > 0 && <p className={estilos.suave}>{AJALM.nada}</p>
       )}
+      <UsoDeLaApp />
       <Dialogo
         abierto={dialogo}
         titulo={AJALM.dialogoTitulo(n)}

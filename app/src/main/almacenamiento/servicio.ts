@@ -1,4 +1,4 @@
-import { rename, rm, stat } from 'node:fs/promises'
+import { readdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import {
@@ -8,7 +8,8 @@ import {
   type Audio,
   type Cancion,
   type EstadoAlmacenamientoIpc,
-  type ProcesoAlmacenamientoIpc
+  type ProcesoAlmacenamientoIpc,
+  type UsoAlmacenamientoIpc
 } from '../../shared'
 import type { CambioCancion } from '../biblioteca/operaciones'
 import type { ejecutar } from '../trabajos/worker'
@@ -40,6 +41,44 @@ export interface DependenciasAlmacenamiento {
   libreBytes(): Promise<number | null>
   emitir(estado: ProcesoAlmacenamientoIpc): void
   registrar?(nivel: 'info' | 'aviso' | 'error', mensaje: string): void
+  /** Carpeta de datos: motor, modelos, fondos y cachés. */
+  dirDatos: string
+  /** Vacía la caché de la ventana. */
+  vaciarCacheVentana(): Promise<void>
+  /** Ejecuta sin que nadie use ni actualice los componentes de YouTube. */
+  sinActualizaciones(fn: () => Promise<void>): Promise<void>
+}
+
+/** Se vuelve a generar sola: descargas de componentes y caché de la ventana. */
+const CACHE_UV = ['runtime', 'cache-uv']
+const CACHES_VENTANA = [
+  'Cache',
+  'Code Cache',
+  'GPUCache',
+  'GrShaderCache',
+  'ShaderCache',
+  'DawnGraphiteCache',
+  'DawnWebGPUCache'
+]
+
+/** Bytes de una carpeta. Con `soloPropios` no cuenta archivos compartidos por enlace: borrarlos no libera. */
+async function tamanoCarpeta(dir: string, soloPropios = false): Promise<number> {
+  let entradas
+  try {
+    entradas = await readdir(dir, { withFileTypes: true })
+  } catch {
+    return 0
+  }
+  let total = 0
+  for (const e of entradas) {
+    const ruta = join(dir, e.name)
+    if (e.isDirectory()) total += await tamanoCarpeta(ruta, soloPropios)
+    else if (e.isFile()) {
+      const s = await stat(ruta).catch(() => null)
+      if (s && (!soloPropios || s.nlink <= 1)) total += s.size
+    }
+  }
+  return total
 }
 
 interface Pendiente {
@@ -93,6 +132,27 @@ export class ServicioAlmacenamiento {
       libreBytes: await this.deps.libreBytes(),
       proceso: this.proceso
     }
+  }
+
+  async uso(): Promise<UsoAlmacenamientoIpc> {
+    const en = (...partes: string[]): string => join(this.deps.dirDatos, ...partes)
+    const [motor, modelos, fondos, uv, ...ventana] = await Promise.all([
+      Promise.all(['venv', 'python', 'pycache'].map((d) => tamanoCarpeta(en('runtime', d)))),
+      tamanoCarpeta(en('modelos')),
+      tamanoCarpeta(en('fondos')),
+      tamanoCarpeta(en(...CACHE_UV), true),
+      ...CACHES_VENTANA.map((d) => tamanoCarpeta(en('electron', d)))
+    ])
+    const suma = (n: readonly number[]): number => n.reduce((a, b) => a + b, 0)
+    return { motor: suma(motor), modelos, fondos, caches: uv + suma(ventana) }
+  }
+
+  async vaciarCaches(): Promise<UsoAlmacenamientoIpc> {
+    await this.deps.vaciarCacheVentana()
+    await this.deps.sinActualizaciones(() =>
+      rm(join(this.deps.dirDatos, ...CACHE_UV), { recursive: true, force: true })
+    )
+    return this.uso()
   }
 
   /** Empieza (o continúa) la conversión. Con una en curso no hace nada. */

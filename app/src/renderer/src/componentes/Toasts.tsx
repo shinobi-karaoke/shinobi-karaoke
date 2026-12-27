@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react'
 import { Boton } from './Boton'
 import { BotonIcono } from './BotonIcono'
 import { Icono } from './Icono'
 import { cerrarToast, DURACION_TOAST_MS, useToasts, type Toast } from './gestorToasts'
 import estilos from './componentes.module.css'
+import { elegirSitio, SITIOS, type Sitio } from './sitioToasts'
 
 const ICONOS = { info: Info, aviso: TriangleAlert, error: CircleAlert, exito: CircleCheck }
 
@@ -65,8 +66,30 @@ function ToastItem({ toast }: { toast: Toast }) {
 /** Se monta una sola vez en la raíz de la app; la región en vivo existe aunque esté vacía. */
 export function ContenedorToasts() {
   const toasts = useToasts()
+  const ref = useRef<HTMLDivElement>(null)
+  const [sitio, setSitio] = useState<Sitio>(SITIOS[0])
+  const hay = toasts.length > 0
+
+  // Si taparían los botones principales de la vista, los avisos cambian de esquina.
+  useLayoutEffect(() => {
+    if (!hay) return
+    const colocar = () => {
+      const caja = ref.current
+      // Con el ratón o el foco encima no se mueven.
+      if (!caja || caja.matches(':hover, :focus-within')) return
+      setSitio(elegirSitio(caja))
+    }
+    colocar()
+    const reloj = setInterval(colocar, 400)
+    window.addEventListener('resize', colocar)
+    return () => {
+      clearInterval(reloj)
+      window.removeEventListener('resize', colocar)
+    }
+  }, [hay, toasts])
+
   return (
-    <div className={estilos.toasts} aria-live="polite">
+    <div ref={ref} className={estilos.toasts} data-sitio={sitio} aria-live="polite">
       {toasts.map((t) => (
         <ToastItem key={t.id} toast={t} />
       ))}

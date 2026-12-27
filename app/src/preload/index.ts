@@ -167,6 +167,8 @@ const api: ApiShinobi = {
     estado: () => invocar(CANALES.almacenamiento.estado),
     liberar: () => invocar(CANALES.almacenamiento.liberar),
     detener: () => invocar(CANALES.almacenamiento.detener),
+    uso: () => invocar(CANALES.almacenamiento.uso),
+    vaciarCaches: () => invocar(CANALES.almacenamiento.vaciarCaches),
     alCambiar: (cb) => suscribir(CANALES.eventos.almacenamientoCambio, cb)
   },
   sala: {
@@ -236,6 +238,7 @@ const api: ApiShinobi = {
     abrirEnlace: (url) => invocar(CANALES.sistema.abrirEnlace, url),
     textoLegal: (tipo) => invocar(CANALES.sistema.textoLegal, tipo),
     abrirCarpetaDatos: () => invocar(CANALES.sistema.abrirCarpetaDatos),
+    abrirRegistros: () => invocar(CANALES.sistema.abrirRegistros),
     elegirArchivoAudio: () => invocar(CANALES.sistema.elegirArchivoAudio)
   },
   fuente: {

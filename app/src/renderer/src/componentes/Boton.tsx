@@ -54,6 +54,7 @@ export function Boton({
       {...resto}
       type={type}
       className={clases}
+      data-variante={variante}
       // Un `aria-disabled` propio (p. ej. acción bloqueada por la sesión) se respeta sin anular el clic.
       aria-disabled={inactivo || resto['aria-disabled'] || undefined}
       aria-busy={cargando || undefined}

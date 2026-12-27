@@ -21,6 +21,12 @@ export const AJ = {
     `Una canción de 4 minutos tarda unos ${String(a)} minutos en tu equipo.`,
   tiempoIgualAprox: (a: number) =>
     `Una canción de 4 minutos tarda unos ${String(a)} minutos en tu equipo, aproximadamente.`,
+  ultima: (con: string, tiempo: string) => `La última separación usó ${con} y tardó ${tiempo}.`,
+  ultimaCon: {
+    cuda: 'la tarjeta gráfica NVIDIA',
+    mps: 'el chip Apple',
+    cpu: 'el procesador'
+  },
   rapidoAviso: (fecha: string) =>
     `Lo usas bajo tu responsabilidad desde el ${fecha}: sus autores no han declarado licencia.`,
   creditos: 'Créditos y licencias',

@@ -74,7 +74,17 @@ const separacionSchema = z
     rapido_aceptado: z.iso.datetime().nullable().default(null),
     modelos_descargados: z.array(modeloSeparacion).default([]),
     /** Minutos de proceso por minuto de audio (media móvil). */
-    factores_medidos: z.partialRecord(modeloSeparacion, z.number().positive()).default({})
+    factores_medidos: z.partialRecord(modeloSeparacion, z.number().positive()).default({}),
+    /** Lo que se usó de verdad en la última separación. */
+    ultima: z
+      .object({
+        fecha: z.iso.datetime(),
+        dispositivo: z.enum(['cuda', 'cpu', 'mps']),
+        segundos: z.number().nonnegative()
+      })
+      .nullable()
+      .default(null)
+      .catch(null)
   })
   .prefault({})
 

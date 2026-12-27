@@ -1724,6 +1724,14 @@ export const estadoAlmacenamientoSchema = z.object({
   proceso: procesoAlmacenamientoSchema.nullable()
 })
 export type EstadoAlmacenamientoIpc = z.infer<typeof estadoAlmacenamientoSchema>
+/** Bytes que ocupa cada parte de la app, aparte de las canciones. */
+export const usoAlmacenamientoSchema = z.object({
+  motor: z.number().nonnegative(),
+  modelos: z.number().nonnegative(),
+  fondos: z.number().nonnegative(),
+  caches: z.number().nonnegative()
+})
+export type UsoAlmacenamientoIpc = z.infer<typeof usoAlmacenamientoSchema>
 
 /** Imagen o video de fondo ya guardado (ADR 0036): lo que el estilo necesita para usarlo. */
 export const medioElegidoSchema = z.object({
@@ -1873,6 +1881,7 @@ export const CONTRATO = {
   [CANALES.sistema.abrirEnlace]: { args: z.tuple([enlaceSchema]), res: z.void() },
   [CANALES.sistema.textoLegal]: { args: z.tuple([textoLegalSchema]), res: z.string() },
   [CANALES.sistema.abrirCarpetaDatos]: { args: vacio, res: z.void() },
+  [CANALES.sistema.abrirRegistros]: { args: vacio, res: z.void() },
   [CANALES.sistema.elegirArchivoAudio]: { args: vacio, res: z.string().nullable() },
   [CANALES.fuente.importarArchivo]: {
     // Una ruta (arrastre) o la `ref` de una fila de la lectura del lote (0390): main resuelve la ruta.
@@ -2163,6 +2172,8 @@ export const CONTRATO = {
   [CANALES.almacenamiento.estado]: { args: vacio, res: estadoAlmacenamientoSchema },
   [CANALES.almacenamiento.liberar]: { args: vacio, res: z.void() },
   [CANALES.almacenamiento.detener]: { args: vacio, res: z.void() },
+  [CANALES.almacenamiento.uso]: { args: vacio, res: usoAlmacenamientoSchema },
+  [CANALES.almacenamiento.vaciarCaches]: { args: vacio, res: usoAlmacenamientoSchema },
   [CANALES.sala.estado]: { args: vacio, res: estadoSalaSchema.nullable() },
   [CANALES.fuente.descargarDirecta]: { args: z.tuple([idCancionSchema]), res: z.void() },
   [CANALES.sala.abrir]: { args: vacio, res: estadoSalaSchema },
@@ -2398,6 +2409,10 @@ export interface ApiShinobi {
     liberar(): Promise<void>
     detener(): Promise<void>
     alCambiar(cb: (proceso: ProcesoAlmacenamientoIpc) => void): () => void
+    /** Motor, modelos, fondos y cachés; recorre las carpetas. */
+    uso(): Promise<UsoAlmacenamientoIpc>
+    /** Borra lo que se vuelve a generar solo y devuelve el uso nuevo. */
+    vaciarCaches(): Promise<UsoAlmacenamientoIpc>
   }
   /** Imagen o video de fondo (ADR 0036). */
   fondos: {
@@ -2479,6 +2494,8 @@ export interface ApiShinobi {
     /** Texto completo de `LICENSE` (`gpl`) o `THIRD_PARTY_NOTICES.md` (`terceros`), sin conexión. */
     textoLegal(tipo: TextoLegal): Promise<string>
     abrirCarpetaDatos(): Promise<void>
+    /** Abre la carpeta de `app.log`. */
+    abrirRegistros(): Promise<void>
     /** Diálogo nativo "Audio y vídeo" / "Todos los archivos"; `null` si se cancela. */
     elegirArchivoAudio(): Promise<string | null>
   }
