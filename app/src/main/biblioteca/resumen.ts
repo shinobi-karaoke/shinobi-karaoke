@@ -19,6 +19,7 @@ import {
   claveArtista,
   esAparienciaNeutra,
   esInstrumental,
+  esVideoTalCual,
   estaIncompleta,
   modalidadEfectiva,
   estadoPreparacion,
@@ -50,6 +51,8 @@ export interface ResumenCancion {
   modalidad: Modalidad
   /** Canción instrumental: no tiene la voz separada (ADR 0035). */
   sinVoz?: true
+  /** Karaoke en video que se ve tal cual (ADR 0037). */
+  talCual?: true
   modificada: string
   /** Fecha de añadido (ISO); `null` si falta, es ilegible o es `CREADA_POR_DEFECTO`. */
   creada: string | null
@@ -217,6 +220,7 @@ export function resumirCancion(
       cancion.letra?.lineas.filter((l) => l.tipo === 'linea' && l.inicio_ms !== null).length ?? 0,
     fuenteTipo: cancion.fuente.tipo,
     ...(esInstrumental(cancion) ? { sinVoz: true as const } : {}),
+    ...(esVideoTalCual(cancion) ? { talCual: true as const } : {}),
     danada: danada !== null,
     motivo: danada,
     ...(danada === 'pistas' && sinMezcla ? { sinMezcla: true } : {}),

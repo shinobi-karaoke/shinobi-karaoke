@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { access } from 'node:fs/promises'
 import { dirname, basename, isAbsolute, join, relative, resolve } from 'node:path'
 import type { Writable } from 'node:stream'
-import { modalidadEfectiva, pistasParaCantar, type Cancion } from '../../shared/cancion'
+import {
+  esVideoTalCual,
+  modalidadEfectiva,
+  pistasParaCantar,
+  type Cancion
+} from '../../shared/cancion'
 import type { Config } from '../../shared/config'
 import { esCodigoError, type CodigoError } from '../../shared/errores'
 import { envolvente, tramosCoro, type PuntoEnvolvente } from '../../shared/coros'
@@ -50,10 +55,13 @@ import type { ConfigParcial } from '../configuracion'
 import { EstimadorProgreso } from '../trabajos/progreso'
 import type { OpcionesEjecucion } from '../trabajos/worker'
 import { ejecutarBucle } from './bucle'
+import type { Letra } from '../../shared/letra'
 import { elegirNombre, type NombreElegido } from './nombresLote'
 import { ErrorDestino, type Destinos } from './destinos'
 import type { DiarioExportacion } from './diario'
 import type { OpcionesExportacion, VentanaExportacion } from './ventana'
+
+const LETRA_VACIA: Letra = { origen: 'manual', lrclib_id: null, offset_ms: 0, lineas: [] }
 
 /** Error del servicio con código estable de la IPC (`aErrorIpc` lo traduce). */
 export class ErrorExportacion extends Error {
@@ -1079,10 +1087,14 @@ export class ServicioExportacion<V = unknown> {
       new ErrorExportacion('CANCION_NO_DISPONIBLE', mensaje)
     const cancion = this.deps.biblioteca.obtener(cancionId)
     if (!cancion) throw noDisponible('La canción no existe o su archivo está dañado.')
-    const letra = cancion.letra
+    const talCual = esVideoTalCual(cancion)
+    const letra = cancion.letra ?? (talCual ? LETRA_VACIA : null)
     const pistas = pistasParaCantar(cancion)
     if (!pistas) throw noDisponible('La canción no tiene pistas separadas.')
-    if (!letra?.lineas.some((l) => l.tipo === 'linea' && l.inicio_ms !== null)) {
+    if (
+      !letra ||
+      (!talCual && !letra.lineas.some((l) => l.tipo === 'linea' && l.inicio_ms !== null))
+    ) {
       throw noDisponible('La canción no tiene ninguna línea sincronizada.')
     }
     if (cancion.metadatos.duracion_ms <= 0) throw noDisponible('La canción no tiene duración.')
@@ -1109,7 +1121,8 @@ export class ServicioExportacion<V = unknown> {
       estilo: structuredClone(this.deps.biblioteca.estiloDe(cancion)),
       modalidad: modalidadEfectiva(cancion),
       gananciaDb: Math.min(60, Math.max(-60, cancion.fuente.ganancia_db)),
-      vozDisponible
+      vozDisponible,
+      ...(talCual ? { talCual: true as const } : {})
     }
     // Voz en los coros (ADR 0030 §5): solo «Solo instrumental», con voz separada y nivel de la canción > 0.
     const puntos =

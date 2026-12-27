@@ -24,7 +24,7 @@ import { InsigniaEstado } from '../../componentes/InsigniaEstado'
 import { MenuContextual, type ItemMenu } from '../../componentes/MenuContextual'
 import { mostrarToast } from '../../componentes/gestorToasts'
 import { useSesion } from '../../sesion/ProveedorSesion'
-import { BIB_COLA, EDI_BLOQUEO, SES } from '../../sesion/textos'
+import { BIB_COLA, BIB_VIDEO, EDI_BLOQUEO, SES } from '../../sesion/textos'
 import { useAccionBloqueable } from '../../sesion/useAccionBloqueable'
 import { useCuentaAtras } from '../../trabajos/useCuentaAtras'
 import { abrirExportarPaquete } from './paquete/almacen'
@@ -269,12 +269,20 @@ export function TarjetaCancion({
       etiqueta: BIB_COLA.menu.final,
       alSeleccionar: () => acciones.agregarAlFinal(id)
     })
-    items.push({
-      id: 'editar',
-      etiqueta: 'Editar',
-      ...(bloqueo.bloqueada ? textoBloqueo('Editar') : null),
-      alSeleccionar: alEditar
-    })
+    if (resumen.talCual) {
+      items.push({
+        id: 'ponerLetra',
+        etiqueta: BIB_VIDEO.ponerLetra,
+        noDisponible: esActiva ? BIB_COLA.activaBloqueada : undefined,
+        alSeleccionar: () => acciones.volverABorrador(id)
+      })
+    } else
+      items.push({
+        id: 'editar',
+        etiqueta: 'Editar',
+        ...(bloqueo.bloqueada ? textoBloqueo('Editar') : null),
+        alSeleccionar: alEditar
+      })
   } else if (paraRevisar) {
     items.push({
       id: 'revisar',
@@ -364,7 +372,7 @@ export function TarjetaCancion({
         void exportarLetras([{ id, titulo: resumen.titulo, artista: resumen.artista }])
     })
   }
-  if (!resumen.danada && acciones.aplicarTema) {
+  if (!resumen.danada && !resumen.talCual && acciones.aplicarTema) {
     items.push({
       id: 'aplicarTema',
       etiqueta: 'Aplicar tema…',
@@ -372,7 +380,7 @@ export function TarjetaCancion({
       alSeleccionar: () => acciones.aplicarTema?.(id)
     })
   }
-  if (lista) {
+  if (lista && !resumen.talCual) {
     items.push({
       id: 'borrador',
       etiqueta: 'Volver a borrador',
@@ -394,7 +402,13 @@ export function TarjetaCancion({
     })
   }
   // Instrumental que en realidad tenía voz (spec 03): separa el audio guardado y conserva letra y estilo.
-  if (!vivo && resumen.sinVoz && !resumen.danada && resumen.pasos?.fuente.estado === 'completado') {
+  if (
+    !vivo &&
+    resumen.sinVoz &&
+    !resumen.talCual &&
+    !resumen.danada &&
+    resumen.pasos?.fuente.estado === 'completado'
+  ) {
     items.push({
       id: 'tieneVoz',
       etiqueta: 'Tiene voz: separarla…',

@@ -125,7 +125,17 @@ export const resultadoImportarArchivoSchema = z.object({
   lufs: z.number().nullable(),
   nombre_original: z.string(),
   /** Ruta de la mezcla escrita, relativa al directorio de la canción. */
-  mezcla: z.string().min(1)
+  mezcla: z.string().min(1),
+  /** El original tiene imagen en movimiento. Ausente en workers anteriores. */
+  con_video: z.boolean().optional(),
+  /** Solo si se pidió: `fuente/video.webm`, con la duración del audio (ADR 0037). */
+  video: z
+    .object({
+      id: z.string().regex(/^[0-9a-f]{64}$/),
+      fps: z.number().positive(),
+      duracion_ms: z.number().int().positive()
+    })
+    .optional()
 })
 
 export type ResultadoImportarArchivo = z.infer<typeof resultadoImportarArchivoSchema>

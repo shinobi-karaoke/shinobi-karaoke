@@ -60,6 +60,8 @@ export interface CancionReproductor {
   modalidad?: Modalidad
   /** Canción instrumental: sin control de voz guía. */
   sinVoz?: boolean
+  /** Karaoke en video: solo se ve su video (ADR 0037). */
+  talCual?: boolean
   lineasSinSincronizar: number
 }
 
@@ -658,6 +660,7 @@ export function Reproductor({
           duracionMs={duracionMs}
           obtenerTiempoAudio={listo ? tiempoAudio : undefined}
           barrido={barrido}
+          talCual={cancion.talCual}
           alAnunciarEspera={(segundos) => setAnuncio(R.espera.aria(segundos))}
           reproduciendo
           avisoTitulo={esSesion ? undefined : (avisoSinIcono ?? undefined)}

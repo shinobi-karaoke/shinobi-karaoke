@@ -52,6 +52,7 @@ def test_cli_ok_con_progreso_y_esquema(tono_estereo_30s, salida):
     assert set(datos) == {
         "duracion_ms", "metadatos", "etiquetas", "ganancia_db", "lufs", "nombre_original",
         "mezcla",
+        "con_video",
     }  # fmt: skip
     assert datos["mezcla"] == "fuente/mezcla.flac"
     assert datos["nombre_original"] == "estereo_30s.wav"

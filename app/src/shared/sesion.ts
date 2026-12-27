@@ -223,6 +223,8 @@ export const entradaCargarIpcSchema = z.strictObject({
   modalidad: z.enum(MODALIDADES),
   /** Canción instrumental: suena la mezcla y no hay voz guía (ADR 0035). */
   sinVoz: z.literal(true).optional(),
+  /** Karaoke en video: solo se ve su video (ADR 0037). */
+  talCual: z.literal(true).optional(),
   lineasSinSincronizar: z.int().min(0),
   silencioPrevio: z.boolean()
 })

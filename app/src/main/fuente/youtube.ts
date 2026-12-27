@@ -16,8 +16,10 @@ import {
   type OpcionesConfirmarFuente,
   type PropuestaDatos,
   type ResultadoInfoYoutube,
+  type UsoVideo,
   type ValoresDatosIpc
 } from '../../shared'
+import { cambioPorVideo } from '../fondos/servicio'
 import { buscarAudio } from '../biblioteca/audio'
 import type { CambioCancion, DatosNuevaCancion, ResumenCancion } from '../biblioteca'
 import {
@@ -562,7 +564,8 @@ export class ServicioYoutube {
               miniatura: consulta.miniatura
             },
             datos,
-            opciones?.instrumental
+            opciones?.instrumental,
+            opciones?.video
           )
       this.consultas.delete(consultaId)
       return resumen
@@ -618,7 +621,8 @@ export class ServicioYoutube {
   private async crear(
     consulta: { idVideo: string; urlCanonica: string; miniatura: Buffer | null },
     metadatos: DatosNuevaCancion['metadatos'],
-    instrumental?: boolean
+    instrumental?: boolean,
+    video?: UsoVideo
   ): Promise<ResumenCancion> {
     const { biblioteca } = this.deps
     let resumen = await biblioteca.crear({
@@ -631,7 +635,8 @@ export class ServicioYoutube {
         mezcla: MEZCLA,
         miniatura: null,
         ganancia_db: 0,
-        ...(instrumental ? { instrumental: true as const } : {})
+        ...(instrumental ? { instrumental: true as const } : {}),
+        ...(video ? { video_pendiente: video } : {})
       },
       pasos: {
         fuente: { estado: 'pendiente', actualizado: this.ahora().toISOString(), error: null }
@@ -720,14 +725,15 @@ export class ServicioYoutube {
 
   private encolar(cancionId: string, url: string): void {
     const carpeta = this.carpeta(cancionId)
+    const uso = this.deps.biblioteca.obtener(cancionId)?.fuente.video_pendiente
     this.deps.gestor.encolar({
       cancionId,
       paso: 'fuente',
       cola: 'ligera',
       comando: 'descargar-youtube',
-      args: { url, salida: carpeta },
+      args: { url, salida: carpeta, ...(uso ? { video: true } : {}) },
       politicaReintento: politicaReintentoDescarga,
-      alResultado: (bruto) => {
+      alResultado: async (bruto) => {
         const r = resultadoDescargarYoutubeSchema.safeParse(bruto)
         if (!r.success || !esRutaDeAudio('mezcla', r.data.mezcla)) {
           throw new ErrorYoutube('ERROR_INTERNO', 'El worker devolvió un resultado no válido.')
@@ -747,7 +753,8 @@ export class ServicioYoutube {
         }
         return {
           fuente: { mezcla: r.data.mezcla, ganancia_db: r.data.ganancia_db },
-          ...(Object.keys(metadatos).length > 0 ? { metadatos } : {})
+          ...(Object.keys(metadatos).length > 0 ? { metadatos } : {}),
+          ...(await cambioPorVideo(this.deps.dirDatos, cancionId, uso, r.data.video))
         }
       },
       alDescartar: async () => {

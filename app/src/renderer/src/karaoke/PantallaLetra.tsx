@@ -52,6 +52,8 @@ export interface PantallaLetraProps {
   /** Texto del aviso de la pantalla de título. El componente añade el icono. */
   avisoTitulo?: string
   cargando?: boolean
+  /** Karaoke en video (ADR 0037): solo su fondo, sin título, letra ni indicadores. */
+  talCual?: boolean
   textoCargando?: string
   className?: string
   /** `false`: sin capa de resaltado ni resaltado por palabra (modo Letra lista). */
@@ -246,7 +248,8 @@ export function PantallaLetra({
   movimiento,
   alAnunciarEspera,
   subrayado,
-  vistaPrevia = false
+  vistaPrevia = false,
+  talCual = false
 }: PantallaLetraProps) {
   const raiz = useRef<HTMLDivElement>(null)
   const nodos = useRef(new Map<string, HTMLElement>())
@@ -604,7 +607,7 @@ export function PantallaLetra({
       )}
       {cuentaAtras ? (
         <div className={estilos.cuenta}>{cuentaAtras}</div>
-      ) : enTitulo ? (
+      ) : talCual && !cargando ? null : enTitulo ? (
         <div className={estilos.titulo}>
           <div>{fotogramas[0]!.titulo!.titulo}</div>
           <div className={estilos.artista}>{fotogramas[0]!.titulo!.artista}</div>

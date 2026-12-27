@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import type { RolVentana } from '../../shared/canales'
 import { CANALES } from '../../shared/canales'
-import { modalidadEfectiva, pistasParaCantar, type Cancion } from '../../shared/cancion'
+import {
+  esVideoTalCual,
+  modalidadEfectiva,
+  pistasParaCantar,
+  type Cancion
+} from '../../shared/cancion'
 import type { Config } from '../../shared/config'
 import type { CodigoError } from '../../shared/errores'
 import { ESTILO_PREDETERMINADO, conSubrayadoDelEquipo, type Estilo } from '../../shared/estilo'
@@ -637,6 +642,7 @@ export class ServicioSesion {
       estilo: this.estiloVisible(vigente),
       modalidad: modalidadEfectiva(vigente),
       ...(pistas.voz === null ? { sinVoz: true as const } : {}),
+      ...(esVideoTalCual(vigente) ? { talCual: true as const } : {}),
       lineasSinSincronizar: numerosLineasSinInicio(letra).length
     })
     const primera = letra.lineas.find((l) => l.tipo === 'linea' && l.inicio_ms !== null)

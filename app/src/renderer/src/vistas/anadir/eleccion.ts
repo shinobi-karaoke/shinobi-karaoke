@@ -1,3 +1,5 @@
+import type { UsoVideo } from '@shared/cancion'
+
 /** Tipo de audio de la primera pantalla de «Añadir canción» (docs/ux/03 · «Ya es instrumental», ADR 0035). */
 export type TipoAudioElegido = 'voz' | 'instrumental'
 
@@ -5,6 +7,9 @@ export type TipoAudioElegido = 'voz' | 'instrumental'
 export interface FuenteElegida {
   /** Nombre del archivo o título del video. */
   nombre: string
+  /** Tiene imagen: se pregunta qué hacer con el video. */
+  conVideo?: boolean
+  deYoutube?: boolean
 }
 
 /** Las dos pantallas: tipo y fuente, y «Revisa los datos». */
@@ -19,6 +24,8 @@ export interface PropsPasoAnadir {
   /** Hay una lectura o una búsqueda en curso, con su propio «Cancelar». */
   alOcupar(ocupado: boolean): void
   alAtras(): void
+  /** Guardar también el video, y para qué (ADR 0037). */
+  video?: UsoVideo
 }
 
 const SIN_VOZ = /\b(karaoke|instrumental|backing[\s_-]*track|sin[\s_-]*voz)\b/i

@@ -1,5 +1,5 @@
 import type { Cancion, NombrePaso, PasoPreparacion } from './cancion'
-import { NOMBRES_PASO, esInstrumental } from './cancion'
+import { NOMBRES_PASO, esInstrumental, esVideoTalCual } from './cancion'
 import { chocan, contarLineas, finEfectivo, numerosLineasSinInicio, type Letra } from './letra'
 
 /** Paso actual derivado (no se guarda): el primero no completado; `lista` si la canción está lista. */
@@ -61,6 +61,7 @@ export function motivosParaNoEstarLista(cancion: Cancion): MotivoNoLista[] {
   ) {
     motivos.push({ codigo: 'SIN_PISTAS', mensaje: 'Faltan las pistas de voz e instrumental.' })
   }
+  if (esVideoTalCual(cancion)) return motivos
   if (contarLineas(cancion.letra) === 0) {
     motivos.push({ codigo: 'SIN_LETRA', mensaje: 'La canción no tiene letra.' })
   } else {
@@ -274,6 +275,8 @@ export function aplicaPrepararEntrada(e: EntradaAplicaPreparar): AplicaPreparar 
 
 /** `aplicaPreparar` de una canción completa. */
 export function aplicaPreparar(cancion: Cancion): AplicaPreparar {
+  // La letra ya está en el video: no hay nada que buscar (ADR 0037).
+  if (esVideoTalCual(cancion)) return { aplica: false, pasos: [], motivo: 'NADA_QUE_HACER' }
   // Sin voz separada solo se puede buscar la letra: no hay desfase ni finales que medir (ADR 0035).
   if (esInstrumental(cancion)) {
     const r = aplicaPrepararEntrada({

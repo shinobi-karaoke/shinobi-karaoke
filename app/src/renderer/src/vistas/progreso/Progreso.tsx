@@ -301,6 +301,7 @@ export function Progreso({ id }: { id: string }) {
   if (trabajoSep?.modo) vistoSep.current.modo = trabajoSep.modo
   if (trabajoSep?.dispositivo) vistoSep.current.dispositivo = trabajoSep.dispositivo
 
+  const talCual = datos.resumen?.talCual === true
   // Instrumental (ADR 0035): con el audio listo no hay nada que separar; se pasa a la letra.
   const saltarALetra =
     datos.resumen?.sinVoz === true &&
@@ -309,8 +310,10 @@ export function Progreso({ id }: { id: string }) {
     !trabajo &&
     !trabajoSep
   useEffect(() => {
-    if (saltarALetra) ir({ tipo: 'cancion', id, paso: 'letra' })
-  }, [saltarALetra, id, ir])
+    if (!saltarALetra) return
+    // Un karaoke en video ya está listo para cantar (ADR 0037).
+    ir(talCual ? { tipo: 'biblioteca' } : { tipo: 'cancion', id, paso: 'letra' })
+  }, [saltarALetra, talCual, id, ir])
 
   // La barra no retrocede y los MB descargados se recuerdan para mostrarlos al completar.
   if (trabajo && progreso?.fase === 'descargando' && progreso.valor !== null) {

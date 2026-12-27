@@ -132,3 +132,18 @@ def test_extension_no_admitida(tmp_path, monkeypatch):
     (tmp_path / "a.txt").write_text("hola")
     with pytest.raises(ErrorWorker):
         fondo.importar_fondo({"entrada": str(tmp_path / "a.txt"), "salida": str(tmp_path / "s")})
+
+
+def test_video_de_cancion_dura_lo_mismo_que_el_audio(tmp_path):
+    (tmp_path / "fuente").mkdir()
+    origen = _video(tmp_path / "a.webm")
+    for ms, esperados in [(2000, [*range(45), *[44] * 15]), (1000, list(range(30)))]:
+        datos = fondo.video_de_cancion(origen, tmp_path, ms)
+        assert _numeros(tmp_path / "fuente" / "video.webm")[1] == esperados
+        assert datos["duracion_ms"] == ms and len(datos["id"]) == 64
+
+
+def test_video_de_cancion_de_mas_de_20_minutos(tmp_path):
+    with pytest.raises(ErrorWorker) as e:
+        fondo.video_de_cancion(tmp_path / "a.webm", tmp_path, 1_200_001)
+    assert e.value.codigo == "FORMATO_NO_SOPORTADO"

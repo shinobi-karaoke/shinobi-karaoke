@@ -265,6 +265,14 @@ export const COLA = {
 
 // --- Biblioteca: tarjetas y menús durante la sesión -------------------------
 
+/** Karaoke que ya viene en video (ADR 0037). */
+export const BIB_VIDEO = {
+  ponerLetra: 'Ponerle mi letra…',
+  dialogo: '¿Ponerle tu letra?',
+  cuerpo: 'El video quedará de fondo y la letra de la app irá encima. ',
+  confirmar: 'Ponerle mi letra'
+} as const
+
 export const BIB_COLA = {
   boton: 'A la cola',
   botonAria: (titulo: string): string => `Agregar «${titulo}» al final de la cola`,

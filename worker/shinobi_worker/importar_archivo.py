@@ -33,7 +33,7 @@ import pyloudnorm
 import soundfile as sf
 from av.stream import Disposition
 
-from . import audio_opus, protocolo
+from . import audio_opus, fondo, protocolo
 from .errores import ArgumentosNoValidos, ErrorWorker
 
 FS = 44100
@@ -54,16 +54,20 @@ _CONSERVABLES = {
 _CON_PERDIDA = {*_CONSERVABLES, "ac3", "eac3", "wmav1", "wmav2", "wmapro", "mp2", "dts", "amrnb"}
 
 
+def _tiene_video(contenedor: av.container.InputContainer) -> bool:
+    """Imagen en movimiento; la portada incrustada no cuenta."""
+    return any(
+        s.type == "video" and not (s.disposition & Disposition.attached_pic)
+        for s in contenedor.streams
+    )
+
+
 def _extension_mezcla(contenedor: av.container.InputContainer, pista: Any) -> str | None:
     """`None`: sin perdida (FLAC). Una extension: se conserva el archivo. `""`: se pasa a Opus."""
     codec = str(pista.codec_context.name).removesuffix("float")
     if codec not in _CON_PERDIDA:
         return None
-    con_video = any(
-        s.type == "video" and not (s.disposition & Disposition.attached_pic)
-        for s in contenedor.streams
-    )
-    if con_video or pista.codec_context.channels > CANALES:
+    if _tiene_video(contenedor) or pista.codec_context.channels > CANALES:
         return ""
     return _CONSERVABLES.get(codec, {}).get(contenedor.format.name, "")
 
@@ -162,10 +166,11 @@ def _decodificar_y_escribir(
     entrada: Path,
     tmp: Path,
     alprogreso: Callable[[float | None], None],
-) -> tuple[int, list[np.ndarray], dict[str, str], str | None]:
+) -> tuple[int, list[np.ndarray], dict[str, str], str | None, bool]:
     """Decodifica por bloques a `tmp` (FLAC PCM 16).
 
-    Devuelve (muestras, bloques, etiquetas, extension); la extension, segun `_extension_mezcla`.
+    Devuelve (muestras, bloques, etiquetas, extension, con_video); la extension, segun
+    `_extension_mezcla`.
     """
     try:
         contenedor = av.open(str(entrada))
@@ -179,6 +184,7 @@ def _decodificar_y_escribir(
             raise ErrorWorker("FORMATO_NO_SOPORTADO", "El archivo no contiene una pista de audio")
         etiquetas = _etiquetas(contenedor, pista)
         extension = _extension_mezcla(contenedor, pista)
+        con_video = _tiene_video(contenedor)
         total_s = contenedor.duration / av.time_base if contenedor.duration else None
         remuestreador = av.AudioResampler(format="fltp", layout="stereo", rate=FS)
         bloques: list[np.ndarray] = []
@@ -216,7 +222,7 @@ def _decodificar_y_escribir(
                     ) from e
                 # El original esta danado: se guarda lo decodificado, no el archivo.
                 extension = extension and ""
-    return muestras, bloques, etiquetas, extension
+    return muestras, bloques, etiquetas, extension, con_video
 
 
 def normalizar(
@@ -243,7 +249,9 @@ def normalizar(
 
     try:
         destino.parent.mkdir(parents=True, exist_ok=True)
-        muestras, bloques, etiquetas, extension = _decodificar_y_escribir(entrada, tmp, alprogreso)
+        muestras, bloques, etiquetas, extension, con_video = _decodificar_y_escribir(
+            entrada, tmp, alprogreso
+        )
         if muestras == 0:
             raise ErrorWorker("FORMATO_NO_SOPORTADO", "El archivo no contiene muestras de audio")
         if muestras < DURACION_MINIMA_S * FS:
@@ -284,6 +292,7 @@ def normalizar(
         "lufs": None if lufs is None else round(lufs, 2),
         "nombre_original": entrada.name,
         "mezcla": f"fuente/{destino.name}",
+        "con_video": con_video,
     }
 
 
@@ -303,4 +312,9 @@ def importar_archivo(args: dict[str, Any]) -> None:
     if not entrada.is_file():
         raise ArgumentosNoValidos("El archivo de entrada no existe")
     protocolo.progreso("preparando", None)
-    protocolo.resultado(normalizar(entrada, salida, borrar_entrada=borrar))
+    datos = normalizar(entrada, salida, borrar_entrada=borrar and not args.get("video"))
+    if args.get("video") is True:
+        datos["video"] = fondo.video_de_cancion(entrada, salida, datos["duracion_ms"])
+        if borrar:
+            entrada.unlink(missing_ok=True)
+    protocolo.resultado(datos)

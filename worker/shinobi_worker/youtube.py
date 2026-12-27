@@ -19,13 +19,15 @@ from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import SplitResult, parse_qsl, urlsplit
 
-from . import metadatos_youtube, miniatura, protocolo
+from . import fondo, metadatos_youtube, miniatura, protocolo
 from .errores import ArgumentosNoValidos, ErrorWorker
 from .importar_archivo import _es_sin_espacio, normalizar
 
 MAX_LONGITUD_URL = 2048
 PLAZO_MINIATURA_S = 10
 VARIABLE_DOBLE = "SHINOBI_YTDLP_FALSO"
+#: Solo la imagen, sin mezclar (no hay ffmpeg): el audio se descarga aparte.
+FORMATO_VIDEO = "bestvideo[height<=1080]/best[height<=1080]/bestvideo"
 
 _ID_VIDEO = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _HOSTS_YOUTUBE = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
@@ -182,7 +184,9 @@ class FuenteYoutube(Protocol):
     def info_lista(self, url: str, max_entradas: int) -> dict[str, Any]:
         """Lista en modo plano (sin descargar ni consultar cada vídeo), forma de `extract_info`."""
 
-    def descargar(self, url: str, destino: Path, al_progreso: AlProgreso) -> Path:
+    def descargar(
+        self, url: str, destino: Path, al_progreso: AlProgreso, video: bool = False
+    ) -> Path:
         """Descarga el mejor audio en la carpeta `destino` y devuelve la ruta del archivo."""
 
     def obtener_miniatura(self, info: Mapping[str, Any]) -> bytes | None:
@@ -280,7 +284,9 @@ class FuenteYoutubeReal:
         except OSError as e:
             raise listas_youtube.clasificar_error_lista(str(e), e) from e
 
-    def descargar(self, url: str, destino: Path, al_progreso: AlProgreso) -> Path:
+    def descargar(
+        self, url: str, destino: Path, al_progreso: AlProgreso, video: bool = False
+    ) -> Path:
         from yt_dlp import YoutubeDL
         from yt_dlp.utils import DownloadError, ExtractorError
 
@@ -291,8 +297,8 @@ class FuenteYoutubeReal:
 
         destino.mkdir(parents=True, exist_ok=True)
         opciones = self._opciones(
-            format="bestaudio/best",
-            outtmpl=str(destino / "descarga.%(ext)s"),
+            format=FORMATO_VIDEO if video else "bestaudio/best",
+            outtmpl=str(destino / ("descarga.video.%(ext)s" if video else "descarga.%(ext)s")),
             progress_hooks=[gancho],
             noprogress=True,
             overwrites=True,
@@ -324,6 +330,21 @@ class FuenteYoutubeReal:
                 return respuesta.read(miniatura.MAX_BYTES_ORIGEN)
             finally:
                 respuesta.close()
+
+
+def _video_de_prueba(ruta: Path, segundos: float) -> Path:
+    """Franjas grises que cambian cada fotograma, a 10 FPS (doble de prueba)."""
+    import av
+    import numpy as np
+
+    with av.open(str(ruta), "w") as destino:
+        pista = destino.add_stream("libvpx-vp9", rate=10, options={"cpu-used": "8"})
+        pista.width, pista.height, pista.pix_fmt = 160, 90, "yuv420p"
+        for n in range(int(segundos * 10)):
+            imagen = np.full((90, 160, 3), 40 + n % 10 * 20, dtype=np.uint8)
+            destino.mux(pista.encode(av.VideoFrame.from_ndarray(imagen, format="rgb24")))
+        destino.mux(pista.encode(None))
+    return ruta
 
 
 class FuenteYoutubeFalsa:
@@ -377,7 +398,9 @@ class FuenteYoutubeFalsa:
             raise listas_youtube.clasificar_error_lista(str(datos["error"]))
         return datos
 
-    def descargar(self, url: str, destino: Path, al_progreso: AlProgreso) -> Path:
+    def descargar(
+        self, url: str, destino: Path, al_progreso: AlProgreso, video: bool = False
+    ) -> Path:
         """Genera un audio de `duration` s (máx. 60). Claves opcionales de la fixture:
         `error_descarga` (falla al descargar), `error_descarga_una_vez` (falla solo el primer
         intento; lo recuerda con un marcador `<id>.intentado` junto a la fixture),
@@ -397,6 +420,8 @@ class FuenteYoutubeFalsa:
                 raise clasificar_error(str(info["error_descarga_una_vez"]))
         segundos = min(float(info.get("duration") or 3), 60.0)
         destino.mkdir(parents=True, exist_ok=True)
+        if video:
+            return _video_de_prueba(destino / "descarga.video.webm", segundos)
         ruta = destino / "descarga.wav"
         t = np.arange(int(segundos * 44100), dtype=np.float32) / 44100
         sf.write(ruta, (0.3 * np.sin(2 * np.pi * 440 * t)).astype(np.float32), 44100)
@@ -545,6 +570,18 @@ def descargar_youtube(args: dict[str, Any], fuente: FuenteYoutube | None = None)
             raise _sin_espacio_o(e, e) from e
         protocolo.progreso("preparando", None)
         datos = normalizar(ruta, salida, borrar_entrada=True)
+        if args.get("video") is True:
+            musica = _musica_de_la_descarga(fuente)
+            protocolo.progreso("descargando", None)
+            try:
+                imagen = fuente.descargar(
+                    url_canonica(id_video), salida / "fuente", al_progreso, video=True
+                )
+            except OSError as e:
+                raise _sin_espacio_o(e, e) from e
+            datos["video"] = fondo.video_de_cancion(imagen, salida, datos["duracion_ms"])
+        else:
+            musica = _musica_de_la_descarga(fuente)
     except BaseException:
         _borrar_restos(salida)
         raise
@@ -554,6 +591,6 @@ def descargar_youtube(args: dict[str, Any], fuente: FuenteYoutube | None = None)
             **datos,
             "bytes_descargados": bytes_descargados,
             "id_video": id_video,
-            "musica": _musica_de_la_descarga(fuente),
+            "musica": musica,
         }
     )

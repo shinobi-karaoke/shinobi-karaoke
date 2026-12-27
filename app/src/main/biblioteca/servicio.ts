@@ -3,8 +3,10 @@ import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, normalize } from 'node:path'
 import {
   esInstrumental,
+  esVideoTalCual,
   esRutaDeAudio,
   NOMBRES_PASO,
+  OSCURECER_PREDETERMINADO,
   claveTexto,
   crearIndiceCatalogo,
   nombreVisibleGrupo,
@@ -191,6 +193,8 @@ export class ServicioBiblioteca {
       leer: (id) => this.obtener(id),
       actualizar: async (id, mutador) => {
         const previa = this.exigirCancion(id)
+        // Un tema quitaría el video, que es la canción entera (ADR 0037).
+        if (esVideoTalCual(previa)) return
         const candidata = this.validar(mutador(structuredClone(previa)))
         await this.guardar(id, candidata, 0)
       }
@@ -624,6 +628,17 @@ export class ServicioBiblioteca {
     const candidata = structuredClone(this.exigirCancion(id))
     candidata.estado = 'borrador'
     delete candidata.modalidad
+    if (candidata.fuente.tal_cual) {
+      // El video pasa a ser el fondo de una instrumental a la que se le puede poner letra (ADR 0037).
+      delete candidata.fuente.tal_cual
+      if (candidata.estilo.fondo_medio) {
+        candidata.estilo.fondo_medio.oscurecer = OSCURECER_PREDETERMINADO
+      }
+      if (!candidata.letra) {
+        candidata.pasos.letra = { estado: 'pendiente', actualizado: null, error: null }
+        candidata.pasos.edicion = { estado: 'pendiente', actualizado: null, error: null }
+      }
+    }
     return this.guardar(id, candidata, 0)
   }
 
@@ -796,6 +811,7 @@ export class ServicioBiblioteca {
     if ('pistas' in cambio && cambio.pistas !== undefined) c.pistas = structuredClone(cambio.pistas)
     if ('letra' in cambio && cambio.letra !== undefined) c.letra = structuredClone(cambio.letra)
     if (cambio.estilo) c.estilo = structuredClone(cambio.estilo)
+    if (cambio.video) this.aplicarVideo(c, cambio.video)
     if ('preparacion' in cambio) {
       if (cambio.preparacion) c.preparacion = structuredClone(cambio.preparacion)
       else delete c.preparacion
@@ -808,6 +824,36 @@ export class ServicioBiblioteca {
     }
     c.modificada = this.ahora().toISOString()
     return this.validar(c)
+  }
+
+  /** El video entra en el estilo propio de la canción; tal cual, ya no le falta nada (ADR 0037). */
+  private aplicarVideo(c: Cancion, { medio, uso }: NonNullable<CambioCancion['video']>): void {
+    const talCual = uso === 'tal_cual'
+    c.estilo = {
+      ...structuredClone(this.resolver(c).estilo),
+      // Tal cual, las franjas de los lados son negras, como en cualquier reproductor.
+      ...(talCual ? { fondo: { tipo: 'solido' as const, color: '#000000' } } : {}),
+      fondo_medio: {
+        ...medio,
+        ajuste: talCual ? 'ajustar' : 'llenar',
+        x: 0.5,
+        y: 0.5,
+        zoom: 1,
+        oscurecer: talCual ? 0 : OSCURECER_PREDETERMINADO
+      }
+    }
+    c.apariencia = { modo: 'propio' }
+    delete c.fuente.video_pendiente
+    if (!talCual) return
+    c.fuente.tal_cual = true
+    c.estado = 'lista'
+    const hecho = {
+      estado: 'completado' as const,
+      actualizado: this.ahora().toISOString(),
+      error: null
+    }
+    c.pasos.letra = hecho
+    c.pasos.edicion = { ...hecho }
   }
 
   /** Escritura inmediata y confirmada (creación). */

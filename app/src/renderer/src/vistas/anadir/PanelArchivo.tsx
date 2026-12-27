@@ -83,7 +83,8 @@ export function PanelArchivo({
   tipo: tipoAudio,
   alElegir,
   alOcupar,
-  alAtras
+  alAtras,
+  video
 }: PanelArchivoProps) {
   const { ir } = useNavegacion()
   // Lo recuperado de Ajustes (lectura sin consumir: sobrevive a un doble montaje).
@@ -326,10 +327,11 @@ export function PanelArchivo({
     return () => alOcupar(false)
   }, [alOcupar, ocupado])
   const nombreLeido = estado.tipo === 'leido' ? estado.datos.nombre : null
+  const conVideo = estado.tipo === 'leido' && estado.datos.conVideo === true
   useLayoutEffect(() => {
-    alElegir(nombreLeido === null ? null : { nombre: nombreLeido })
+    alElegir(nombreLeido === null ? null : { nombre: nombreLeido, conVideo })
     return () => alElegir(null)
-  }, [alElegir, nombreLeido])
+  }, [alElegir, nombreLeido, conVideo])
   useEffect(() => {
     if (tipo === 'leido') {
       if (paso !== 'datos') return
@@ -357,8 +359,10 @@ export function PanelArchivo({
         iniciales
           ? { cancionId: iniciales.cancionId }
           : tipoAudio === 'instrumental'
-            ? { instrumental: true }
-            : undefined
+            ? { instrumental: true, ...(video ? { video } : {}) }
+            : video
+              ? { video }
+              : undefined
       )
       ref.current.pendiente = null
       olvidarBorrador()

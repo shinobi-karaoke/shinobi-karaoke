@@ -32,6 +32,10 @@ export const metadatosSchema = z.object({
   origen: origenMetadatosSchema.optional().catch(undefined)
 })
 
+/** Qué se hace con el video de una canción: verlo tal cual, o de fondo con la letra encima. */
+export const USOS_VIDEO = ['tal_cual', 'fondo'] as const
+export type UsoVideo = (typeof USOS_VIDEO)[number]
+
 export const fuenteSchema = z.object({
   tipo: z.enum(['archivo', 'youtube']),
   nombre_original: z.string().nullable(),
@@ -46,6 +50,10 @@ export const fuenteSchema = z.object({
    * consta como hecha. Lectura tolerante; las versiones anteriores lo descartan y ven la canción sin pistas.
    */
   instrumental: z.literal(true).optional().catch(undefined),
+  /** Karaoke que ya viene en video (ADR 0037): se ve `estilo.fondo_medio` tal cual, sin letra encima. */
+  tal_cual: z.literal(true).optional().catch(undefined),
+  /** Falta preparar su video, y para qué se quiere (ADR 0037); se borra al completar la fuente. */
+  video_pendiente: z.enum(USOS_VIDEO).optional().catch(undefined),
   /**
    * Importación por lotes (ADR 0026 §2): ruta absoluta del archivo original mientras la fuente no esté
    * completada; main la borra al completarla. Lectura tolerante (0.2.1 la descarta).
@@ -228,6 +236,12 @@ export type EstadoCancion = Cancion['estado']
 /** La canción se añadió como instrumental: no hay voz separada (ADR 0035). */
 export const esInstrumental = (cancion: Pick<Cancion, 'fuente'>): boolean =>
   cancion.fuente.instrumental === true
+
+/** Karaoke en video que se reproduce tal cual; sin su video, es una instrumental más (ADR 0037). */
+export const esVideoTalCual = (cancion: Pick<Cancion, 'fuente' | 'estilo'>): boolean =>
+  esInstrumental(cancion) &&
+  cancion.fuente.tal_cual === true &&
+  cancion.estilo.fondo_medio?.tipo === 'video'
 
 /** Rutas relativas de lo que suena al cantar; `null` si falta separar. `voz` es `null` sin voz separada. */
 export function pistasParaCantar(

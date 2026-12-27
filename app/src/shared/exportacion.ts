@@ -364,6 +364,8 @@ export interface InstantaneaExportacion {
   gananciaDb: number
   /** Existe y se puede leer `voz.flac`. */
   vozDisponible: boolean
+  /** Solo se ve su video, sin título ni letra (ADR 0037). */
+  talCual?: true
 }
 
 export const FASES_EXPORTACION = ['preparando', 'codificando', 'finalizando'] as const
