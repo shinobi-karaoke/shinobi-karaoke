@@ -16,6 +16,7 @@ import {
   sembrarCancion,
   type Equipo
 } from './montajeDePrueba'
+import { LIMITES } from './formato'
 import type { ResultadoImportacionIpc } from '../../shared/ipc'
 import { PaqueteLector } from './zip'
 
@@ -193,14 +194,16 @@ describe('un paquete que no se puede abrir se rechaza entero, sin tocar nada', (
     const e = await nuevo()
     const ruta = join(e.salida, 'bomba.shinobi')
     const entradas: Entrada[] = [{ nombre: 'manifiesto.json', contenido: Buffer.from('{}') }]
-    for (let i = 0; i < 26_000; i++) {
+    for (let i = 0; i < LIMITES.maxEntradas; i++) {
       entradas.push({ nombre: `relleno/${i}.txt`, contenido: Buffer.alloc(0) })
     }
     await escribirZip(ruta, entradas)
     await expect((await leer(e, ruta)).leer()).rejects.toMatchObject({
-      codigo: 'PAQUETE_NO_VALIDO'
+      codigo: 'PAQUETE_NO_VALIDO',
+      message: 'El paquete tiene demasiadas entradas.'
     })
-  })
+    // Escribir tantas entradas lleva unos segundos en una máquina cargada.
+  }, 30_000)
 
   it('un archivo declarado con un tamaño absurdo en el manifiesto: PAQUETE_NO_VALIDO', async () => {
     const e = await nuevo()
