@@ -21,12 +21,8 @@
 }
 
 .logo {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--e-2);
   color: var(--texto-1);
-  font-size: var(--t-subtitulo);
-  font-weight: var(--t-subtitulo-peso);
+  font-size: 1.5rem;
 }
 
 .titulo {

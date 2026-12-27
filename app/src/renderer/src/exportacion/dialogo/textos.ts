@@ -101,9 +101,9 @@ export const EXP = {
     return null
   },
   muestra: 'Muestra',
-  muestraMarca: 'El video lleva la marca «Shinobi Karaoke» en esta esquina.',
+  muestraMarca: 'El video lleva el logo de Shinobi Karaoke en esta esquina.',
   muestraAria:
-    'Muestra del video: la letra con el estilo de la canción y la marca «Shinobi Karaoke» abajo a la derecha.',
+    'Muestra del video: la letra con el estilo de la canción y el logo de Shinobi Karaoke abajo a la derecha.',
   avisoExiste:
     'Ya hay un archivo con este nombre. Se sustituirá solo cuando el video nuevo esté terminado; si cancelas o falla, se conserva.',
   avisoEspacio: (tamano: string, libre: string): string =>

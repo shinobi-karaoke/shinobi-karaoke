@@ -26,7 +26,7 @@ declare global {
 const dosFotogramas = (): Promise<void> =>
   new Promise((resolver) => requestAnimationFrame(() => requestAnimationFrame(() => resolver())))
 
-const FAMILIA_MARCA = 'Atkinson Hyperlegible Next'
+const FAMILIA_INTERFAZ = 'Atkinson Hyperlegible Next'
 
 /**
  * Anfitrión de la ventana offscreen (ADR 0019 §2): main pide el fotograma `n`, se pinta con el
@@ -88,7 +88,7 @@ export function AppExportacion({ api = window.shinobiExportacion }: PropsAppExpo
       await Promise.all(
         [
           `${familia?.peso ?? 700} 32px "${estilo.letra.fuente.familia}"`,
-          `700 32px "${FAMILIA_MARCA}"`
+          `700 32px "${FAMILIA_INTERFAZ}"`
         ].map((fuente) => document.fonts.load(fuente))
       )
       await document.fonts.ready

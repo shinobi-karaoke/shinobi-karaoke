@@ -5,7 +5,6 @@ import {
   Clock,
   Download,
   HardDrive,
-  Mic,
   Wifi,
   type LucideIcon
 } from 'lucide-react'
@@ -14,6 +13,7 @@ import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
 import { BarraProgreso } from '../../componentes/BarraProgreso'
 import { Boton } from '../../componentes/Boton'
 import { Icono } from '../../componentes/Icono'
+import { Logo } from '../../componentes/Logo'
 import { mostrarToast } from '../../componentes/gestorToasts'
 import { infoSoporte } from '../acerca/AcercaDe'
 import { DialogoAcercaDe } from '../acerca/DialogoAcercaDe'
@@ -39,8 +39,7 @@ import { copiarDetalles } from '../../soporte/detalles'
 export function Logotipo() {
   return (
     <div className={estilos.logo}>
-      <Icono icono={Mic} />
-      {PA.nombreApp}
+      <Logo />
     </div>
   )
 }

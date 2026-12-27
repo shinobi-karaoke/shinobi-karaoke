@@ -21,6 +21,7 @@
 
   /* §2.3 Acento y estados */
   --texto-sobre-acento: #ffffff; /* texto blanco del botón primario (§6) */
+  --logo-rojo: #f0434e; /* shuriken del logo (§1.2) */
   --acento: #c8303b;
   --acento-hover: #d13440;
   --acento-pulsado: #b82a35;

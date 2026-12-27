@@ -14,17 +14,13 @@
 .logo {
   display: inline-flex;
   align-items: center;
-  gap: var(--e-2);
   min-height: var(--objetivo-minimo);
   padding: 0 var(--e-2);
   border: 0;
   border-radius: var(--r-s);
   background: transparent;
   color: var(--texto-1);
-  font-size: var(--t-subtitulo);
-  line-height: var(--t-subtitulo-lh);
-  font-weight: var(--t-subtitulo-peso);
-  white-space: nowrap;
+  font-size: 1rem;
 }
 
 .logo:hover {

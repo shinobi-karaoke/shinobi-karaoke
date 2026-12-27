@@ -258,7 +258,7 @@ describe('B0 Comprobando', () => {
 
   it('los primeros 300 ms solo hay logotipo; después título, cuerpo y barra indeterminada', async () => {
     await montarB0()
-    expect(screen.getByText('Shinobi Karaoke')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Shinobi Karaoke' })).toBeInTheDocument()
     expect(screen.queryByRole('heading')).toBeNull()
     expect(screen.queryByRole('progressbar')).toBeNull()
     await act(async () => {

@@ -121,8 +121,9 @@
 }
 
 .marca {
-  font-size: max(32px, 6cqh);
-  color: var(--texto-3);
+  max-width: 80cqw;
+  font-size: max(28px, 6cqh);
+  color: var(--texto-1);
 }
 
 .mensajeEspera {

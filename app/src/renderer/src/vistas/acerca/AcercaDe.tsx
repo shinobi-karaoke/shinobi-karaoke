@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { InfoSistema, TextoLegal } from '@shared/ipc'
 import { hashCorto, identificador, numeroVisible } from '@shared/compilacion'
 import { Boton } from '../../componentes/Boton'
+import { Logo } from '../../componentes/Logo'
 import { mostrarToast } from '../../componentes/gestorToasts'
 import estilos from './acerca.module.css'
 import { BloqueActualizaciones } from './BloqueActualizaciones'
@@ -156,6 +157,7 @@ export function AcercaDe() {
       <h2 id="acerca-titulo" className={estilos.titulo}>
         {T.titulo}
       </h2>
+      <Logo className={estilos.logo} decorativo />
       {info && (
         <>
           <p className={estilos.version}>
