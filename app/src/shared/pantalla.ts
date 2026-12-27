@@ -9,8 +9,18 @@ import { z } from 'zod'
 export const LINEAS_MIN = 2
 export const LINEAS_MAX = 7
 export const PASADAS_MAX = 2
-export const TRANSICIONES_PANTALLA = ['desplazamiento', 'fundido', 'ninguna'] as const
+export const TRANSICIONES_PANTALLA = ['desplazamiento', 'estrofa', 'cascada', 'corriente'] as const
 export type TransicionPantalla = (typeof TRANSICIONES_PANTALLA)[number]
+
+/** Las de antes del 2026-12-27 que se retiraron, y la que ocupa su lugar (ADR 0022, revisión). */
+const RETIRADAS: Record<string, TransicionPantalla> = {
+  fundido: 'desplazamiento',
+  ninguna: 'estrofa'
+}
+const transicionSchema = z.preprocess(
+  (v) => (typeof v === 'string' && Object.hasOwn(RETIRADAS, v) ? RETIRADAS[v] : v),
+  z.enum(TRANSICIONES_PANTALLA)
+)
 
 export const ZONAS_PANTALLA = ['por_parte', 'una'] as const
 export type ZonasPantalla = (typeof ZONAS_PANTALLA)[number]
@@ -42,7 +52,7 @@ export const PANTALLA_PREDETERMINADA: Pantalla = {
 export const pantallaSchema = z.object({
   lineas: z.number().int().min(LINEAS_MIN).max(LINEAS_MAX).catch(PANTALLA_PREDETERMINADA.lineas),
   pasadas: z.number().int().min(0).max(PASADAS_MAX).catch(PANTALLA_PREDETERMINADA.pasadas),
-  transicion: z.enum(TRANSICIONES_PANTALLA).catch(PANTALLA_PREDETERMINADA.transicion),
+  transicion: transicionSchema.catch(PANTALLA_PREDETERMINADA.transicion),
   zonas: z.enum(ZONAS_PANTALLA).optional().catch(undefined)
 })
 
@@ -50,7 +60,7 @@ export const pantallaSchema = z.object({
 export const pantallaEstrictaSchema = z.strictObject({
   lineas: z.number().int().min(LINEAS_MIN).max(LINEAS_MAX),
   pasadas: z.number().int().min(0).max(PASADAS_MAX),
-  transicion: z.enum(TRANSICIONES_PANTALLA),
+  transicion: transicionSchema,
   zonas: z.enum(ZONAS_PANTALLA).optional()
 })
 
@@ -65,10 +75,20 @@ export function pasadasEfectivas(p: Pantalla): number {
 }
 
 export const DURACION_CAMBIO_MS: Record<TransicionPantalla, number> = {
-  desplazamiento: 350,
-  fundido: 250,
-  ninguna: 0
+  desplazamiento: 650,
+  estrofa: 650,
+  cascada: 800,
+  corriente: 650
 }
+/** El cambio empieza antes de que toque cantar, y puede pisar el final de la línea anterior. */
+export const ANTICIPO_CAMBIO_MS = 450
+export const SOLAPE_CAMBIO_MS = 120
+/** «Cascada»: lo que se retrasa cada línea respecto a la de arriba, como fracción del cambio. */
+export const RETRASO_CASCADA = 0.09
+/** Lo que tarda la luz en pasar de una línea a otra en «Estrofa quieta» y «Corriente». */
+export const LUZ_MS = 500
+/** Las opacidades de las zonas no se alargan con el cambio. */
+export const NIVELES_ZONA_MS = 350
 export const RETIRADA_MS = 2000
 export const FUNDIDO_RETIRADA_MS = 400
 export const APARICION_BLOQUE_MS = 250

@@ -1,4 +1,4 @@
-import { normalizarEstilo, type Estilo, type Fondo } from '@shared/estilo'
+import { fondoVisible, type Estilo, type Fondo } from '@shared/estilo'
 import { pasadasEfectivas, type Pantalla } from '@shared/pantalla'
 import { colorDeParte, type Parte } from '@shared/reparto'
 import { aHex, canalesRgb, SUGERIDOS_LETRA } from './colores'
@@ -55,7 +55,7 @@ export function muestrasFondo(fondo: Fondo): string[] {
 
 /** Lo que hay justo detrás de la letra: el fondo o, con fondo de lectura, el fondo oscurecido. */
 function muestrasTrasLetra(estilo: Estilo): string[] {
-  const muestras = muestrasFondo(normalizarEstilo(estilo).fondo)
+  const muestras = muestrasFondo(fondoVisible(estilo))
   const queda = 1 - (estilo.letra.lectura ?? 0)
   return queda === 1 ? muestras : muestras.map((m) => aHex(canalesRgb(m).map((c) => c * queda)))
 }
@@ -305,7 +305,7 @@ function suelo(color: string, muestras: readonly string[]): number {
 
 /** Opacidad mínima que da 3:1 con el fondo del estilo al pintar `color` (el suelo de una zona atenuada). */
 export function sueloDeContraste(estilo: Estilo, color: string = estilo.letra.color): number {
-  return suelo(color, muestrasFondo(normalizarEstilo(estilo).fondo))
+  return suelo(color, muestrasFondo(fondoVisible(estilo)))
 }
 
 /**

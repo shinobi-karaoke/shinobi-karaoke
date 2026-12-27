@@ -1,5 +1,6 @@
 /* ---------- Muestra de tema (sistema-visual, fase 3) ---------- */
 .muestra {
+  position: relative;
   display: inline-grid;
   flex: none;
   place-items: center;
@@ -12,6 +13,9 @@
   line-height: 1;
   text-shadow: 0 0.04em 0.12em rgb(0 0 0 / 55%);
   overflow: hidden;
+}
+.textoMuestra {
+  position: relative;
 }
 .m48 {
   width: 48px;

@@ -3,7 +3,7 @@ import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { EntradaColaSala } from '../../shared/sala'
+import type { EntradaColaSala, VideoSala } from '../../shared/sala'
 import { direccionesLocales, ServicioSala } from './servicio'
 
 let dir: string
@@ -11,6 +11,8 @@ let servicio: ServicioSala
 let pendientes: EntradaColaSala[]
 let codigo: string
 let base: URL
+let descargas: { video: VideoSala; ok(id: string): void; error(e: Error): void }[]
+let disponible: boolean
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'shinobi-sala-'))
@@ -19,6 +21,8 @@ beforeEach(async () => {
   await writeFile(join(dir, 'assets', 'a.js'), '1')
   await writeFile(join(dir, 'secreto.js'), 'no')
   pendientes = []
+  descargas = []
+  disponible = true
   const catalogo = Array.from({ length: 8 }, (_, i) => ({
     id: `c${i}`,
     titulo: `Tema ${i}`,
@@ -46,6 +50,21 @@ beforeEach(async () => {
       },
       quitar: async (id) => {
         pendientes = pendientes.filter((e) => e.id !== id)
+      },
+      youtube: {
+        disponible: () => disponible,
+        buscar: async (texto) => {
+          if (texto === 'falla') throw new Error('red')
+          return ['aaaaaaaaaaa', 'bbbbbbbbbbb'].map((id) => ({
+            id,
+            titulo: `${texto} ${id[0]}`,
+            canal: 'Canal',
+            duracionMs: 1000,
+            miniatura: null
+          }))
+        },
+        preparar: (video) =>
+          new Promise<string>((ok, error) => descargas.push({ video, ok, error }))
       }
     }
   })
@@ -111,6 +130,57 @@ describe('sala en red local (ADR 0038)', () => {
     )
     expect(rs.filter((r) => r.estado === 200)).toHaveLength(5)
     expect(rs.find((r) => r.estado !== 200)?.datos.error).toBe('LIMITE')
+  })
+
+  it('un karaoke de YouTube se descarga y entra solo en la cola con quien lo pidió', async () => {
+    const ana = await entrar('Ana')
+    const videoId = 'aaaaaaaaaaa'
+    // Solo se puede pedir lo que salió en una búsqueda de la sala.
+    expect((await llamar('/api/pedir-video', ana, { videoId })).datos.error).toBe(
+      'CANCION_NO_DISPONIBLE'
+    )
+    expect((await llamar('/api/buscar', ana, { texto: 'triste' })).datos).toHaveLength(2)
+    expect((await llamar('/api/pedir-video', ana, { videoId })).datos.resultado).toBe('preparando')
+    expect((await llamar('/api/estado', ana)).datos.preparando).toMatchObject([
+      { titulo: 'triste a', fallo: false }
+    ])
+    expect(servicio.estado()!.preparando).toMatchObject([{ titulo: 'triste a', nombre: 'Ana' }])
+    expect(pendientes).toEqual([])
+    descargas[0]!.ok('c3')
+    await expect.poll(() => pendientes).toMatchObject([{ titulo: 'Tema 3', canta: 'Ana' }])
+    await expect.poll(async () => (await llamar('/api/estado', ana)).datos.preparando).toEqual([])
+  })
+
+  it('YouTube: aprobar antes, fallo, retirar, apagarlo y sin aviso aceptado', async () => {
+    const ana = await entrar('Ana')
+    await llamar('/api/buscar', ana, { texto: 'x' })
+    servicio.configurar({ modo: 'aprobar' })
+    const videoId = 'bbbbbbbbbbb'
+    expect((await llamar('/api/pedir-video', ana, { videoId })).datos.resultado).toBe('esperando')
+    expect(descargas).toHaveLength(0)
+    await servicio.resolver(servicio.estado()!.peticiones[0]!.id, true)
+    expect(descargas).toHaveLength(1)
+    descargas[0]!.error(new Error('no'))
+    await expect
+      .poll(async () => (await llamar('/api/estado', ana)).datos.preparando[0]?.fallo)
+      .toBe(true)
+    const { id } = (await llamar('/api/estado', ana)).datos.preparando[0]
+    expect((await llamar('/api/retirar', ana, { id })).estado).toBe(200)
+    // Retirada mientras se descarga: no llega a la cola.
+    servicio.configurar({ modo: 'directo' })
+    await llamar('/api/pedir-video', ana, { videoId })
+    const otra = (await llamar('/api/estado', ana)).datos.preparando[0].id
+    await llamar('/api/retirar', ana, { id: otra })
+    descargas[1]!.ok('c1')
+    await new Promise((r) => setTimeout(r, 30))
+    expect(pendientes).toEqual([])
+    expect((await llamar('/api/buscar', ana, { texto: 'falla' })).datos.error).toBe(
+      'BUSQUEDA_FALLIDA'
+    )
+    servicio.configurar({ youtube: false })
+    expect((await llamar('/api/pedir-video', ana, { videoId })).datos.error).toBe('SIN_YOUTUBE')
+    disponible = false
+    expect(servicio.estado()!.youtube).toBeNull()
   })
 
   it('sin token no se ve nada, y diez códigos fallidos bloquean', async () => {

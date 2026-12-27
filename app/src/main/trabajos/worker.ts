@@ -61,7 +61,11 @@ export function resolverLanzador(
   const venv = join(o.datos, 'runtime', 'venv')
   const python =
     o.plataforma === 'win32' ? join(venv, 'Scripts', 'python.exe') : join(venv, 'bin', 'python')
-  const env: Record<string, string> = { PYTHONDONTWRITEBYTECODE: '1' }
+  // El código compilado se guarda fuera del paquete, que no se puede tocar (ADR 0012 §5). Sin guardarlo,
+  // cada orden al worker lo compila otra vez.
+  const env: Record<string, string> = {
+    PYTHONPYCACHEPREFIX: join(o.datos, 'runtime', 'pycache')
+  }
   if (o.rutaCodigoWorker) env.PYTHONPATH = o.rutaCodigoWorker
   if (o.envBase) {
     const win = o.plataforma === 'win32'

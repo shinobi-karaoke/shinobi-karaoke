@@ -22,6 +22,7 @@ import {
   type UsoVideo,
   type ValoresDatosIpc
 } from '../../shared'
+import type { VideoSala } from '../../shared/sala'
 import { cambioPorVideo } from '../fondos/servicio'
 import { buscarAudio } from '../biblioteca/audio'
 import type { CambioCancion, DatosNuevaCancion, ResumenCancion } from '../biblioteca'
@@ -375,6 +376,47 @@ export class ServicioYoutube {
     }
     const { controlador, cerrar } = await this.abrirLectura()
     try {
+      return await this.buscarCon(texto, controlador)
+    } finally {
+      cerrar()
+    }
+  }
+
+  /** Como `buscar`, sin cancelar lo que esté consultando quien usa la app. */
+  buscarParaSala(texto: string): Promise<ResultadoBusquedaIpc[]> {
+    return this.buscarCon(texto, new AbortController())
+  }
+
+  /** Un karaoke en video pedido desde la sala: se ve tal cual y queda listo al descargarse. */
+  crearKaraoke(video: VideoSala): Promise<ResumenCancion> {
+    const analisis = analizarUrlYoutube(`https://www.youtube.com/watch?v=${video.id}`)
+    if (!analisis.ok) throw new ErrorYoutube('URL_NO_VALIDA', 'El enlace no es de un vídeo.')
+    return this.crear(
+      {
+        idVideo: video.id,
+        urlCanonica: analisis.urlCanonica,
+        miniatura: video.miniatura
+          ? Buffer.from(video.miniatura.slice(video.miniatura.indexOf(',') + 1), 'base64')
+          : null
+      },
+      {
+        titulo: video.titulo.trim() || video.id,
+        artista: video.canal.trim(),
+        album: null,
+        duracion_ms: Math.max(1, video.duracionMs),
+        // Provisionales: los datos de música de la descarga los pueden mejorar.
+        origen: { titulo: 'nombre', artista: 'nombre' }
+      },
+      true,
+      'tal_cual'
+    )
+  }
+
+  private async buscarCon(
+    texto: string,
+    controlador: AbortController
+  ): Promise<ResultadoBusquedaIpc[]> {
+    try {
       const bruto = await this.leer('buscar-youtube', { texto }, controlador, randomUUID())
       if (controlador.signal.aborted) throw new ErrorYoutube('CANCELADO', 'Consulta cancelada.')
       const r = resultadoBuscarYoutubeSchema.safeParse(bruto)
@@ -391,8 +433,6 @@ export class ServicioYoutube {
       }))
     } catch (e) {
       throw this.aErrorYoutube(e, 'buscar-youtube')
-    } finally {
-      cerrar()
     }
   }
 

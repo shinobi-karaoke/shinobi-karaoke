@@ -19,18 +19,61 @@ interface Props {
   estatico: boolean
 }
 
+const encuadreDe = (medio: FondoMedio): CSSProperties => ({
+  objectFit: medio.ajuste === 'llenar' ? 'cover' : 'contain',
+  objectPosition: `${medio.x * 100}% ${medio.y * 100}%`,
+  transformOrigin: `${medio.x * 100}% ${medio.y * 100}%`,
+  transform: medio.zoom === 1 ? undefined : `scale(${medio.zoom})`,
+  filter: medio.oscurecer ? `brightness(${1 - medio.oscurecer})` : undefined
+})
+
+/** El medio en pequeño y quieto, para muestras y tarjetas: la imagen o el principio del video. */
+export function MiniaturaFondo({ medio }: { medio: FondoMedio | undefined }) {
+  const lugar = useRef<HTMLSpanElement>(null)
+  // El video solo se abre al verse: el navegador admite pocos a la vez.
+  const [visto, setVisto] = useState(() => typeof IntersectionObserver === 'undefined')
+  const [fallido, setFallido] = useState<string | null>(null)
+  const esperar = medio?.tipo === 'video' && !visto
+  useEffect(() => {
+    if (!esperar || !lugar.current) return
+    const o = new IntersectionObserver((e) => {
+      if (e.some((x) => x.isIntersecting)) setVisto(true)
+    })
+    o.observe(lugar.current)
+    return () => o.disconnect()
+  }, [esperar])
+  if (!medio || fallido === medio.id) return null
+  const comunes = {
+    className: estilos.medio,
+    style: encuadreDe(medio),
+    'data-miniatura-fondo': '',
+    onError: () => setFallido(medio.id)
+  }
+  return (
+    <span ref={lugar} className={estilos.miniaturaFondo} aria-hidden="true">
+      {medio.tipo === 'imagen' ? (
+        <img {...comunes} src={urlDeMedio(medio)} alt="" loading="lazy" decoding="async" />
+      ) : (
+        visto && (
+          <video
+            {...comunes}
+            src={`${urlDeMedio(medio)}#t=0.1`}
+            muted
+            playsInline
+            preload="metadata"
+          />
+        )
+      )}
+    </span>
+  )
+}
+
 /** Imagen o video detrás de la letra (ADR 0036). Si no carga, deja ver el color o degradado. */
 export function CapaFondo(props: Props) {
   const { medio } = props
   const [fallido, setFallido] = useState<string | null>(null)
   if (fallido === medio.id) return null
-  const encuadre: CSSProperties = {
-    objectFit: medio.ajuste === 'llenar' ? 'cover' : 'contain',
-    objectPosition: `${medio.x * 100}% ${medio.y * 100}%`,
-    transformOrigin: `${medio.x * 100}% ${medio.y * 100}%`,
-    transform: medio.zoom === 1 ? undefined : `scale(${medio.zoom})`,
-    filter: medio.oscurecer ? `brightness(${1 - medio.oscurecer})` : undefined
-  }
+  const encuadre = encuadreDe(medio)
   const alFallar = (): void => setFallido(medio.id)
   return medio.tipo === 'imagen' ? (
     <img

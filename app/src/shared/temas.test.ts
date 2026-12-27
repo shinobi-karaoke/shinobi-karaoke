@@ -465,7 +465,7 @@ describe('estilosIguales y pantalla (0287)', () => {
 })
 
 describe('reemplazo_pantalla (ADR 0022 §1)', () => {
-  const pantalla: Pantalla = { lineas: 3, pasadas: 0, transicion: 'fundido' }
+  const pantalla: Pantalla = { lineas: 3, pasadas: 0, transicion: 'cascada' }
   const A = idDePrueba(1)
   const indice = crearIndiceCatalogo(
     catalogoDePrueba({ predeterminado: A, temas: [temaDePrueba({ id: A, nombre: 'A' })] })
@@ -519,9 +519,9 @@ describe('reemplazo_pantalla (ADR 0022 §1)', () => {
   it('lectura tolerante: campos inválidos caen a su valor por defecto', () => {
     const r = aparienciaSchema.parse({
       modo: 'heredar',
-      reemplazo_pantalla: { lineas: 40, pasadas: 1, transicion: 'ninguna' }
+      reemplazo_pantalla: { lineas: 40, pasadas: 1, transicion: 'estrofa' }
     })
-    expect(r.reemplazo_pantalla).toEqual({ lineas: 5, pasadas: 1, transicion: 'ninguna' })
+    expect(r.reemplazo_pantalla).toEqual({ lineas: 5, pasadas: 1, transicion: 'estrofa' })
     expect(
       aparienciaSchema.parse({ modo: 'heredar', reemplazo_pantalla: 7 }).reemplazo_pantalla
     ).toBeUndefined()

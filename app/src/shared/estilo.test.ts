@@ -195,7 +195,7 @@ describe('estilo.pantalla y colores_partes (ADR 0022 §1)', () => {
   it('conserva pantalla; un valor suelto inválido no daña el estilo y uno entero ilegible se descarta', () => {
     const e = {
       ...estiloPredeterminado(),
-      pantalla: { lineas: 7, pasadas: 2, transicion: 'fundido' }
+      pantalla: { lineas: 7, pasadas: 2, transicion: 'cascada' }
     }
     expect(estiloSchema.parse(e).pantalla).toEqual(e.pantalla)
     expect(estiloSchema.parse({ ...e, pantalla: { ...e.pantalla, lineas: 99 } }).pantalla).toEqual({

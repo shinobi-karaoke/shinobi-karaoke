@@ -14,6 +14,16 @@ export const SALA = {
   buscar: 'Buscar por título o artista',
   sinCanciones: 'Todavía no hay canciones listas en la biblioteca.',
   sinResultados: 'No hay canciones con ese texto.',
+  youtube: 'YouTube',
+  buscarVideo: 'Canción o artista',
+  buscarYa: 'Buscar',
+  buscando: 'Buscando…',
+  youtubeAyuda:
+    'Busca un karaoke en YouTube. Se descarga en el equipo de la fiesta y entra solo en la cola.',
+  sinVideos: 'No encontramos karaokes con ese texto.',
+  preparandoVideo: (titulo: string) => `Descargando «${titulo}». Entrará en la cola al terminar.`,
+  preparando: 'Descargando',
+  fallo: 'No se pudo descargar. Prueba con otro video.',
   pedir: 'Pedir',
   pedirDe: (titulo: string) => `Pedir «${titulo}»`,
   pedida: (titulo: string) => `«${titulo}» está en la cola.`,
@@ -42,6 +52,9 @@ export const ERROR_SALA: Record<CodigoErrorSala, string> = {
   CANCION_NO_DISPONIBLE: 'Esa canción ya no está disponible.',
   NO_ENCONTRADA: 'Esa canción ya no está en la cola.',
   COLA_LLENA: 'La cola está llena.',
+  SIN_YOUTUBE: 'Ahora no se pueden pedir karaokes de YouTube.',
+  OCUPADO: 'Hay otras búsquedas en marcha. Vuelve a intentarlo en unos segundos.',
+  BUSQUEDA_FALLIDA: 'No se pudo buscar en YouTube. Vuelve a intentarlo.',
   NO_VALIDO: 'Algo salió mal. Vuelve a intentarlo.'
 }
 
@@ -67,9 +80,15 @@ export const ORG = {
   sinRed: 'Este equipo no está conectado a ninguna red. Conéctalo y vuelve a abrir la sala.',
   direccion: 'Dirección',
   noEntra:
-    '¿No abre en el celular? Comprueba que está en la misma wifi. Algunas redes de invitados, hoteles o empresas no dejan que los equipos se vean.',
+    '¿No abre en el celular? Comprueba que está en la misma wifi. Si el navegador pide permiso para conectarse a dispositivos cercanos, acéptalo. Algunas redes de invitados, hoteles o empresas no dejan que los equipos se vean.',
   aprobar: 'Aprobar cada canción antes de que entre en la cola',
   acepta: 'Aceptar canciones',
+  youtube: 'Dejar pedir karaokes de YouTube',
+  youtubeAyuda:
+    'Se descargan en este equipo, ocupan espacio y se quedan en tu biblioteca. Hasta 15 minutos por video.',
+  youtubeSinAviso:
+    'Para que puedan pedir karaokes de YouTube, acepta antes su aviso en «Añadir canción».',
+  preparando: 'Descargando de YouTube',
   peticiones: 'Por aprobar',
   aceptarDe: (t: string, n: string) => `Aceptar «${t}» de ${n}`,
   rechazarDe: (t: string, n: string) => `Rechazar «${t}» de ${n}`,

@@ -5,10 +5,13 @@ import {
   ERRORES_SALA,
   estadoInvitadoSchema,
   MAX_NOMBRE,
+  MAX_TEXTO_BUSQUEDA,
   normalizarCodigo,
   type CancionSala,
   type CodigoErrorSala,
-  type EstadoInvitado
+  type EstadoInvitado,
+  type VideoSala,
+  videoSalaSchema
 } from '@shared/sala'
 import { Logo } from '../componentes/Logo'
 import { ERROR_SALA, SALA } from './textos'
@@ -156,11 +159,16 @@ function Entrar({ aviso, alEntrar }: { aviso: string | null; alEntrar(token: str
   )
 }
 
+const minutos = (ms: number): string =>
+  `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
+
 function Dentro({ token, alSalir }: { token: string; alSalir(): void }) {
   const [estado, setEstado] = useState<EstadoInvitado | null>(null)
   const [canciones, setCanciones] = useState<CancionSala[] | null>(null)
-  const [pestana, setPestana] = useState<'canciones' | 'cola'>('canciones')
+  const [pestana, setPestana] = useState<'canciones' | 'youtube' | 'cola'>('canciones')
   const [texto, setTexto] = useState('')
+  const [textoVideo, setTextoVideo] = useState('')
+  const [videos, setVideos] = useState<VideoSala[] | null>(null)
   const [conexion, setConexion] = useState(true)
   const [mensaje, setMensaje] = useState<{ texto: string; error: boolean } | null>(null)
   const [ocupada, setOcupada] = useState<string | null>(null)
@@ -233,6 +241,20 @@ function Dentro({ token, alSalir }: { token: string; alSalir(): void }) {
       const r = (await llamar('pedir', token, { cancionId: c.id })) as { resultado: string }
       return r.resultado === 'esperando' ? SALA.enviada(c.titulo) : SALA.pedida(c.titulo)
     })
+  const buscarVideos = (e: FormEvent) => {
+    e.preventDefault()
+    const buscado = textoVideo.trim()
+    if (!buscado) return
+    void hacer('buscar', async () => {
+      setVideos(videoSalaSchema.array().parse(await llamar('buscar', token, { texto: buscado })))
+      return null
+    })
+  }
+  const pedirVideo = (v: VideoSala) =>
+    void hacer(v.id, async () => {
+      const r = (await llamar('pedir-video', token, { videoId: v.id })) as { resultado: string }
+      return r.resultado === 'esperando' ? SALA.enviada(v.titulo) : SALA.preparandoVideo(v.titulo)
+    })
   const retirar = (id: string) =>
     void hacer(id, async () => {
       await llamar('retirar', token, { id })
@@ -246,7 +268,9 @@ function Dentro({ token, alSalir }: { token: string; alSalir(): void }) {
       </main>
     )
   }
-  const total = estado.cola.length + estado.esperando.length
+  const total = estado.cola.length + estado.esperando.length + estado.preparando.length
+  // Si quien organiza lo apaga, la pestaña desaparece.
+  const vista = pestana === 'youtube' && !estado.youtube ? 'canciones' : pestana
   const fila = (
     e: { id: string; titulo: string; artista: string; canta?: string; mia?: boolean },
     quitable: boolean
@@ -281,16 +305,67 @@ function Dentro({ token, alSalir }: { token: string; alSalir(): void }) {
       <div className={estilos.pestanas} role="group" aria-label={SALA.titulo}>
         <button
           type="button"
-          aria-pressed={pestana === 'canciones'}
+          aria-pressed={vista === 'canciones'}
           onClick={() => setPestana('canciones')}
         >
           {SALA.canciones}
         </button>
-        <button type="button" aria-pressed={pestana === 'cola'} onClick={() => setPestana('cola')}>
+        {estado.youtube && (
+          <button
+            type="button"
+            aria-pressed={vista === 'youtube'}
+            onClick={() => setPestana('youtube')}
+          >
+            {SALA.youtube}
+          </button>
+        )}
+        <button type="button" aria-pressed={vista === 'cola'} onClick={() => setPestana('cola')}>
           {SALA.cola} · {total}
         </button>
       </div>
-      {pestana === 'canciones' ? (
+      {vista === 'youtube' ? (
+        <>
+          <form className={estilos.busquedaVideo} role="search" onSubmit={buscarVideos}>
+            <input
+              type="search"
+              className={estilos.buscador}
+              value={textoVideo}
+              maxLength={MAX_TEXTO_BUSQUEDA}
+              placeholder={SALA.buscarVideo}
+              aria-label={SALA.buscarVideo}
+              onChange={(e) => setTextoVideo(e.target.value)}
+            />
+            <button type="submit" className={estilos.primario} disabled={ocupada !== null}>
+              {ocupada === 'buscar' ? SALA.buscando : SALA.buscarYa}
+            </button>
+          </form>
+          <p className={estilos.nota}>
+            {videos?.length === 0 ? SALA.sinVideos : SALA.youtubeAyuda}
+          </p>
+          <ul className={estilos.lista}>
+            {videos?.map((v) => (
+              <li key={v.id}>
+                {v.miniatura && <img className={estilos.miniatura} src={v.miniatura} alt="" />}
+                <span className={estilos.textos}>
+                  <strong>{v.titulo}</strong>
+                  <span>
+                    {v.canal} · {minutos(v.duracionMs)}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className={estilos.primario}
+                  disabled={!estado.acepta || ocupada !== null}
+                  aria-label={SALA.pedirDe(v.titulo)}
+                  onClick={() => pedirVideo(v)}
+                >
+                  {SALA.pedir}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : vista === 'canciones' ? (
         <>
           <input
             type="search"
@@ -331,6 +406,19 @@ function Dentro({ token, alSalir }: { token: string; alSalir(): void }) {
             <section>
               <h2 className="t-pequeno">{SALA.suena}</h2>
               <ul className={estilos.lista}>{fila(estado.suena, false)}</ul>
+            </section>
+          )}
+          {estado.preparando.length > 0 && (
+            <section>
+              <h2 className="t-pequeno">{SALA.preparando}</h2>
+              <ul className={estilos.lista}>
+                {estado.preparando.map((p) =>
+                  fila(
+                    { id: p.id, titulo: p.titulo, artista: p.fallo ? SALA.fallo : '', mia: true },
+                    true
+                  )
+                )}
+              </ul>
             </section>
           )}
           {estado.esperando.length > 0 && (

@@ -2,9 +2,10 @@ import { zonasEfectivas, type Pantalla, type TransicionPantalla } from '@shared/
 
 /** Textos de «Letra en pantalla» (spec 06 · Feature 1, claves `edi.pantalla.*`). */
 const CAMBIO: Record<TransicionPantalla, string> = {
-  desplazamiento: 'desplazamiento',
-  fundido: 'fundido',
-  ninguna: 'sin animación'
+  desplazamiento: 'deslizar suave',
+  estrofa: 'estrofa quieta',
+  cascada: 'cascada',
+  corriente: 'corriente'
 }
 
 export const T_PANTALLA = {
@@ -18,12 +19,21 @@ export const T_PANTALLA = {
   minimo2: 'Dos líneas ya cantadas: disponible con 6 o 7 líneas.',
   cambio: 'Cambio de línea',
   opciones: {
-    desplazamiento: ['Desplazamiento', 'Todas las líneas suben un puesto.'],
-    fundido: ['Fundido', 'Cada línea se funde hacia su nuevo sitio, con menos movimiento.'],
-    ninguna: ['Sin animación', 'Las líneas cambian de golpe.']
+    desplazamiento: [
+      'Deslizar suave',
+      'Las líneas suben despacio, un poco antes de que toque cantar.'
+    ],
+    estrofa: [
+      'Estrofa quieta',
+      'Las líneas no se mueven: avanza el color y, al acabar, cambia la página.'
+    ],
+    cascada: ['Cascada', 'Como «Deslizar suave», pero cada línea sigue a la de arriba.'],
+    corriente: ['Corriente', 'La letra sube todo el tiempo y la luz pasa de una línea a otra.']
   } as Record<TransicionPantalla, [string, string]>,
+  pasadasEstrofa: 'Con «Estrofa quieta» se ve la página entera: «Líneas ya cantadas» no se aplica.',
   /** `p` = ya cantadas que se ven de verdad. */
   resumen: (p: Pantalla, pasadas: number): string => {
+    if (p.transicion === 'estrofa') return `Se ven páginas de hasta ${p.lineas} líneas.`
     const futuras = p.lineas - 1 - pasadas
     const cantadas = pasadas === 0 ? '' : pasadas === 1 ? ', 1 ya cantada' : ', 2 ya cantadas'
     const siguientes = futuras === 1 ? 'la siguiente' : `las ${futuras} siguientes`
@@ -31,7 +41,12 @@ export const T_PANTALLA = {
   },
   /** `voces`: la canción tiene reparto; el resumen añade « · en zonas» o « · en un bloque». */
   resumenCorto: (p: Pantalla, pasadas: number, voces = false): string => {
-    const cantadas = pasadas === 0 ? '' : pasadas === 1 ? ' · 1 ya cantada' : ' · 2 ya cantadas'
+    const cantadas =
+      pasadas === 0 || p.transicion === 'estrofa'
+        ? ''
+        : pasadas === 1
+          ? ' · 1 ya cantada'
+          : ' · 2 ya cantadas'
     const sufijo = !voces ? '' : zonasEfectivas(p) === 'una' ? ' · en un bloque' : ' · en zonas'
     return `${p.lineas} líneas${cantadas} · ${CAMBIO[p.transicion]}${sufijo}`
   },
@@ -49,7 +64,7 @@ export const T_PANTALLA = {
   zonas:
     'Esta canción tiene varias voces: cada una se ve en su zona, con su línea y la siguiente. «Líneas a la vez» y «Líneas ya cantadas» no se aplican; «Cambio de línea» sí.',
   reducido:
-    'Tu sistema pide reducir el movimiento: en este equipo las líneas cambiarán sin animación.',
+    'Tu sistema pide reducir el movimiento: en este equipo las líneas cambiarán sin moverse.',
   origen: (procedencia: string, tema: string | null): string =>
     procedencia === 'incluido'
       ? 'Del estilo incluido de Shinobi Karaoke'

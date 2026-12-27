@@ -185,7 +185,9 @@ export function SeccionPantalla({
           onCambio={(v) => control.cambiar({ ...pantalla, pasadas: Number(v) }, `pasadas.${v}`)}
         />
       </div>
-      <p className={estilos.nota}>{T.pasadasAyuda}</p>
+      <p className={estilos.nota}>
+        {pantalla.transicion === 'estrofa' ? T.pasadasEstrofa : T.pasadasAyuda}
+      </p>
       {control.varias && zonasEfectivas(pantalla) === 'por_parte' && (
         <p className={`${estilos.nota} ${estilosPantalla.motivo}`}>
           <Icono icono={Info} tamano={16} />

@@ -87,21 +87,21 @@ describe('SeccionPantalla', () => {
     expect(c.cambiar).not.toHaveBeenCalled()
   })
 
-  it('«Cambio de línea»: los tres radios con su ayuda', () => {
+  it('«Cambio de línea»: los cuatro radios con su ayuda', () => {
     const c = control()
     montar(c)
-    fireEvent.click(screen.getByRole('radio', { name: /^Fundido/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /^Cascada/ }))
     expect(c.cambiar).toHaveBeenCalledWith(
-      { ...PANTALLA_PREDETERMINADA, transicion: 'fundido' },
-      'cambio.fundido'
+      { ...PANTALLA_PREDETERMINADA, transicion: 'cascada' },
+      'cambio.cascada'
     )
-    expect(screen.getByText(T.opciones.ninguna[1])).toBeVisible()
+    expect(screen.getByText(T.opciones.estrofa[1])).toBeVisible()
   })
 
   it('D1: resumen con procedencia y «Cambiar solo en esta canción»; con bloque propio, «Usar la del tema»', () => {
     const c = control({ resumen: true })
     const v = montar(c)
-    expect(screen.getByText('5 líneas · 1 ya cantada · desplazamiento')).toBeVisible()
+    expect(screen.getByText('5 líneas · 1 ya cantada · deslizar suave')).toBeVisible()
     expect(screen.getByText('Del tema «Noche ninja»')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: T.soloCancion }))
     expect(c.cambiarSoloCancion).toHaveBeenCalled()
@@ -240,7 +240,7 @@ describe('«Varias voces» (0363, C1-E25)', () => {
 
   it('el resumen de D1/D4 añade « · en zonas» o « · en un bloque» solo con reparto', () => {
     const v = montar(control({ resumen: true, varias: true }))
-    expect(screen.getByText(/5 líneas · 1 ya cantada · desplazamiento · en zonas/)).toBeVisible()
+    expect(screen.getByText(/5 líneas · 1 ya cantada · deslizar suave · en zonas/)).toBeVisible()
     v.unmount()
     const w = montar(
       control({

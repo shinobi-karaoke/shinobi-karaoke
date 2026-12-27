@@ -28,6 +28,8 @@ PLAZO_MINIATURA_S = 10
 VARIABLE_DOBLE = "SHINOBI_YTDLP_FALSO"
 #: Solo la imagen, sin mezclar (no hay ffmpeg): el audio se descarga aparte.
 FORMATO_VIDEO = "bestvideo[height<=1080]/best[height<=1080]/bestvideo"
+#: Para la vista previa no hacen falta el reproductor ni las listas de fragmentos.
+_SOLO_DATOS = {"youtube": {"player_skip": ["js"], "skip": ["hls", "dash", "translated_subs"]}}
 
 _ID_VIDEO = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _HOSTS_YOUTUBE = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
@@ -250,11 +252,22 @@ class FuenteYoutubeReal:
         return opciones
 
     def info(self, url: str) -> dict[str, Any]:
+        """Primero sin resolver las direcciones de descarga, que es lo que más tarda.
+
+        Si así no basta (o falla), se repite completa: el error que cuenta es el de la segunda.
+        """
+        try:
+            return self._info(url, extractor_args=_SOLO_DATOS)
+        except ErrorWorker as e:
+            protocolo.log("debug", f"Consulta rápida sin resultado: {e.codigo}")
+        return self._info(url)
+
+    def _info(self, url: str, **extra: Any) -> dict[str, Any]:
         from yt_dlp import YoutubeDL
         from yt_dlp.utils import DownloadError, ExtractorError
 
         try:
-            with YoutubeDL(self._opciones(skip_download=True)) as ydl:
+            with YoutubeDL(self._opciones(skip_download=True, **extra)) as ydl:
                 datos = ydl.extract_info(url, download=False)
                 if datos is None:
                     raise ErrorWorker("VIDEO_NO_DISPONIBLE", "El vídeo no está disponible")

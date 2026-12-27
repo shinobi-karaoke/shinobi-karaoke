@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CircleCheck, Info, Plus, TriangleAlert, X } from 'lucide-react'
-import type { Estilo, Fondo } from '@shared/estilo'
+import { fondoVisible, OSCURECER_MAX, oscurecerDe, type Estilo, type Fondo } from '@shared/estilo'
+import { Deslizador } from '../../componentes/Deslizador'
 import type { Letra } from '@shared/letra'
 import { colorDeParte, type Parte } from '@shared/reparto'
 import { Boton } from '../../componentes/Boton'
@@ -24,6 +25,7 @@ import {
   type AvisoParte,
   type EvaluacionContraste
 } from '../../karaoke/contraste'
+import { MiniaturaFondo } from '../../karaoke/CapaFondo'
 import { fondoCss } from '../../karaoke/estiloCss'
 import { buscarFuente } from '@shared/fuentes'
 import { ofreceEditarTema, puedeEditarTema, SeccionTema, type ControlTema } from './SeccionTema'
@@ -134,9 +136,11 @@ function ResumenSoloLectura({
         <dd>
           <span
             className={estilos.muestraFondo}
-            style={{ background: fondoCss(fondo) }}
+            style={{ background: fondoCss(fondoVisible(estilo)) }}
             aria-hidden="true"
-          />
+          >
+            <MiniaturaFondo medio={estilo.fondo_medio} />
+          </span>
           {resumenFondo(fondo)}
           {estilo.fondo_medio && ` ${T_MEDIO.resumen[estilo.fondo_medio.tipo]}`}
         </dd>
@@ -435,6 +439,23 @@ function PanelEstiloActivo({
                   alCambiar={(nuevo, clave, agrupar) => cambiarFondo(nuevo, clave, agrupar)}
                 />
               </>
+            )}
+            {!estilo.fondo_medio && (
+              <div className={estilos.filaMedio}>
+                <span aria-hidden="true">{T_MEDIO.oscurecer}</span>
+                <Deslizador
+                  etiqueta={T_MEDIO.oscurecer}
+                  valor={oscurecerDe(estilo)}
+                  min={0}
+                  max={OSCURECER_MAX}
+                  textoValor={`${Math.round(oscurecerDe(estilo) * 100)} %`}
+                  alCambiar={(v) => {
+                    if (!inactivo)
+                      alCambiar({ ...estilo, oscurecer: Math.round(v * 100) / 100 }, 'oscurecer')
+                  }}
+                />
+                <span aria-hidden="true">{Math.round(oscurecerDe(estilo) * 100)} %</span>
+              </div>
             )}
             <SeccionFondoMedio
               medio={estilo.fondo_medio}

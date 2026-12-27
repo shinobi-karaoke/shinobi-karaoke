@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { letra, linea } from '@shared/__fixtures__'
-import { estiloPredeterminado, normalizarEstilo } from '@shared/estilo'
+import { fondoVisible, estiloPredeterminado, normalizarEstilo } from '@shared/estilo'
 import { fondoCssEn } from './estiloCss'
 import { PantallaLetra } from './PantallaLetra'
 import estilos from './pantallaLetra.module.css'
@@ -401,7 +401,7 @@ it('E1: con tiempo fijo no usa requestAnimationFrame y pinta fondo, barrido y en
   expect(actual.dataset.naceMs).toBeUndefined()
   expect(container.querySelectorAll('[data-nace-ms]')).toHaveLength(0)
   expect(fondoDe(container)).toBe(
-    fondoCssEn(normalizarEstilo(estiloFase5(true)).fondo, 3000, { estatico: false })
+    fondoCssEn(fondoVisible(normalizarEstilo(estiloFase5(true))), 3000, { estatico: false })
   )
 })
 
@@ -512,7 +512,7 @@ describe('Feature 1: puestos', () => {
   )
 
   it('R23: el instante fijo y el reproductor pintan lo mismo, también a mitad de un cambio', () => {
-    for (const transicion of ['desplazamiento', 'fundido'] as const) {
+    for (const transicion of ['desplazamiento', 'estrofa', 'cascada', 'corriente'] as const) {
       const estilo = estiloCon({ transicion })
       const fijo = render(fijoCon(5150, { estilo }))
       const esperado = vars(fijo.container)
@@ -531,22 +531,6 @@ describe('Feature 1: puestos', () => {
       expect(vars(vivo.container)).toEqual(esperado)
       vivo.unmount()
     }
-  })
-
-  it('«Fundido»: las copias solo existen mientras dura el cambio', () => {
-    const estilo = estiloCon({ transicion: 'fundido' })
-    const copias = (t: number) => {
-      const v = render(fijoCon(t, { estilo }))
-      const n = v.container.querySelectorAll('[data-copia=saliente]').length
-      const entrantes = v.container.querySelectorAll('[data-copia=entrante]').length
-      v.unmount()
-      return [n, entrantes]
-    }
-    const [salientes, entrantes] = copias(5100)
-    expect(salientes).toBeGreaterThan(0)
-    expect(entrantes).toBe(salientes)
-    expect(copias(5400)).toEqual([0, 0])
-    expect(copias(6500)).toEqual([0, 0])
   })
 
   it('R16: con movimiento reducido cada línea está siempre en un puesto entero', () => {
@@ -588,7 +572,7 @@ describe('Feature 1: puestos', () => {
     const reduccion = () => nodo.style.getPropertyValue('--k-reduccion')
     expect(reduccion()).toBe('0.85')
     const escalas: string[] = []
-    for (const t of [2500, 5400, 8400]) {
+    for (const t of [2800, 6000, 9500]) {
       pantalla.en(t)
       expect(pantalla.container.querySelector('[data-linea=b]')).toBe(nodo)
       expect(reduccion()).toBe('0.85')
@@ -624,7 +608,7 @@ describe('Feature 1: puestos', () => {
   })
 
   it('R21: Letra lista no tiene capa de resaltado ni a mitad de un cambio', () => {
-    for (const transicion of ['desplazamiento', 'fundido'] as const) {
+    for (const transicion of ['desplazamiento', 'estrofa', 'cascada', 'corriente'] as const) {
       const v = render(fijoCon(5150, { barrido: false, estilo: estiloCon({ transicion }) }))
       expect(v.container.querySelector(`.${estilos.resaltado}`)).toBeNull()
       expect(v.container.querySelector('[data-barrido]')).toBeNull()

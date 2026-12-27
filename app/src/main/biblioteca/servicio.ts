@@ -293,6 +293,7 @@ export class ServicioBiblioteca {
    * memoria y sin copiar nada. Las canciones dañadas por JSON no están.
    */
   indiceDuplicados(): {
+    id: string
     youtubeId: string | null
     nombreOriginal: string | null
     titulo: string
@@ -303,6 +304,7 @@ export class ServicioBiblioteca {
       cancion
         ? [
             {
+              id: cancion.id,
               youtubeId: cancion.fuente.youtube_id,
               nombreOriginal: cancion.fuente.nombre_original,
               titulo: cancion.metadatos.titulo,

@@ -134,6 +134,7 @@
   min-width: 0;
 }
 .muestraFondo {
+  position: relative;
   display: inline-block;
   width: 48px;
   height: 27px;

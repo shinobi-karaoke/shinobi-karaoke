@@ -9,6 +9,10 @@ export const MAX_INVITADOS = 60
 export const MAX_POR_INVITADO = 5
 export const MAX_PETICIONES = 100
 export const MAX_NOMBRE = 24
+/** Videos que se descargan a la vez para la sala. */
+export const MAX_PREPARANDO = 10
+export const MAX_BUSCANDO = 3
+export const MAX_TEXTO_BUSQUEDA = 100
 /** Sin 0, O, 1, I ni L: se dictan y se copian mal. */
 export const LETRAS_CODIGO = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const LARGO_CODIGO = 6
@@ -27,6 +31,9 @@ export const ERRORES_SALA = [
   'CANCION_NO_DISPONIBLE',
   'NO_ENCONTRADA',
   'COLA_LLENA',
+  'SIN_YOUTUBE',
+  'OCUPADO',
+  'BUSQUEDA_FALLIDA',
   'NO_VALIDO'
 ] as const
 export type CodigoErrorSala = (typeof ERRORES_SALA)[number]
@@ -45,6 +52,10 @@ export const entrarSchema = z.strictObject({
   nombre: z.string().max(100)
 })
 export const pedirSchema = z.strictObject({ cancionId: z.string().min(1).max(64) })
+export const buscarVideoSchema = z.strictObject({
+  texto: z.string().trim().min(1).max(MAX_TEXTO_BUSQUEDA)
+})
+export const pedirVideoSchema = z.strictObject({ videoId: z.string().regex(/^[\w-]{11}$/) })
 export const retirarSchema = z.strictObject({ id: z.string().min(1).max(64) })
 
 export const cancionSalaSchema = z.object({
@@ -54,6 +65,17 @@ export const cancionSalaSchema = z.object({
   duracionMs: z.number()
 })
 export type CancionSala = z.infer<typeof cancionSalaSchema>
+
+/** Un karaoke de YouTube que se puede pedir. */
+export const videoSalaSchema = z.object({
+  id: z.string(),
+  titulo: z.string(),
+  canal: z.string(),
+  duracionMs: z.number(),
+  /** `data:` con un JPEG pequeño. */
+  miniatura: z.string().nullable()
+})
+export type VideoSala = z.infer<typeof videoSalaSchema>
 
 const enColaSchema = z.object({
   id: z.string(),
@@ -69,6 +91,10 @@ export const estadoInvitadoSchema = z.object({
   modo: z.enum(MODOS_SALA),
   suena: enColaSchema.nullable(),
   cola: z.array(enColaSchema),
+  /** ¿Se pueden pedir karaokes de YouTube? */
+  youtube: z.boolean(),
+  /** Los suyos que se están descargando, o que no se pudieron descargar. */
+  preparando: z.array(z.object({ id: z.string(), titulo: z.string(), fallo: z.boolean() })),
   /** Las suyas que esperan aprobación. */
   esperando: z.array(z.object({ id: z.string(), titulo: z.string(), artista: z.string() })),
   /** Cambia cuando cambian las canciones que se pueden pedir. */
@@ -86,13 +112,17 @@ export const estadoSalaSchema = z.object({
   invitados: z.array(z.object({ id: z.string(), nombre: z.string() })),
   peticiones: z.array(
     z.object({ id: z.string(), titulo: z.string(), artista: z.string(), nombre: z.string() })
-  )
+  ),
+  /** `null`: no se puede ofrecer (falta aceptar el aviso de YouTube o la app no lo incluye). */
+  youtube: z.boolean().nullable(),
+  preparando: z.array(z.object({ id: z.string(), titulo: z.string(), nombre: z.string() }))
 })
 export type EstadoSala = z.infer<typeof estadoSalaSchema>
 
 export const ajustesSalaSchema = z.strictObject({
   modo: z.enum(MODOS_SALA).optional(),
-  acepta: z.boolean().optional()
+  acepta: z.boolean().optional(),
+  youtube: z.boolean().optional()
 })
 export type AjustesSala = z.infer<typeof ajustesSalaSchema>
 
@@ -104,6 +134,14 @@ export interface EntradaColaSala {
   artista: string
   canta?: string
 }
+/** Karaokes de YouTube: los busca y descarga la app, nunca el celular. */
+export interface YoutubeSala {
+  /** ¿Se puede ofrecer ahora mismo? */
+  disponible(): boolean
+  buscar(texto: string): Promise<VideoSala[]>
+  /** Descarga el video y devuelve la canción cuando ya se puede cantar. */
+  preparar(video: VideoSala): Promise<string>
+}
 /** Lo que la sala necesita de quien reproduce. */
 export interface PuertoSala {
   catalogo(): readonly CancionSala[]
@@ -111,6 +149,7 @@ export interface PuertoSala {
   /** Agrega al final y devuelve el id de la entrada. */
   agregar(cancionId: string, canta: string): Promise<string>
   quitar(entradaId: string): Promise<void>
+  youtube?: YoutubeSala
 }
 
 interface Invitado {
@@ -123,7 +162,15 @@ interface Invitado {
 interface Peticion {
   id: string
   invitadoId: string
-  cancion: CancionSala
+  titulo: string
+  artista: string
+  pide: { cancionId: string } | { video: VideoSala }
+}
+interface Preparando {
+  id: string
+  invitadoId: string
+  titulo: string
+  fallo: boolean
 }
 
 /** Nombre limpio: sin caracteres de control ni espacios repetidos. */
@@ -145,6 +192,11 @@ export class Sala {
   private readonly enCurso = new Map<string, number>()
   private modo: ModoSala = 'directo'
   private acepta = true
+  private youtube = true
+  private preparando: Preparando[] = []
+  /** Lo que salió en las búsquedas: solo se puede pedir eso. */
+  private readonly vistos = new Map<string, VideoSala>()
+  private readonly buscando = new Set<string>()
   private catalogo = 1
 
   constructor(
@@ -193,7 +245,11 @@ export class Sala {
       cola: pendientes.map(ver),
       esperando: this.peticiones
         .filter((p) => p.invitadoId === yo.id)
-        .map((p) => ({ id: p.id, titulo: p.cancion.titulo, artista: p.cancion.artista })),
+        .map((p) => ({ id: p.id, titulo: p.titulo, artista: p.artista })),
+      youtube: this.hayYoutube(),
+      preparando: this.preparando
+        .filter((p) => p.invitadoId === yo.id)
+        .map(({ id, titulo, fallo }) => ({ id, titulo, fallo })),
       catalogo: this.catalogo
     }
   }
@@ -205,13 +261,53 @@ export class Sala {
     if (!cancion) throw new ErrorSala('CANCION_NO_DISPONIBLE')
     if (this.enEspera(yo) >= MAX_POR_INVITADO) throw new ErrorSala('LIMITE')
     if (this.modo === 'aprobar') {
-      if (this.peticiones.length >= MAX_PETICIONES) throw new ErrorSala('COLA_LLENA')
-      this.peticiones.push({ id: this.nuevoId(), invitadoId: yo.id, cancion })
-      this.alCambiar()
+      this.dejarPeticion(yo, cancion.titulo, cancion.artista, { cancionId })
       return 'esperando'
     }
     await this.agregar(yo, cancionId)
     return 'en_cola'
+  }
+
+  async buscarVideos(token: string, texto: string): Promise<VideoSala[]> {
+    const yo = this.exigir(token)
+    if (!this.acepta) throw new ErrorSala('PETICIONES_CERRADAS')
+    if (!this.hayYoutube()) throw new ErrorSala('SIN_YOUTUBE')
+    if (this.buscando.has(yo.id) || this.buscando.size >= MAX_BUSCANDO) {
+      throw new ErrorSala('OCUPADO')
+    }
+    this.buscando.add(yo.id)
+    try {
+      const videos = await this.puerto.youtube!.buscar(texto)
+      for (const v of videos) {
+        this.vistos.delete(v.id)
+        this.vistos.set(v.id, v)
+      }
+      for (const id of this.vistos.keys()) {
+        if (this.vistos.size <= 500) break
+        this.vistos.delete(id)
+      }
+      return videos
+    } catch {
+      throw new ErrorSala('BUSQUEDA_FALLIDA')
+    } finally {
+      this.buscando.delete(yo.id)
+    }
+  }
+
+  /** Se descarga y entra sola en la cola al estar lista. */
+  pedirVideo(token: string, videoId: string): 'preparando' | 'esperando' {
+    const yo = this.exigir(token)
+    if (!this.acepta) throw new ErrorSala('PETICIONES_CERRADAS')
+    if (!this.hayYoutube()) throw new ErrorSala('SIN_YOUTUBE')
+    const video = this.vistos.get(videoId)
+    if (!video) throw new ErrorSala('CANCION_NO_DISPONIBLE')
+    if (this.enEspera(yo) >= MAX_POR_INVITADO) throw new ErrorSala('LIMITE')
+    if (this.modo === 'aprobar') {
+      this.dejarPeticion(yo, video.titulo, video.canal, { video })
+      return 'esperando'
+    }
+    this.preparar(yo, video)
+    return 'preparando'
   }
 
   /** Quien pidió una canción puede retirarla mientras no suene. */
@@ -220,6 +316,12 @@ export class Sala {
     const i = this.peticiones.findIndex((p) => p.id === id && p.invitadoId === yo.id)
     if (i >= 0) {
       this.peticiones.splice(i, 1)
+      this.alCambiar()
+      return
+    }
+    if (this.preparando.some((p) => p.id === id && p.invitadoId === yo.id)) {
+      // La descarga sigue y la canción se queda en la biblioteca; solo deja de ir a la cola.
+      this.preparando = this.preparando.filter((p) => p.id !== id)
       this.alCambiar()
       return
     }
@@ -241,16 +343,21 @@ export class Sala {
       invitados: [...nombres].map(([id, nombre]) => ({ id, nombre })),
       peticiones: this.peticiones.map((p) => ({
         id: p.id,
-        titulo: p.cancion.titulo,
-        artista: p.cancion.artista,
+        titulo: p.titulo,
+        artista: p.artista,
         nombre: nombres.get(p.invitadoId) ?? ''
-      }))
+      })),
+      youtube: this.puerto.youtube?.disponible() ? this.youtube : null,
+      preparando: this.preparando
+        .filter((p) => !p.fallo)
+        .map((p) => ({ id: p.id, titulo: p.titulo, nombre: nombres.get(p.invitadoId) ?? '' }))
     }
   }
 
   configurar(ajustes: AjustesSala): void {
     this.modo = ajustes.modo ?? this.modo
     this.acepta = ajustes.acepta ?? this.acepta
+    this.youtube = ajustes.youtube ?? this.youtube
     this.alCambiar()
   }
 
@@ -260,7 +367,10 @@ export class Sala {
     const invitado = [...this.invitados.values()].find((i) => i.id === peticion.invitadoId)
     this.peticiones = this.peticiones.filter((p) => p !== peticion)
     try {
-      if (aprobar && invitado) await this.agregar(invitado, peticion.cancion.id)
+      if (aprobar && invitado) {
+        if ('video' in peticion.pide) this.preparar(invitado, peticion.pide.video)
+        else await this.agregar(invitado, peticion.pide.cancionId)
+      }
     } catch (e) {
       this.peticiones.unshift(peticion)
       throw e
@@ -273,6 +383,7 @@ export class Sala {
   expulsar(invitadoId: string): void {
     for (const [token, i] of this.invitados) if (i.id === invitadoId) this.invitados.delete(token)
     this.peticiones = this.peticiones.filter((p) => p.invitadoId !== invitadoId)
+    this.preparando = this.preparando.filter((p) => p.invitadoId !== invitadoId)
     this.alCambiar()
   }
 
@@ -286,6 +397,44 @@ export class Sala {
     const i = this.invitados.get(token)
     if (!i) throw new ErrorSala('FUERA')
     return i
+  }
+
+  private hayYoutube(): boolean {
+    return this.youtube && (this.puerto.youtube?.disponible() ?? false)
+  }
+
+  private dejarPeticion(yo: Invitado, titulo: string, artista: string, pide: Peticion['pide']) {
+    if (this.peticiones.length >= MAX_PETICIONES) throw new ErrorSala('COLA_LLENA')
+    this.peticiones.push({ id: this.nuevoId(), invitadoId: yo.id, titulo, artista, pide })
+    this.alCambiar()
+  }
+
+  private preparar(yo: Invitado, video: VideoSala): void {
+    const youtube = this.puerto.youtube
+    if (!youtube) throw new ErrorSala('SIN_YOUTUBE')
+    if (this.preparando.filter((p) => !p.fallo).length >= MAX_PREPARANDO) {
+      throw new ErrorSala('COLA_LLENA')
+    }
+    const p: Preparando = {
+      id: this.nuevoId(),
+      invitadoId: yo.id,
+      titulo: video.titulo,
+      fallo: false
+    }
+    this.preparando.push(p)
+    this.alCambiar()
+    void youtube
+      .preparar(video)
+      .then(async (cancionId) => {
+        // La retiró, o sacaron a quien la pidió.
+        if (!this.preparando.includes(p)) return
+        await this.agregar(yo, cancionId)
+        this.preparando = this.preparando.filter((x) => x !== p)
+      })
+      .catch(() => {
+        p.fallo = true
+      })
+      .finally(() => this.alCambiar())
   }
 
   private async agregar(yo: Invitado, cancionId: string): Promise<void> {
@@ -302,6 +451,7 @@ export class Sala {
     return (
       enCola +
       this.peticiones.filter((p) => p.invitadoId === yo.id).length +
+      this.preparando.filter((p) => p.invitadoId === yo.id && !p.fallo).length +
       (this.enCurso.get(yo.id) ?? 0)
     )
   }

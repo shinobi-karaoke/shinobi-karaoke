@@ -23,7 +23,7 @@ const TABLA: [number, number, number][] = [
 const pantallaDe = (
   lineas: number,
   pasadas: number,
-  transicion: Pantalla['transicion'] = 'ninguna'
+  transicion: Pantalla['transicion'] = 'desplazamiento'
 ): Pantalla => ({ lineas, pasadas, transicion })
 
 /** Líneas en reposo con los puestos de una configuración; `renglones` por puesto (1 si falta). */
@@ -147,30 +147,66 @@ describe('disposición del bloque', () => {
     }
   })
 
-  it('fundido: dos copias y ninguna a más de 0,3 × S del centro de un puesto (F1-R11)', () => {
-    const p = pantallaDe(5, 1, 'fundido')
+  it('«Corriente»: la que suena sigue grande y encendida mientras sube', () => {
+    const p = pantallaDe(5, 1, 'corriente')
     const { lineas, alturas } = reposo(p)
-    const reparto = (avance: number) =>
-      disponerBloque({
-        lineas: lineas.map((l) => ({ ...l, desde: l.desde + 1, avance })),
+    const en = (avance: number, luz: number) =>
+      copia(
+        disponerBloque({
+          lineas: lineas.map((l) => ({
+            ...l,
+            hacia: l.desde - 1,
+            avance,
+            luz: l.desde === 0 ? luz : 0
+          })),
+          alturas,
+          pantalla: p,
+          region: REGION,
+          cambio: { tipo: 'corriente' }
+        }),
+        'l0'
+      )
+    expect(en(0.8, 1)).toMatchObject({ escala: 1, opacidad: 1 })
+    expect(en(0.8, 1).centroY).toBeLessThan(en(0, 1).centroY)
+    expect(en(0.8, 0).escala).toBeLessThan(0.75)
+    // La próxima brilla siempre más que la que va detrás.
+    for (const avance of [0, 0.5, 0.95]) {
+      const b = disponerBloque({
+        lineas: lineas.map((l) => ({ ...l, hacia: l.desde - 1, avance, luz: 0 })),
         alturas,
         pantalla: p,
         region: REGION,
-        cambio: { tipo: 'fundido' }
+        cambio: { tipo: 'corriente' }
       })
-    const origen = reparto(0)
-    const destino = reparto(1)
-    const S = destino.tamano
-    for (const a of [0, 0.25, 0.5, 0.875, 1]) {
-      for (const l of reparto(a).lineas) {
-        expect(l.copias.map((c) => c.rol)).toEqual(['saliente', 'entrante'])
-        const [sal, ent] = l.copias
-        const centroA = origen.lineas.find((x) => x.id === l.id)!.copias[0]!.centroY
-        const centroB = destino.lineas.find((x) => x.id === l.id)!.copias[1]!.centroY
-        expect(Math.abs(sal!.centroY - centroA)).toBeLessThanOrEqual(0.3 * S + 1e-6)
-        expect(Math.abs(ent!.centroY - centroB)).toBeLessThanOrEqual(0.3 * S + 1e-6)
-      }
+      expect(copia(b, 'l1').opacidad).toBeGreaterThan(copia(b, 'l2').opacidad)
     }
+  })
+
+  it('«Estrofa quieta»: la luz no mueve ninguna línea y siete largas caben enteras', () => {
+    const p = pantallaDe(7, 0, 'estrofa')
+    const { lineas, alturas } = reposo(p, { 0: 2, 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 6: 2 })
+    const en = (encendida: number) =>
+      disponerBloque({
+        lineas: lineas.map((l, orden) => ({
+          ...l,
+          luz: orden === encendida ? 1 : 0,
+          pagina: { orden, total: lineas.length }
+        })),
+        alturas,
+        pantalla: p,
+        region: REGION,
+        cambio: null
+      })
+    const centros = (b: ReturnType<typeof en>) => b.lineas.map((l) => l.copias[0]!.centroY)
+    expect(centros(en(0))).toEqual(centros(en(5)))
+    const b = en(0)
+    expect(b.lineas.every((l) => l.copias[0]!.dibujar)).toBe(true)
+    const ultima = copia(b, 'l6')
+    expect(ultima.centroY + (alturas.l6! * ultima.escala) / 2).toBeLessThan(0.9 * 1080)
+    // La cuenta queda encima de la página, no sobre el texto.
+    const primera = copia(b, 'l0')
+    expect(b.indicadores.cuentaY).toBeLessThan(primera.centroY - (alturas.l0! * primera.escala) / 2)
+    expect(b.indicadores.cuentaY).toBeGreaterThan(0)
   })
 
   it('recorte: con 7 líneas de dos renglones no se dibuja la que pasa del 86 % ni las siguientes (F1-R18)', () => {
@@ -302,9 +338,10 @@ describe('disposición del bloque', () => {
 describe('disposición sobre el modelo, barrido de instantes', () => {
   const casos: [number, number, Pantalla['transicion']][] = [
     [7, 2, 'desplazamiento'],
-    [6, 2, 'fundido'],
+    [6, 2, 'corriente'],
+    [5, 0, 'estrofa'],
     [5, 1, 'desplazamiento'],
-    [4, 1, 'fundido'],
+    [4, 1, 'cascada'],
     [2, 0, 'desplazamiento']
   ]
   it.each(casos)(

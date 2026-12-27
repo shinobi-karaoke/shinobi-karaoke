@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { analizarUrlYoutube } from '@shared/youtube'
-import type { ApiShinobi, InfoYoutubeIpc } from '@shared/ipc'
+import type { ApiShinobi, InfoYoutubeIpc, ResultadoBusquedaIpc } from '@shared/ipc'
 import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
 import { Boton } from '../../componentes/Boton'
 import { AreaTexto } from '../../componentes/Campos'
@@ -144,6 +144,8 @@ export function PanelYoutube({
   const [buscando, setBuscando] = useState(false)
   const [actualizando, setActualizando] = useState(false)
   const [info, setInfo] = useState<InfoYoutubeIpc | null>(null)
+  /** Resultado elegido en el buscador: se enseña ya, mientras llegan sus datos completos. */
+  const [avance, setAvance] = useState<ResultadoBusquedaIpc | null>(null)
   const [error, setError] = useState<ErrorVista | null>(null)
   const [errorAviso, setErrorAviso] = useState(false)
   const [portada, setPortada] = useState<PortadaNueva | null>(null)
@@ -232,12 +234,14 @@ export function PanelYoutube({
         )
         setErrorTitulo(undefined)
         setInfo(datos)
+        setAvance(null)
         setOfertaLista(listaId && !iniciales ? texto.trim() : null)
       } catch (err) {
         if (gen !== ref.current.gen) return
         ref.current.buscando = false
         setBuscando(false)
         setActualizando(false)
+        setAvance(null)
         setError(comoErrorVista(err))
       }
     },
@@ -427,6 +431,7 @@ export function PanelYoutube({
     setActualizando(false)
     setProgresoLote(null)
     setError(null)
+    setAvance(null)
   }, [])
 
   // Esc cancela la búsqueda en curso o, si no hay, vuelve a la Biblioteca.
@@ -471,7 +476,13 @@ export function PanelYoutube({
     alOcupar(buscando)
     return () => alOcupar(false)
   }, [alOcupar, buscando])
-  const nombreVideo = info?.tituloOriginal ?? null
+  // Si los datos no llegan, se vuelve a elegir: sin fuente no hay segunda pantalla.
+  const habiaAvance = useRef(false)
+  useEffect(() => {
+    if (habiaAvance.current && !avance && !hayInfo) alAtras()
+    habiaAvance.current = avance !== null
+  }, [alAtras, avance, hayInfo])
+  const nombreVideo = info?.tituloOriginal ?? avance?.titulo ?? null
   useLayoutEffect(() => {
     alElegir(nombreVideo === null ? null : { nombre: nombreVideo, conVideo: true, deYoutube: true })
     return () => alElegir(null)
@@ -598,12 +609,13 @@ export function PanelYoutube({
     )
   }
 
-  const duracion = info ? (formatearDuracion(Math.round(info.duracionS * 1000)) ?? '') : ''
+  const elegido = info ? { ...info, titulo: info.tituloOriginal } : avance
+  const duracion = elegido ? (formatearDuracion(Math.round(elegido.duracionS * 1000)) ?? '') : ''
   const sinFormulario = (e: FormEvent) => e.preventDefault()
 
   return (
     <div className={estilos.formulario}>
-      {modo === 'buscar' && !info && (
+      {modo === 'buscar' && !elegido && (
         <BuscadorYoutube
           valor={busqueda}
           buscando={buscando}
@@ -615,9 +627,10 @@ export function PanelYoutube({
           }
           alBuscar={(texto) => void buscarTexto(texto)}
           alCancelar={cancelarBusqueda}
-          alElegir={({ id }) => {
-            const enlace = `https://www.youtube.com/watch?v=${id}`
+          alElegir={(r) => {
+            const enlace = `https://www.youtube.com/watch?v=${r.id}`
             setUrl(enlace)
+            setAvance(r)
             void buscar(enlace)
           }}
         />
@@ -711,20 +724,27 @@ export function PanelYoutube({
         </div>
       )}
 
-      {info && (
+      {elegido && (
         <>
           {paso === 'fuente' && <h2 className="t-subtitulo">{TIPO.fuenteElegida}</h2>}
           <div className={estilos.resumen}>
-            <Miniatura url={info.miniaturaDataUrl} />
+            <Miniatura url={elegido.miniaturaDataUrl} />
             <div className={estilos.datosResumen}>
-              <span className={estilos.nombre}>{info.tituloOriginal}</span>
+              <span className={estilos.nombre}>{elegido.titulo}</span>
               <span>
-                {info.canal}
+                {elegido.canal}
                 {duracion && ` · ${duracion}`}
               </span>
             </div>
-            {paso === 'fuente' && <Boton onClick={cambiarFuente}>{TIPO.cambiar}</Boton>}
+            {paso === 'fuente' && (
+              <Boton onClick={info ? cambiarFuente : cancelarBusqueda}>{TIPO.cambiar}</Boton>
+            )}
           </div>
+          {!info && (
+            <p role="status" className={estilos.ayuda}>
+              {actualizando ? YT.reintentoYtdlp : YT.completando}
+            </p>
+          )}
           {ofertaLista && (
             <AvisoEnLinea
               tipo="info"
@@ -737,7 +757,7 @@ export function PanelYoutube({
               {LOTE.ofertaLista}
             </AvisoEnLinea>
           )}
-          {paso === 'datos' && (
+          {info && paso === 'datos' && (
             <form
               className={estilos.formulario}
               noValidate

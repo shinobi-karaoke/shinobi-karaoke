@@ -397,7 +397,7 @@ describe('guardarApariencia con reemplazo_pantalla (0287)', () => {
     const id = await cancionLista(s)
     const enDisco = async (): Promise<unknown> =>
       (await leerDisco(id)).apariencia?.reemplazo_pantalla
-    const a = { lineas: 3, pasadas: 0, transicion: 'fundido' as const }
+    const a = { lineas: 3, pasadas: 0, transicion: 'cascada' as const }
 
     await s.guardarApariencia(id, { modo: 'heredar', reemplazo_pantalla: a })
     expect(await enDisco()).toEqual(a)

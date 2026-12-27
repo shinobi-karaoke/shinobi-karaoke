@@ -21,6 +21,14 @@
 }
 
 /* Imagen o video de fondo (ADR 0036): primero en el DOM, así la letra queda encima. */
+.miniaturaFondo {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
 .medio {
   position: absolute;
   inset: 0;

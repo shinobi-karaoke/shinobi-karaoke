@@ -14,6 +14,7 @@ type Color = 'exito' | 'info' | 'neutro' | 'error'
 
 const FILAS: Record<Resultado | 'ninguno', { icono: LucideIcon; color: Color }> = {
   lista_para_revisar: { icono: Check, color: 'exito' },
+  lista: { icono: Check, color: 'exito' },
   elige_letra: { icono: CircleDot, color: 'info' },
   sin_letra: { icono: Minus, color: 'neutro' },
   letra_pendiente: { icono: WifiOff, color: 'neutro' },
@@ -28,10 +29,12 @@ export function textoResumenTanda(tanda: TandaPreparacionIpc): string {
     tanda.canciones.filter((c) => c.resultado !== null && r.includes(c.resultado)).length
   const partes: string[] = []
   const revisar = cuenta('lista_para_revisar')
+  const listas = cuenta('lista')
   const letra = cuenta('elige_letra', 'sin_letra', 'letra_pendiente')
   const error = cuenta('error')
   const canceladas = cuenta('cancelada')
   if (revisar) partes.push(BIB_PREP.bandeja.revisar(revisar))
+  if (listas) partes.push(listas === 1 ? '1 lista para cantar' : `${listas} listas para cantar`)
   if (letra) partes.push(BIB_PREP.bandeja.letra(letra))
   if (error) partes.push(BIB_PREP.bandeja.error(error))
   if (canceladas) partes.push(canceladas === 1 ? '1 cancelada' : `${canceladas} canceladas`)
