@@ -13,6 +13,7 @@ const PANTALLAS = JSON.stringify([
 
 /** Suena en espera, calla al cantar, vuelve al terminar, y lo cantado queda en el historial. */
 test('música entre canciones e historial, con dos ventanas', async () => {
+  test.setTimeout(60_000)
   const env = preparar('musica-entre', { segundos: 1, pasos: 2 })
   await sembrar(env.datos)
   const config = leerConfig(env.datos)
@@ -77,11 +78,14 @@ test('música entre canciones e historial, con dos ventanas', async () => {
     )
     await expect.poll(suena).toBe(true)
 
-    await v.getByRole('button', { name: 'Mis listas' }).click()
-    await v
-      .getByRole('menuitemradio', { name: 'Cantadas hace poco' })
-      .or(v.getByRole('menuitem', { name: 'Cantadas hace poco' }))
-      .click()
+    // El menú se cierra si la página se mueve: se vuelve a abrir.
+    await expect(async () => {
+      const opcion = v
+        .getByRole('menuitemradio', { name: 'Cantadas hace poco' })
+        .or(v.getByRole('menuitem', { name: 'Cantadas hace poco' }))
+      if (!(await opcion.isVisible())) await v.getByRole('button', { name: 'Mis listas' }).click()
+      await opcion.click({ timeout: 1500 })
+    }).toPass({ timeout: 15_000 })
     await expect(v.getByText('Cantada hoy')).toBeVisible()
     await v.screenshot({ path: test.info().outputPath('historial.png') })
   } finally {

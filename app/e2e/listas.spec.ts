@@ -5,6 +5,7 @@ import { salirSinConfirmar } from './salir'
 
 /** Favoritos, una lista propia, su orden y la cola entera; todo sigue al volver a abrir (ADR 0043). */
 test('favoritos y listas de reproducción', async () => {
+  test.setTimeout(60_000)
   const env = preparar('listas', { segundos: 1, pasos: 2 })
   await sembrar(env.datos)
   let app = await lanzar(env)
@@ -12,17 +13,16 @@ test('favoritos y listas de reproducción', async () => {
     let v = await app.firstWindow()
     const tarjetas = () =>
       v.getByRole('listitem').locator('article').getByRole('heading', { level: 2 })
-    const menuDe = async (titulo: string, opcion: string) => {
-      await v.getByRole('button', { name: `Más acciones de «${titulo}»` }).click()
-      await v.getByRole('menuitem', { name: opcion }).click()
-    }
-    const abrirLista = async (nombre: RegExp) => {
-      await v.getByRole('button', { name: /^(Mis listas|Lista: )/ }).click()
-      await v
-        .getByRole('menuitem', { name: nombre })
-        .or(v.getByRole('menuitemradio', { name: nombre }))
-        .click()
-    }
+    /** El menú se cierra si la página se mueve (al entrar el panel, por ejemplo): se vuelve a abrir. */
+    const elegir = (boton: string | RegExp, opcion: string | RegExp) =>
+      expect(async () => {
+        const items = v.getByRole('menuitem', { name: opcion })
+        const o = items.or(v.getByRole('menuitemradio', { name: opcion }))
+        if (!(await o.isVisible())) await v.getByRole('button', { name: boton }).click()
+        await o.click({ timeout: 1500 })
+      }).toPass({ timeout: 15_000 })
+    const menuDe = (titulo: string, opcion: string) => elegir(`Más acciones de «${titulo}»`, opcion)
+    const abrirLista = (nombre: RegExp) => elegir(/^(Mis listas|Lista: )/, nombre)
 
     await v.getByRole('article', { name: /^Canción lista,/ }).hover()
     const corazon = v.getByRole('button', { name: 'Favorita: «Canción lista»' })
