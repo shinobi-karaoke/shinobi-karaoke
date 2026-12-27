@@ -12,6 +12,7 @@ import { LimpiezaLetra } from './LimpiezaLetra'
 import { TEXTO } from './textos'
 import { textoSuperaLimites } from './limiteTexto'
 import { TEXTO_PEGAR } from './textosPegar'
+import { useAltoLibre } from './useAltoLibre'
 import estilos from './letra.module.css'
 
 interface Conversion {
@@ -65,6 +66,7 @@ export function PegarLetra({
 }: Props) {
   const [guardando, setGuardando] = useState(false)
   const refArea = useRef<HTMLTextAreaElement>(null)
+  useAltoLibre(refArea)
   const diferido = useDeferredValue(texto)
   const previa = useMemo(() => convertir(diferido), [diferido])
   const n = contarLineas({ lineas: previa.lineas })
@@ -103,7 +105,7 @@ export function PegarLetra({
   return (
     // Ctrl/Cmd+Intro vale en toda la vista (spec 05, teclado).
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
-    <div className={estilos.busqueda} onKeyDown={alTeclear}>
+    <div className={estilos.busqueda} data-vista-letra="" onKeyDown={alTeclear}>
       <h2 className={estilos.subtitulo}>{TEXTO_PEGAR.titulo}</h2>
       <p>{TEXTO_PEGAR.ayuda}</p>
       <AreaTexto

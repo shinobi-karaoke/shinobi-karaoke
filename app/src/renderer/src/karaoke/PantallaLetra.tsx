@@ -7,7 +7,7 @@ import {
   useState,
   type CSSProperties
 } from 'react'
-import { LoaderCircle, Users } from 'lucide-react'
+import { Users } from 'lucide-react'
 import { fondoVisible, normalizarEstilo, type Estilo } from '@shared/estilo'
 import { palabrasVisibles, type Letra } from '@shared/letra'
 import {
@@ -19,6 +19,7 @@ import {
   type InicialParte,
   type Parte
 } from '@shared/reparto'
+import { Shuriken } from '../componentes/Shuriken'
 import { Icono } from '../componentes/Icono'
 import estilosComponentes from '../componentes/componentes.module.css'
 import { recorteBarrido } from './barrido'
@@ -620,7 +621,7 @@ export function PantallaLetra({
           )}
           {cargando && (
             <div className={estilos.pildoraTitulo}>
-              <Icono icono={LoaderCircle} tamano={24} className={estilosComponentes.girando} />
+              <Icono icono={Shuriken} tamano={24} className={estilosComponentes.girando} />
               {textoCargando}
             </div>
           )}

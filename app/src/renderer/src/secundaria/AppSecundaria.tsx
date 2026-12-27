@@ -18,6 +18,7 @@ import {
   PantallaEstadoSesion,
   type UltimaEntrada
 } from '../vistas/reproductor/sesion/PantallaEstadoSesion'
+import { SobreLaCancion } from '../vistas/reproductor/sesion/SobreLaCancion'
 import { DialogoCierreSesion } from './DialogoCierreSesion'
 import { useVolumenSecundaria } from './useVolumenSecundaria'
 
@@ -272,6 +273,13 @@ export function AppSecundaria({ api = window.shinobiReproductor, crearMotor }: P
           alOtraVez={() => conId(idParaAvanzar(), api.sesion.repetir)}
           alCerrar={alCerrar}
           alPantallaCompleta={alPantallaCompleta}
+        />
+      )}
+      {activa && (
+        <SobreLaCancion
+          canta={estado.activa?.canta}
+          entradaId={activa.entrada.entradaId}
+          sala={estado.sala?.aLaVista ? estado.sala : undefined}
         />
       )}
       {cierreAbierto && (

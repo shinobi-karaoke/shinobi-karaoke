@@ -43,7 +43,7 @@
 
 .opcion input {
   margin-top: 0.25rem;
-  accent-color: var(--acento);
+  accent-color: var(--control);
 }
 
 .opcionTexto {
@@ -63,7 +63,7 @@
 }
 
 .casilla input {
-  accent-color: var(--acento);
+  accent-color: var(--control);
 }
 
 .nota {

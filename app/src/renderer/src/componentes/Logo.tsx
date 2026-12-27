@@ -5,12 +5,9 @@ function Aro({ transform }: { transform?: string }) {
   return (
     <g transform={transform}>
       <circle cx="256" cy="256" r="214" fill="none" stroke="currentColor" strokeWidth="84" />
-      <path
-        transform="translate(256 256) scale(0.82) translate(-256 -256)"
-        className={estilos.shuriken}
-        fillRule="evenodd"
-        d={SHURIKEN}
-      />
+      <g transform="translate(256 256) scale(0.82) translate(-256 -256)">
+        <path className={estilos.shuriken} fillRule="evenodd" d={SHURIKEN} />
+      </g>
     </g>
   )
 }
@@ -21,18 +18,21 @@ function Aro({ transform }: { transform?: string }) {
  */
 export function Logo({
   className = '',
-  decorativo = false
+  decorativo = false,
+  entrada = false
 }: {
   className?: string
   decorativo?: boolean
+  /** Al arrancar: las letras se barren como la letra de una canción y los shurikens llegan girando. */
+  entrada?: boolean
 }) {
   return (
     <svg
       viewBox="-30 -754 10351 809"
-      className={`${estilos.logo} ${className}`}
+      className={`${estilos.logo} ${entrada ? estilos.entrada : ''} ${className}`}
       {...(decorativo ? { 'aria-hidden': true } : { role: 'img', 'aria-label': 'Shinobi Karaoke' })}
     >
-      <path fill="currentColor" d={LETRAS} />
+      <path className={estilos.letras} fill="currentColor" d={LETRAS} />
       <Aro transform="translate(2692 -724.5) scale(1.4629)" />
       <Aro transform="translate(8041 -724.5) scale(1.4629)" />
     </svg>

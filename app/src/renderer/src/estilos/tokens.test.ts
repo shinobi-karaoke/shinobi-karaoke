@@ -27,6 +27,7 @@ const REFERENCIA: Record<string, string> = {
   'texto-2': '#a9aec2',
   'texto-3': '#9197ac',
   'texto-desactivado': 'rgba(145, 151, 172, 0.6)',
+  control: '#d5d9e6',
   acento: '#c8303b',
   'acento-hover': '#d13440',
   'acento-pulsado': '#b82a35',

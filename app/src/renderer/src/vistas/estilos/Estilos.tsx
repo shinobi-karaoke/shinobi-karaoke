@@ -3,6 +3,7 @@ import { ChevronLeft, Plus, Redo2, Undo2 } from 'lucide-react'
 import { ESPERA_LEGADA } from '@shared/espera'
 import { ESTILO_PREDETERMINADO } from '@shared/estilo'
 import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
+import { Shuriken } from '../../componentes/Shuriken'
 import { Boton } from '../../componentes/Boton'
 import { BotonIcono } from '../../componentes/BotonIcono'
 import { mostrarToast } from '../../componentes/gestorToasts'
@@ -236,6 +237,7 @@ export function Estilos({ temaId = null }: { temaId?: string | null }) {
   } else if (!tema) {
     cuerpo = (
       <div className={estilos.vacio}>
+        <Shuriken size={64} className={estilos.vacioIcono} />
         <p>{EST.vacio}</p>
         {soloLectura && <AvisoEnLinea tipo="aviso">{TEMA.soloLectura}</AvisoEnLinea>}
         {botonNuevo}

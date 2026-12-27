@@ -34,8 +34,10 @@ export function crearAcciones(api: () => ApiShinobi, aplicar: Aplicar) {
       api().sesion.confirmarCierre(cola, revision),
     cancelarCierre: () => api().sesion.cancelarCierre(),
     cola: {
-      agregar: async (cancionId: string, donde: DondeAgregar) => {
-        const r = await api().cola.agregar(cancionId, donde)
+      agregar: async (cancionId: string, donde: DondeAgregar, canta?: string) => {
+        const r = await (canta
+          ? api().cola.agregar(cancionId, donde, canta)
+          : api().cola.agregar(cancionId, donde))
         aplicar(r.estado)
         return r
       },
@@ -46,6 +48,7 @@ export function crearAcciones(api: () => ApiShinobi, aplicar: Aplicar) {
         aplicar(r.estado)
         return r
       },
+      canta: (entradaId: string, canta: string) => estado(api().cola.canta(entradaId, canta)),
       mover: (entradaId: string, antesDe: string | null) =>
         estado(api().cola.mover(entradaId, antesDe)),
       quitar: async (entradaId: string) => {

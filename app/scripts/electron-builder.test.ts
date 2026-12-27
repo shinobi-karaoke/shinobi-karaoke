@@ -33,6 +33,7 @@ describe('electron-builder.yml', () => {
     })
     expect(configuracion.mac).not.toHaveProperty('minimumSystemVersion')
     expect(configuracion.dmg.sign).toBe(false)
+    expect(configuracion.dmg.background).toBe('build/background.png')
     expect(configuracion).not.toHaveProperty('linux')
     expect(configuracion).not.toHaveProperty('deb')
   })

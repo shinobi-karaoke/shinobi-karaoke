@@ -16,6 +16,7 @@ import { interrumpidaDe } from '../sesion/empieza'
 import { BannersRecuperacion } from './BannersRecuperacion'
 import { BloqueActiva } from './BloqueActiva'
 import { ATRIBUTO_ABRIR_PANEL } from './DialogoCierreSesion'
+import { BotonQr } from './BotonQr'
 import { DialogoSala } from './DialogoSala'
 import { ListaPendientes } from './ListaPendientes'
 import estilos from './panelCola.module.css'
@@ -146,6 +147,7 @@ export function PanelCola({ canciones }: { canciones: readonly ResumenCancionIpc
               ? ORG.botonPeticiones(sala.estado.peticiones.length)
               : ORG.botonAbierta(sala.estado.invitados.length)}
         </Boton>
+        {haySesion && sala.estado?.acepta && <BotonQr />}
         {salaAbierta && <DialogoSala sala={sala} alCerrar={() => setSalaAbierta(false)} />}
 
         {haySesion && sesion && (

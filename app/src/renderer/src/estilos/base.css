@@ -75,11 +75,15 @@ video {
 
 /* Clases tipográficas (§3) */
 .t-display {
+  font-family: var(--fuente-titulos);
+  letter-spacing: -0.02em;
   font-size: var(--t-display);
   line-height: var(--t-display-lh);
   font-weight: var(--t-display-peso);
 }
 .t-titulo {
+  font-family: var(--fuente-titulos);
+  letter-spacing: -0.01em;
   font-size: var(--t-titulo);
   line-height: var(--t-titulo-lh);
   font-weight: var(--t-titulo-peso);

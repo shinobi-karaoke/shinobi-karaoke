@@ -21,6 +21,7 @@
 
   /* §2.3 Acento y estados */
   --texto-sobre-acento: #ffffff; /* texto blanco del botón primario (§6) */
+  --control: #d5d9e6; /* casillas, opciones y deslizadores */
   --logo-rojo: #f0434e; /* shuriken del logo (§1.2) */
   --acento: #c8303b;
   --acento-hover: #d13440;
@@ -38,6 +39,7 @@
 
   /* §3 Tipografía (rem; 1 rem = 16 px) */
   --fuente-interfaz: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --fuente-titulos: 'Montserrat', var(--fuente-interfaz);
   --fuente-tiempo: ui-monospace, 'SF Mono', Consolas, 'DejaVu Sans Mono', monospace;
   --t-display: 2rem;
   --t-display-lh: 2.5rem;

@@ -173,3 +173,11 @@
 .soloLector {
   composes: soloLector from '../../../componentes/componentes.module.css';
 }
+
+.canta {
+  display: grid;
+  gap: var(--e-2);
+}
+.canta label {
+  font-weight: 600;
+}

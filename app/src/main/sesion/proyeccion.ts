@@ -98,7 +98,12 @@ export function aIpcSecundaria(
       ...(c.canta ? { canta: c.canta } : {}),
       estilo: estiloDe(c.cancionId)
     },
-    activa: ref && { entradaId: ref.entradaId, titulo: ref.titulo, artista: ref.artista },
+    activa: ref && {
+      entradaId: ref.entradaId,
+      titulo: ref.titulo,
+      artista: ref.artista,
+      ...(ref.canta ? { canta: ref.canta } : {})
+    },
     transicion: t && {
       transicionId: t.transicionId,
       restanteMs: t.restanteMs,

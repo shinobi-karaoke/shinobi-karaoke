@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { QR_A_LA_VISTA_MS } from '../../shared/sesion'
 import type { RolVentana } from '../../shared/canales'
 import { CANALES } from '../../shared/canales'
 import {
@@ -188,6 +189,8 @@ export class ServicioSesion {
     return this.paraPublico(this.estado, this.ahora())
   }
 
+  private quitarQr: ReturnType<typeof setTimeout> | undefined
+
   /** Se abrió, cerró o cambió la sala: la pantalla del público muestra u oculta su QR (ADR 0038). */
   salaCambiada(): void {
     this.difundir(this.estado)
@@ -196,7 +199,15 @@ export class ServicioSesion {
   private paraPublico(estado: EstadoMaquina, ahora: number): EstadoSecundariaIpc | null {
     const e = aIpcSecundaria(estado, ahora, (id) => this.estiloDe(id))
     const sala = this.deps.sala?.()
-    return e && sala ? { ...e, sala } : e
+    if (!e || !sala) return e
+    return { ...e, sala: this.quitarQr ? { ...sala, aLaVista: true as const } : sala }
+  }
+
+  /** El QR de la sala sobre la canción: se quita solo a los `QR_A_LA_VISTA_MS`. */
+  mostrarSala(ver: boolean): void {
+    clearTimeout(this.quitarQr)
+    this.quitarQr = ver ? setTimeout(() => this.mostrarSala(false), QR_A_LA_VISTA_MS) : undefined
+    this.salaCambiada()
   }
 
   /** El estado que corresponde al rol que llama; la secundaria exige una sesión. */
@@ -454,6 +465,11 @@ export class ServicioSesion {
     return { estado: this.estadoPrincipal(), antesDe: r.antesDe ?? null }
   }
 
+  async canta(entradaId: string, canta: string): Promise<EstadoSesionIpc> {
+    this.exigir(await this.enviar({ tipo: 'canta', entradaId, canta }))
+    return this.estadoPrincipal()
+  }
+
   async vaciar(contexto: boolean): Promise<EstadoSesionIpc> {
     this.exigir(await this.enviar({ tipo: 'vaciar', contexto }))
     return this.estadoPrincipal()
@@ -461,6 +477,7 @@ export class ServicioSesion {
 
   /** Da de baja las suscripciones y los temporizadores (no cierra la ventana). */
   cerrar(): void {
+    clearTimeout(this.quitarQr)
     for (const baja of this.bajas.splice(0)) baja()
     for (const cancelar of this.temporizadores.values()) cancelar()
     this.temporizadores.clear()

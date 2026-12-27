@@ -73,6 +73,8 @@ export const ORG = {
     'Solo ven títulos, artistas y la cola. La conexión no va cifrada: úsala en una red de confianza.',
   permiso:
     'La primera vez, tu sistema puede preguntar si dejas que la app reciba conexiones. Acéptalo en redes privadas.',
+  mostrarQr: 'Mostrar el QR en pantalla',
+  ocultarQr: 'Quitar el QR',
   abrir: 'Abrir la sala',
   abriendo: 'Abriendo…',
   cerrarSala: 'Cerrar la sala',

@@ -39,7 +39,7 @@ import { copiarDetalles } from '../../soporte/detalles'
 export function Logotipo() {
   return (
     <div className={estilos.logo}>
-      <Logo />
+      <Logo entrada />
     </div>
   )
 }

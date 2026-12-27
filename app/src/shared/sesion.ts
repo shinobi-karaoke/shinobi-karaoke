@@ -24,6 +24,11 @@ const revisionSchema = z.int().min(0)
 const posicionMsSchema = z.int().min(POSICION_MS_MIN).max(POSICION_MS_MAX)
 const duracionMsSchema = z.int().min(0).max(POSICION_MS_MAX)
 const textoSchema = z.string().max(500)
+/** Lo que dura el QR de la sala sobre la canción. */
+export const QR_A_LA_VISTA_MS = 20_000
+/** Nombre de quien canta. */
+export const MAX_CANTA = 40
+const cantaSchema = z.string().trim().max(MAX_CANTA)
 
 // --- Entradas y motivos --------------------------------------------------
 
@@ -191,7 +196,12 @@ export const estadoSecundariaIpcSchema = z.strictObject({
    * en el resto.
    */
   activa: z
-    .strictObject({ entradaId: uuidSchema, titulo: textoSchema, artista: textoSchema })
+    .strictObject({
+      entradaId: uuidSchema,
+      titulo: textoSchema,
+      artista: textoSchema,
+      canta: z.string().max(40).optional()
+    })
     .nullable(),
   /** Cuenta en curso (S1); su `restanteMs` se pinta con un reloj local. */
   transicion: z
@@ -208,7 +218,14 @@ export const estadoSecundariaIpcSchema = z.strictObject({
   /** Fallo genérico para el público (S4); `null` si no hay. */
   motivoFallo: motivoFalloSchema.nullable(),
   /** Sala abierta: su enlace y su código, para el QR entre canciones (ADR 0038). */
-  sala: z.strictObject({ enlace: z.string(), codigo: z.string() }).optional()
+  sala: z
+    .strictObject({
+      enlace: z.string(),
+      codigo: z.string(),
+      /** El QR se ve también sobre la canción, por unos segundos. */
+      aLaVista: z.literal(true).optional()
+    })
+    .optional()
 })
 export type EstadoSecundariaIpc = z.infer<typeof estadoSecundariaIpcSchema>
 
@@ -332,8 +349,11 @@ export type DondeAgregar = z.infer<typeof dondeAgregarSchema>
 
 export const agregarColaSchema = z.strictObject({
   cancionId: idCancionSchema,
-  donde: dondeAgregarSchema
+  donde: dondeAgregarSchema,
+  canta: cantaSchema.optional()
 })
+/** Vacío: nadie en concreto. */
+export const cantaColaSchema = z.strictObject({ entradaId: uuidSchema, canta: cantaSchema })
 export const moverColaSchema = z.strictObject({
   entradaId: uuidSchema,
   /** `null`: al final. */

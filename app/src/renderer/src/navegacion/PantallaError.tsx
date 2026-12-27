@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleCheck, Clock, LoaderCircle, TriangleAlert } from 'lucide-react'
+import { CircleCheck, Clock, TriangleAlert } from 'lucide-react'
 import { Boton } from '../componentes/Boton'
+import { Shuriken } from '../componentes/Shuriken'
 import { Icono } from '../componentes/Icono'
 import { Logo } from '../componentes/Logo'
 import estilosComponentes from '../componentes/componentes.module.css'
@@ -65,7 +66,7 @@ function LineaGuardado() {
           <p className={estilos.guardado} data-estado={estado} data-guardado-error="">
             {guardando ? (
               <Icono
-                icono={reducido ? Clock : LoaderCircle}
+                icono={reducido ? Clock : Shuriken}
                 tamano={14}
                 className={reducido ? undefined : estilosComponentes.girando}
               />
