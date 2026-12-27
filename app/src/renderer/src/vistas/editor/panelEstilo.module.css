@@ -170,6 +170,11 @@
   /* Con el panel a 300 px «Guardar en el tema…» no cabía con el relleno normal (0176). */
   padding-inline: var(--e-2);
 }
+/* Un botón apagado va envuelto con su motivo: que siga llenando su columna. */
+.pie > span:has(> button),
+.pie > span > button {
+  width: 100%;
+}
 .pieAncho {
   grid-column: 1 / -1;
 }

@@ -803,7 +803,6 @@ function EditorActivo({
   })
   const controlEspera = useControlEspera({
     vista: tema.control.vista,
-    resumen,
     apariencia,
     estilo,
     despachar,
@@ -816,7 +815,6 @@ function EditorActivo({
   })
   const controlPantalla = useControlPantalla({
     vista: tema.control.vista,
-    resumen,
     apariencia,
     estilo,
     despachar,

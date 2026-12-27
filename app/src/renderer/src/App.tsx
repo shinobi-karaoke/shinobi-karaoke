@@ -26,6 +26,7 @@ import { Biblioteca } from './vistas/biblioteca/Biblioteca'
 import { ControladorPaquetes } from './vistas/biblioteca/paquete/ControladorPaquetes'
 import { BibliotecaContexto, useBiblioteca } from './vistas/biblioteca/useBiblioteca'
 import { Ajustes } from './vistas/ajustes/Ajustes'
+import { Estilos } from './vistas/estilos/Estilos'
 import { AnadirCancion } from './vistas/anadir/AnadirCancion'
 import { ResumenFuente } from './vistas/anadir/ResumenFuente'
 import { Progreso } from './vistas/progreso/Progreso'
@@ -59,6 +60,8 @@ function Contenido({ vista }: { vista: Vista }) {
       if (vista.paso === 'fuente') return <ResumenFuente key={vista.id} id={vista.id} />
       if (vista.paso === 'letra') return <Letra key={vista.id} id={vista.id} />
       return <Editor key={vista.id} id={vista.id} />
+    case 'estilos':
+      return <Estilos temaId={vista.temaId} />
     case 'ajustes':
       return <Ajustes />
   }

@@ -1,7 +1,6 @@
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ESTILO_PREDETERMINADO } from '@shared/estilo'
-import type { ResumenCancionIpc } from '@shared/ipc'
 import { PANTALLA_PREDETERMINADA, type Pantalla } from '@shared/pantalla'
 import type { VistaTema } from '../aparienciaVista'
 import type { AparienciaEditor } from '../estado'
@@ -25,7 +24,6 @@ function montar(estado: VistaTema['estado'], apariencia: AparienciaEditor, sonan
   const { result } = renderHook(() =>
     useControlPantalla({
       vista: vista(estado),
-      resumen: {} as ResumenCancionIpc,
       apariencia,
       estilo: estado === 'd1' ? estiloTema : ESTILO_PREDETERMINADO,
       despachar,
@@ -99,7 +97,6 @@ describe('«Varias voces» en el control (0363)', () => {
       renderHook(() =>
         useControlPantalla({
           vista: vista(estado),
-          resumen: {} as ResumenCancionIpc,
           apariencia: ap('propio'),
           estilo: ESTILO_PREDETERMINADO,
           despachar: vi.fn(),

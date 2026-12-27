@@ -24,6 +24,7 @@ interface Props {
   /** Petición de foco: cada `n` nuevo lleva el foco a la fila `id` en cuanto exista. */
   foco: { id: string; n: number } | null
   alUsarPredeterminado(t: TemaCatalogo): void
+  alEditarAspecto(t: TemaCatalogo): void
   alRenombrar(t: TemaCatalogo): void
   alDuplicar(t: TemaCatalogo): void
   alEliminar(t: TemaCatalogo): void
@@ -39,6 +40,7 @@ export function ListaTemas({
   borradoPendiente,
   foco,
   alUsarPredeterminado,
+  alEditarAspecto,
   alRenombrar,
   alDuplicar,
   alEliminar,
@@ -109,6 +111,7 @@ export function ListaTemas({
               alSeleccionar: () => alUsarPredeterminado(t)
             }
           ]),
+      { id: 'aspecto', etiqueta: AJT.menu.aspecto, alSeleccionar: () => alEditarAspecto(t) },
       { id: 'renombrar', etiqueta: AJT.menu.renombrar, alSeleccionar: () => alRenombrar(t) },
       { id: 'duplicar', etiqueta: AJT.menu.duplicar, alSeleccionar: () => alDuplicar(t) },
       {

@@ -22,6 +22,8 @@ interface Opciones {
   alFoco(destino: DestinoFocoTema): void
   /** «Guardar como tema nuevo…» desde el borrador (lo abre el panel). */
   alGuardarNuevo(): void
+  /** `false`: no hay una canción abierta que mencionar al guardar (vista Estilos). */
+  incluidaEsta?: boolean
 }
 
 /**
@@ -34,7 +36,8 @@ export function useBorradorTema({
   anunciar,
   refrescarResumen,
   alFoco,
-  alGuardarNuevo
+  alGuardarNuevo,
+  incluidaEsta = true
 }: Opciones) {
   const [dialogo, setDialogo] = useState<Dialogos>(null)
   const salida = useRef<((salir: boolean) => void) | null>(null)
@@ -132,7 +135,7 @@ export function useBorradorTema({
       {abierto && dialogo === 'impacto' && borrador && (
         <DialogoImpactoTema
           abierto
-          variante={{ tipo: 'guardar', tema: borrador.nombre, incluidaEsta: true }}
+          variante={{ tipo: 'guardar', tema: borrador.nombre, incluidaEsta }}
           op={{
             tipo: 'editar',
             temaId: borrador.temaId,
