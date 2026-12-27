@@ -68,7 +68,7 @@ describe('Letra: pegar (B)', () => {
   it('muestra título, ayuda y área con el foco', async () => {
     const { area } = await abrirB()
     expect(screen.getByRole('heading', { name: 'Pega la letra' })).toBeInTheDocument()
-    expect(screen.getByText(/Borra los renglones que no se cantan/)).toBeInTheDocument()
+    expect(screen.getByText(/Te avisaremos de los que no parecen cantarse/)).toBeInTheDocument()
     await waitFor(() => expect(area).toHaveFocus())
   })
 
@@ -82,6 +82,24 @@ describe('Letra: pegar (B)', () => {
     expect(usar).toBeEnabled()
     escribir(area, 'solo una')
     expect(await screen.findByText('1 línea · se sincronizarán en el editor')).toBeInTheDocument()
+  })
+
+  it('señala lo que no se canta, aplica solo lo elegido y se puede deshacer', async () => {
+    const { area } = await abrirB()
+    const texto = '[Coro]\nVuela alto (x2)\nautor: nadie'
+    escribir(area, texto)
+    expect(await screen.findByText(/Hay 3 renglones/)).toBeInTheDocument()
+    expect(area).toHaveValue(texto)
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /autor: nadie/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar 2 cambios' }))
+    expect(area).toHaveValue('Vuela alto\nVuela alto\nautor: nadie')
+    fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }))
+    expect(area).toHaveValue(texto)
+    // Con tiempos no se ofrece.
+    escribir(area, '[00:01.0] uno (x2)\n[00:02.0] dos')
+    await screen.findByText(/Hemos detectado tiempos/)
+    expect(screen.queryByText(/no parecen? cantarse tal cual/)).toBeNull()
   })
 
   it('detecta LRC y avisa; ignoradas con 1 y con 2, nada con 0', async () => {
