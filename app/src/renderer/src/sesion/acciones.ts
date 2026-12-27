@@ -21,6 +21,8 @@ export function crearAcciones(api: () => ApiShinobi, aplicar: Aplicar) {
     fijarPantallaCompleta: (activa: boolean) => api().sesion.fijarPantallaCompleta(activa),
     transporte: (accion: 'pausar' | 'reanudar' | 'reiniciar', entradaId: string) =>
       estado(api().sesion.transporte(accion, entradaId)),
+    buscar: (entradaId: string, ms: number) =>
+      api().sesion.buscar(entradaId, Math.max(0, Math.round(ms))),
     siguiente: (desdeEntradaId: string) => estado(api().sesion.siguiente(desdeEntradaId)),
     empezar: (candidataId: string) => estado(api().sesion.empezar(candidataId)),
     detenerTransicion: (transicionId: string) =>

@@ -262,3 +262,10 @@
   justify-items: start;
   gap: var(--e-1);
 }
+
+.guardarEnTema {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-1);
+  margin-top: var(--e-3);
+}

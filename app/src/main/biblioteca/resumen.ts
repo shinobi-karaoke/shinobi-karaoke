@@ -20,6 +20,7 @@ import {
   claveArtista,
   esAparienciaNeutra,
   esInstrumental,
+  esDirecta,
   esVideoTalCual,
   estaIncompleta,
   modalidadEfectiva,
@@ -54,6 +55,8 @@ export interface ResumenCancion {
   sinVoz?: true
   /** Karaoke en video que se ve tal cual (ADR 0037). */
   talCual?: true
+  /** Karaoke de YouTube sin descargar (ADR 0042). */
+  directa?: true
   modificada: string
   /** Fecha de añadido (ISO); `null` si falta, es ilegible o es `CREADA_POR_DEFECTO`. */
   creada: string | null
@@ -229,6 +232,7 @@ export function resumirCancion(
     fuenteTipo: cancion.fuente.tipo,
     ...(esInstrumental(cancion) ? { sinVoz: true as const } : {}),
     ...(esVideoTalCual(cancion) ? { talCual: true as const } : {}),
+    ...(esDirecta(cancion) ? { directa: true as const } : {}),
     danada: danada !== null,
     motivo: danada,
     ...(danada === 'pistas' && sinMezcla ? { sinMezcla: true } : {}),

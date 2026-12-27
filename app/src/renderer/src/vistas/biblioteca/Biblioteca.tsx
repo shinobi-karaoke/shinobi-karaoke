@@ -28,7 +28,7 @@ import { useNavegacion, type Vista } from '../../navegacion/estado'
 import { progresoVisto } from '../../navegacion/progresoVisto'
 import { useSesion } from '../../sesion/ProveedorSesion'
 import { ATRIBUTO_BOTON_COLA } from '../../sesion/foco'
-import { BIB_COLA, BIB_VIDEO, COLA, SES } from '../../sesion/textos'
+import { BIB_COLA, BIB_VIDEO, COLA, MANDO, SES } from '../../sesion/textos'
 import { useTrabajosVivos } from '../../trabajos/useTrabajos'
 import { useTandaPreparacion } from '../../trabajos/useTandaPreparacion'
 import { useCatalogoTemas } from '../../temas/useCatalogoTemas'
@@ -831,6 +831,10 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
       editarDatos: (id) => void abrirEditarDatos(id),
       cambiarPortada: (id) => setDialogo({ tipo: 'portada', id }),
       volverABorrador: (id) => setDialogo({ tipo: 'borrador', id }),
+      descargarDirecta: (id) =>
+        void window.shinobi.fuente
+          .descargarDirecta(id)
+          .then(() => mostrarToast({ tipo: 'info', mensaje: MANDO.descargando }), avisarError),
       reintentar: (id) => void reintentarPaso(id),
       cancelarTrabajo,
       resepararPistas: (id) => void resepararPistas(id),

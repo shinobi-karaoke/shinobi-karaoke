@@ -10,6 +10,8 @@ export const urlDeMedio = (m: Pick<FondoMedio, 'id' | 'tipo'>): string =>
 
 interface Props {
   medio: FondoMedio
+  /** Video de YouTube en directo (ADR 0042): sustituye al archivo de `fondos/`. */
+  url?: string
   reproduciendo: boolean
   /** Reloj de la canción; sin él, el primer fotograma. */
   obtenerTiempoAudio?: () => number
@@ -91,6 +93,7 @@ export function CapaFondo(props: Props) {
 
 function VideoFondo({
   medio,
+  url,
   reproduciendo,
   obtenerTiempoAudio,
   tiempoFijoMs,
@@ -111,12 +114,23 @@ function VideoFondo({
 
   useEffect(() => {
     const v = video.current
-    if (!v || !cargado || tiempoFijoMs !== undefined) return
+    if (!v || !cargado) return
+    if (tiempoFijoMs !== undefined) {
+      // Al fijar un instante (la pausa del editor) el video podía seguir en marcha.
+      v.pause()
+      return
+    }
     const sonando = reproduciendo && !estatico
     const seguir = (tolerancia: number): void => {
       const t = instanteDeFondo({ fps, duracion_ms }, estatico ? 0 : (obtenerTiempoAudio?.() ?? 0))
       const total = duracion_ms / 1000
       const d = Math.abs(v.currentTime - t)
+      if (url && sonando && d < 1.5) {
+        // En directo, buscar cuesta: una diferencia pequeña se recupera cambiando un poco la velocidad.
+        const ritmo = d < 0.06 ? 1 : v.currentTime < t ? 1.1 : 0.9
+        if (v.playbackRate !== ritmo && (d > 0.12 || ritmo === 1)) v.playbackRate = ritmo
+        return
+      }
       // Cerca de la vuelta, «casi al final» y «casi al principio» están juntos.
       if (!v.seeking && Math.min(d, Math.abs(total - d)) > tolerancia) v.currentTime = t
     }
@@ -128,16 +142,16 @@ function VideoFondo({
       raf = requestAnimationFrame(vigilar)
     })
     return () => cancelAnimationFrame(raf)
-  }, [cargado, reproduciendo, estatico, obtenerTiempoAudio, tiempoFijoMs, fps, duracion_ms])
+  }, [cargado, reproduciendo, estatico, obtenerTiempoAudio, tiempoFijoMs, fps, duracion_ms, url])
 
   return (
     <video
       ref={video}
       className={estilos.medio}
       data-fondo-medio=""
-      src={urlDeMedio(medio)}
+      src={url ?? urlDeMedio(medio)}
       muted
-      loop
+      loop={!url}
       playsInline
       preload="auto"
       disablePictureInPicture
@@ -147,6 +161,20 @@ function VideoFondo({
     />
   )
 }
+
+/** El video de una canción sin descargar, tratado como cualquier otro fondo. */
+export const medioDirecto = (duracionMs: number): FondoMedio => ({
+  id: 'directo',
+  tipo: 'video',
+  ajuste: 'ajustar',
+  x: 0.5,
+  y: 0.5,
+  zoom: 1,
+  oscurecer: 0,
+  fps: 30,
+  // Con margen: nunca vuelve a empezar aunque el sonido dure un poco más.
+  duracion_ms: duracionMs + 10_000
+})
 
 /** Exportación: se cumple cuando el medio de fondo ya enseña el instante pedido (o no hay medio). */
 export async function fondoAsentado(raiz: ParentNode = document): Promise<void> {

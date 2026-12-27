@@ -37,6 +37,8 @@ export interface CambioCancion {
   portada?: Cancion['portada'] | null
   /** Video de la canción ya guardado en `fondos/`; con `tal_cual`, la canción queda lista (ADR 0037). */
   video?: { medio: MedioElegidoIpc; uso: UsoVideo }
+  /** `true`: karaoke de YouTube sin descargar, listo al momento; `false`: hay que descargarlo (ADR 0042). */
+  directo?: boolean
   metadatos?: Partial<Cancion['metadatos']>
   fuente?: Partial<Cancion['fuente']>
   pistas?: Cancion['pistas']

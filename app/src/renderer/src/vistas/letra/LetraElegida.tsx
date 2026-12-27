@@ -348,7 +348,7 @@ export function LetraElegida({
         value={texto}
         onChange={(e) => alEscribir(e.target.value)}
         onBlur={() => void guardar()}
-        rows={14}
+        className={estilos.areaLetra}
         spellCheck={false}
       />
 

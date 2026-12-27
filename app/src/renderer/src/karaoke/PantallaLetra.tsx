@@ -23,7 +23,7 @@ import { Icono } from '../componentes/Icono'
 import estilosComponentes from '../componentes/componentes.module.css'
 import { recorteBarrido } from './barrido'
 import { suelosDeOpacidad, sueloDeContraste, textoSobre } from './contraste'
-import { CapaFondo } from './CapaFondo'
+import { CapaFondo, medioDirecto } from './CapaFondo'
 import { colorDeLinea, colorDeTextoListo, fondoCss, fondoCssEn, variablesEstilo } from './estiloCss'
 import { disponerBloque } from './pantalla'
 import type { FotogramaLetra, LineaRender } from './render'
@@ -45,6 +45,8 @@ export interface PantallaLetraProps {
   titulo: string
   artista: string
   obtenerTiempoAudio?: () => number
+  /** La canción está en pausa: el video de fondo se detiene, aunque la letra siga el reloj. */
+  enPausa?: boolean
   idEstatico?: string | null
   reproduciendo: boolean
   cuentaAtras?: 3 | 2 | 1 | null
@@ -54,6 +56,8 @@ export interface PantallaLetraProps {
   cargando?: boolean
   /** Karaoke en video (ADR 0037): solo su fondo, sin título, letra ni indicadores. */
   talCual?: boolean
+  /** Dirección interna del video de una canción sin descargar (ADR 0042). */
+  videoDirecto?: string
   textoCargando?: string
   className?: string
   /** `false`: sin capa de resaltado ni resaltado por palabra (modo Letra lista). */
@@ -228,6 +232,7 @@ export function PantallaLetra({
   obtenerTiempoAudio,
   idEstatico = null,
   reproduciendo,
+  enPausa = false,
   cuentaAtras,
   etiqueta,
   avisoTitulo,
@@ -241,7 +246,8 @@ export function PantallaLetra({
   alAnunciarEspera,
   subrayado,
   vistaPrevia = false,
-  talCual = false
+  talCual = false,
+  videoDirecto
 }: PantallaLetraProps) {
   const raiz = useRef<HTMLDivElement>(null)
   const nodos = useRef(new Map<string, HTMLElement>())
@@ -591,10 +597,11 @@ export function PantallaLetra({
         } as CSSProperties
       }
     >
-      {estilo.fondo_medio && (
+      {(videoDirecto || estilo.fondo_medio) && (
         <CapaFondo
-          medio={estilo.fondo_medio}
-          reproduciendo={reproduciendo}
+          medio={videoDirecto ? medioDirecto(duracionMs) : estilo.fondo_medio!}
+          url={videoDirecto}
+          reproduciendo={reproduciendo && !enPausa}
           obtenerTiempoAudio={obtenerTiempoAudio}
           tiempoFijoMs={tiempoFijoMs}
           estatico={fondoEstatico || reducido}

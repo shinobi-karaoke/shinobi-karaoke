@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { VIDEOS_SALA } from './sala'
 import { estiloPredeterminado, estiloSchema } from './estilo'
 import {
   AUDIOS_EXPORTACION,
@@ -214,9 +215,20 @@ const editorSchema = objetoTolerante({
 export const AGRUPACIONES_BIBLIOTECA = ['ninguno', 'artista', 'album', 'genero', 'fecha'] as const
 export type AgruparBiblioteca = (typeof AGRUPACIONES_BIBLIOTECA)[number]
 
+/** Límites guardados del panel de control; en pantalla, nunca más de media ventana. */
+export const ANCHO_COLA = { min: 320, max: 4000, defecto: 360 } as const
+
 /** Preferencias de la Biblioteca (ADR 0016 §9): lectura tolerante, como `editor.paneles`. */
 const bibliotecaSchema = objetoTolerante({
-  agrupar: z.enum(AGRUPACIONES_BIBLIOTECA).catch('ninguno')
+  agrupar: z.enum(AGRUPACIONES_BIBLIOTECA).catch('ninguno'),
+  /** Ancho del panel de control, en px; `null`, el inicial. */
+  ancho_cola: enteroEnRango(ANCHO_COLA.min, ANCHO_COLA.max).nullable().catch(null)
+})
+
+/** Lo elegido para la última sala (spec 12). */
+const salaSchema = objetoTolerante({
+  youtube: z.boolean().catch(true),
+  videos: z.enum(VIDEOS_SALA).catch('reproducir')
 })
 
 /**
@@ -314,6 +326,7 @@ export const configSchema = z.object({
   reproductor: reproductorSchema,
   editor: editorSchema,
   biblioteca: bibliotecaSchema,
+  sala: salaSchema,
   exportacion: exportacionSchema,
   aviso_youtube_aceptado: z.iso.datetime().nullable().default(null),
   /** Aviso legal propio de las listas de YouTube (ADR 0026 §3, 0.2.2). */

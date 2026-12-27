@@ -170,6 +170,7 @@ export interface YoutubeIpc {
     opciones?: OpcionesConfirmarFuente
   ): Promise<ResumenCancion>
   reintentar(cancionId: string): Promise<void>
+  descargarDirecta(cancionId: string): Promise<void>
 }
 
 /** Subconjunto del servicio de runtime (0036) que usa la IPC. */
@@ -230,6 +231,7 @@ export type SesionIpc = Pick<
   | 'fijarPantallaCompleta'
   | 'estaEnPantallaCompleta'
   | 'transporte'
+  | 'buscar'
   | 'siguiente'
   | 'empezar'
   | 'detenerTransicion'
@@ -1057,6 +1059,12 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     [CANALES.sesion.fijarPantallaCompleta]: envolver(
       CANALES.sesion.fijarPantallaCompleta,
       (activa) => sesion().fijarPantallaCompleta(activa)
+    ),
+    [CANALES.sesion.buscar]: envolver(CANALES.sesion.buscar, (p) =>
+      sesion().buscar(p.entradaId, p.ms)
+    ),
+    [CANALES.fuente.descargarDirecta]: envolver(CANALES.fuente.descargarDirecta, (id) =>
+      youtube().descargarDirecta(id)
     ),
     [CANALES.sesion.transporte]: envolver(CANALES.sesion.transporte, (p) =>
       sesion().transporte(p.accion, p.entradaId)

@@ -36,21 +36,28 @@ describe('YouTube desde la sala', () => {
 
   it('usa la canción que ya estaba lista, sin descargarla otra vez', async () => {
     const { y, crearKaraoke } = montar({ vieja: { estado: 'lista' } }, video.id)
-    expect(await y.preparar(video)).toBe('vieja')
+    expect(await y.preparar(video, 'descargar')).toBe('vieja')
     expect(crearKaraoke).not.toHaveBeenCalled()
   })
 
   it('espera a que esté lista, y falla si la descarga falla', async () => {
     const estados = { nueva: { estado: 'borrador', fuente: 'pendiente' } }
-    const { y, avisar, oyentes } = montar(estados)
-    const lista = y.preparar(video)
+    const { y, avisar, oyentes, crearKaraoke } = montar(estados)
+    const lista = y.preparar(video, 'descargar')
     await vi.waitFor(() => expect(oyentes.size).toBe(1))
     avisar()
     estados.nueva.estado = 'lista'
     avisar()
     expect(await lista).toBe('nueva')
+    expect(crearKaraoke).toHaveBeenCalledWith(video, false)
     expect(oyentes.size).toBe(0)
     estados.nueva = { estado: 'borrador', fuente: 'error' }
-    await expect(y.preparar(video)).rejects.toThrow()
+    await expect(y.preparar(video, 'descargar')).rejects.toThrow()
+  })
+
+  it('para solo reproducir no espera ninguna descarga', async () => {
+    const { y, crearKaraoke } = montar({ nueva: { estado: 'lista', fuente: 'completado' } })
+    expect(await y.preparar(video, 'reproducir')).toBe('nueva')
+    expect(crearKaraoke).toHaveBeenCalledWith(video, true)
   })
 })

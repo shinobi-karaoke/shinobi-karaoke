@@ -9,7 +9,13 @@ import { z } from 'zod'
 export const LINEAS_MIN = 2
 export const LINEAS_MAX = 7
 export const PASADAS_MAX = 2
-export const TRANSICIONES_PANTALLA = ['desplazamiento', 'estrofa', 'cascada', 'corriente'] as const
+export const TRANSICIONES_PANTALLA = [
+  'desplazamiento',
+  'estrofa',
+  'mitades',
+  'cascada',
+  'corriente'
+] as const
 export type TransicionPantalla = (typeof TRANSICIONES_PANTALLA)[number]
 
 /** Las de antes del 2026-12-27 que se retiraron, y la que ocupa su lugar (ADR 0022, revisión). */
@@ -74,9 +80,17 @@ export function pasadasEfectivas(p: Pantalla): number {
   return Math.min(p.pasadas, pasadasMaximas(p.lineas))
 }
 
+/** «Estrofa quieta» y «por mitades»: las líneas tienen un sitio fijo. */
+export const esPorPaginas = (t: TransicionPantalla): boolean => t === 'estrofa' || t === 'mitades'
+/** «Por mitades»: líneas de cada mitad. */
+export const lineasPorMitad = (p: Pick<Pantalla, 'lineas'>): number =>
+  Math.max(1, Math.floor(p.lineas / 2))
+export const LINEAS_MITADES = 6
+
 export const DURACION_CAMBIO_MS: Record<TransicionPantalla, number> = {
   desplazamiento: 650,
   estrofa: 650,
+  mitades: 650,
   cascada: 800,
   corriente: 650
 }

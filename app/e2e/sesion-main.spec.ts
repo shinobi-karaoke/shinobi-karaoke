@@ -2,6 +2,7 @@ import { _electron as electron, expect, test, type Page } from '@playwright/test
 import { join } from 'node:path'
 import { sembrar } from '../src/main/biblioteca/semilla'
 import type { EstadoSesionIpc } from '../src/shared/sesion'
+import { salirSinConfirmar } from './salir'
 import { crearTemporal } from './temporales'
 
 /** E2E mínimo de la integración de la sesión en main (0181); los escenarios completos son de 0190. */
@@ -103,7 +104,7 @@ test.describe('sesión en main', () => {
       expect((await estado()).pendientes.map((p) => p.cancionId)).toEqual([idSemilla(21)])
     } finally {
       // Con sesión, `app.close()` pediría confirmación (0189): se sale sin preguntar.
-      await app.evaluate(({ app: a }) => a.exit(0)).catch(() => undefined)
+      await salirSinConfirmar(app)
     }
   })
 

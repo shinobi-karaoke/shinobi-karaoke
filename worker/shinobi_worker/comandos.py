@@ -98,6 +98,12 @@ def buscar_youtube(args: dict[str, Any]) -> None:
     comando(args)
 
 
+def resolver_youtube(args: dict[str, Any]) -> None:
+    from .resolver_youtube import resolver_youtube as comando
+
+    comando(args)
+
+
 def leer_etiquetas(args: dict[str, Any]) -> None:
     from .leer_etiquetas import leer_etiquetas as comando
 
@@ -161,6 +167,7 @@ COMANDOS: dict[str, Callable[[dict[str, Any]], None]] = {
     "info-youtube": info_youtube,
     "info-lista-youtube": info_lista_youtube,
     "buscar-youtube": buscar_youtube,
+    "resolver-youtube": resolver_youtube,
     "leer-etiquetas": leer_etiquetas,
     "importar-archivo-cola": importar_archivo_cola,
     "descargar-youtube": descargar_youtube,

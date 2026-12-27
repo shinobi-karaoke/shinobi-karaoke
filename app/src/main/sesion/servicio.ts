@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { RolVentana } from '../../shared/canales'
 import { CANALES } from '../../shared/canales'
 import {
+  esDirecta,
   esVideoTalCual,
   modalidadEfectiva,
   pistasParaCantar,
@@ -305,6 +306,23 @@ export class ServicioSesion {
     return this.estadoPrincipal()
   }
 
+  /** Mueve la canción que suena; su nueva posición vuelve con el siguiente informe. */
+  buscar(entradaId: string, ms: number): void {
+    const e = this.estadoPrincipal()
+    if (!e.sesion || e.activa?.entradaId !== entradaId) return
+    if (e.sesion.fase !== 'reproduciendo' && e.sesion.fase !== 'pausada') return
+    const comando: ComandoSecundariaIpc = {
+      tipo: 'buscar',
+      sesionId: e.sesion.sesionId,
+      revision: e.revision,
+      entradaId,
+      ms: Math.min(ms, e.activa.duracionMs)
+    }
+    // El siguiente informe trae la posición nueva: que no se pierda por el límite de uno por segundo.
+    this.ultimaPosicion = null
+    this.deps.enviarA('secundaria', CANALES.eventos.sesionComando, comando)
+  }
+
   async siguiente(desdeEntradaId: string): Promise<void> {
     await this.enviar({ tipo: 'siguiente', desdeEntradaId })
   }
@@ -563,7 +581,23 @@ export class ServicioSesion {
     this.deps.enviarA('secundaria', CANALES.eventos.sesionComando, comando)
   }
 
+  private alCola: ((cancionIds: string[]) => void) | null = null
+  private colaVista = ''
+
+  /** Avisa de las canciones pendientes, por orden, cuando cambian. */
+  suscribirCola(cb: (cancionIds: string[]) => void): void {
+    this.alCola = cb
+  }
+
   private difundir(estado: EstadoMaquina): void {
+    if (this.alCola) {
+      const ids = this.estadoPrincipal().pendientes.map((p) => p.cancionId)
+      const vista = ids.slice(0, 2).join()
+      if (vista !== this.colaVista) {
+        this.colaVista = vista
+        this.alCola(ids)
+      }
+    }
     const ahora = this.ahora()
     this.deps.enviarA('principal', CANALES.eventos.sesionEstado, aIpcPrincipal(estado, ahora))
     const secundaria = this.paraPublico(estado, ahora)
@@ -658,6 +692,7 @@ export class ServicioSesion {
       modalidad: modalidadEfectiva(vigente),
       ...(pistas.voz === null ? { sinVoz: true as const } : {}),
       ...(esVideoTalCual(vigente) ? { talCual: true as const } : {}),
+      ...(esDirecta(vigente) ? { directa: true as const } : {}),
       lineasSinSincronizar: numerosLineasSinInicio(letra).length
     })
     const primera = letra.lineas.find((l) => l.tipo === 'linea' && l.inicio_ms !== null)

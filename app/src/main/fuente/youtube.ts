@@ -3,6 +3,7 @@ import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
+  esDirecta,
   esRutaDeAudio,
   analizarUrlYoutube,
   esCodigoError,
@@ -388,7 +389,7 @@ export class ServicioYoutube {
   }
 
   /** Un karaoke en video pedido desde la sala: se ve tal cual y queda listo al descargarse. */
-  crearKaraoke(video: VideoSala): Promise<ResumenCancion> {
+  crearKaraoke(video: VideoSala, directo = false): Promise<ResumenCancion> {
     const analisis = analizarUrlYoutube(`https://www.youtube.com/watch?v=${video.id}`)
     if (!analisis.ok) throw new ErrorYoutube('URL_NO_VALIDA', 'El enlace no es de un vídeo.')
     return this.crear(
@@ -408,8 +409,22 @@ export class ServicioYoutube {
         origen: { titulo: 'nombre', artista: 'nombre' }
       },
       true,
-      'tal_cual'
+      'tal_cual',
+      directo
     )
+  }
+
+  /** Descarga un karaoke que solo se reproducía (ADR 0042). */
+  async descargarDirecta(cancionId: string): Promise<void> {
+    const c = this.deps.biblioteca.obtener(cancionId)
+    if (!c || !esDirecta(c)) throw argumentos('Esa canción ya está descargada.')
+    await this.deps.biblioteca.actualizar(cancionId, {
+      directo: false,
+      pasos: {
+        fuente: { estado: 'pendiente', actualizado: this.ahora().toISOString(), error: null }
+      }
+    })
+    this.encolar(cancionId, c.fuente.url!)
   }
 
   private async buscarCon(
@@ -700,7 +715,8 @@ export class ServicioYoutube {
     consulta: { idVideo: string; urlCanonica: string; miniatura: Buffer | null },
     metadatos: DatosNuevaCancion['metadatos'],
     instrumental?: boolean,
-    video?: UsoVideo
+    video?: UsoVideo,
+    directo = false
   ): Promise<ResumenCancion> {
     const { biblioteca } = this.deps
     let resumen = await biblioteca.crear({
@@ -731,6 +747,7 @@ export class ServicioYoutube {
         this.deps.registrar?.('aviso', `no se pudo guardar la miniatura de ${id}: ${String(e)}`)
       }
     }
+    if (directo) return biblioteca.actualizar(id, { directo: true })
     this.encolar(id, consulta.urlCanonica)
     return resumen
   }

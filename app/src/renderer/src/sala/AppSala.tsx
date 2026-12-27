@@ -253,7 +253,11 @@ function Dentro({ token, alSalir }: { token: string; alSalir(): void }) {
   const pedirVideo = (v: VideoSala) =>
     void hacer(v.id, async () => {
       const r = (await llamar('pedir-video', token, { videoId: v.id })) as { resultado: string }
-      return r.resultado === 'esperando' ? SALA.enviada(v.titulo) : SALA.preparandoVideo(v.titulo)
+      return r.resultado === 'esperando'
+        ? SALA.enviada(v.titulo)
+        : estado?.videos === 'reproducir'
+          ? SALA.abriendoVideo(v.titulo)
+          : SALA.preparandoVideo(v.titulo)
     })
   const retirar = (id: string) =>
     void hacer(id, async () => {
@@ -410,7 +414,9 @@ function Dentro({ token, alSalir }: { token: string; alSalir(): void }) {
           )}
           {estado.preparando.length > 0 && (
             <section>
-              <h2 className="t-pequeno">{SALA.preparando}</h2>
+              <h2 className="t-pequeno">
+                {estado.videos === 'reproducir' ? SALA.abriendo : SALA.preparando}
+              </h2>
               <ul className={estilos.lista}>
                 {estado.preparando.map((p) =>
                   fila(

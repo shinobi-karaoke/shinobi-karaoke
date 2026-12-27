@@ -36,6 +36,9 @@ export interface DependenciasSala {
   puerto: PuertoSala
   dirPagina: string
   emitir(estado: EstadoSala | null): void
+  /** Lo elegido la última vez, y cómo recordarlo. */
+  preferencias?(): Pick<AjustesSala, 'youtube' | 'videos'>
+  recordar?(ajustes: Pick<AjustesSala, 'youtube' | 'videos'>): void
   /** Solo para pruebas: escucha en esta dirección en lugar de en la red. */
   host?: string
 }
@@ -66,7 +69,13 @@ export class ServicioSala {
           { length: LARGO_CODIGO },
           () => LETRAS_CODIGO[randomInt(LETRAS_CODIGO.length)]
         ).join('')
-        const sala = new Sala(codigo, this.deps.puerto, randomUUID, () => this.difundir())
+        const sala = new Sala(
+          codigo,
+          this.deps.puerto,
+          randomUUID,
+          () => this.difundir(),
+          this.deps.preferencias?.()
+        )
         const servidor = await abrirServidor({
           sala,
           dirPagina: this.deps.dirPagina,
@@ -91,6 +100,13 @@ export class ServicioSala {
 
   configurar(ajustes: AjustesSala): void {
     this.abierta?.sala.configurar(ajustes)
+    const { youtube, videos } = ajustes
+    if (youtube !== undefined || videos !== undefined) {
+      this.deps.recordar?.({
+        ...(youtube !== undefined && { youtube }),
+        ...(videos !== undefined && { videos })
+      })
+    }
   }
 
   async resolver(peticionId: string, aprobar: boolean): Promise<void> {

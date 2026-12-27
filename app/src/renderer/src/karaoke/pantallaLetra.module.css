@@ -91,11 +91,7 @@
  * em de la línea: texto 0,4, alto 0,6, relleno 0,2 y separación 0,3, que aquí son 2,5× de su 0,4.
  */
 .insignia {
-  --k-color-insignia: color-mix(
-    in srgb,
-    var(--k-color-gris) calc(var(--k-gris, 0) * 100%),
-    var(--k-resaltado-linea, var(--k-resaltado))
-  );
+  --k-color-insignia: var(--k-resaltado-linea, var(--k-resaltado));
 
   position: absolute;
   top: 1.5em;
@@ -136,11 +132,8 @@
 .resaltado {
   position: absolute;
   inset: 0;
-  color: color-mix(
-    in srgb,
-    var(--k-color-gris) calc(var(--k-gris, 0) * 100%),
-    var(--k-resaltado-linea, var(--k-resaltado))
-  );
+  /* Lo cantado conserva el color del barrido; el gris queda para la letra sin barrido. */
+  color: var(--k-resaltado-linea, var(--k-resaltado));
   pointer-events: none;
   clip-path: inset(100%);
 }

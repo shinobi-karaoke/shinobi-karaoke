@@ -62,6 +62,8 @@ export interface CancionReproductor {
   sinVoz?: boolean
   /** Karaoke en video: solo se ve su video (ADR 0037). */
   talCual?: boolean
+  /** Su video llega en directo de YouTube (ADR 0042). */
+  directa?: boolean
   lineasSinSincronizar: number
 }
 
@@ -70,6 +72,7 @@ export interface ControlSesion {
   pausar(): void
   reanudar(): void
   reiniciar(): void
+  buscar(ms: number): void
 }
 
 /** Informe del motor; `AppSecundaria` le añade `sesionId` y `entradaId` (ADR 0017 §7). */
@@ -555,6 +558,7 @@ export function Reproductor({
   }
 
   const actuarDesdeSesion = useEffectEvent((accion: AccionReproductor) => actuar(accion))
+  const buscarDesdeSesion = useEffectEvent((ms: number) => buscar(ms))
   useEffect(() => {
     if (!sesion) return
     const referencia = sesion.control
@@ -572,7 +576,8 @@ export function Reproductor({
         const e = m.estado()
         if (e.listo && !e.sonando && !e.finalizado) actuarDesdeSesion({ tipo: 'alternar' })
       },
-      reiniciar: () => actuarDesdeSesion({ tipo: 'principio' })
+      reiniciar: () => actuarDesdeSesion({ tipo: 'principio' }),
+      buscar: (ms) => buscarDesdeSesion(ms)
     }
   }, [sesion])
   useEffect(() => {
@@ -661,8 +666,10 @@ export function Reproductor({
           obtenerTiempoAudio={listo ? tiempoAudio : undefined}
           barrido={barrido}
           talCual={cancion.talCual}
+          videoDirecto={cancion.directa ? `shinobi-media://${cancion.id}/directo/video` : undefined}
           alAnunciarEspera={(segundos) => setAnuncio(R.espera.aria(segundos))}
           reproduciendo
+          enPausa={!sonando}
           avisoTitulo={esSesion ? undefined : (avisoSinIcono ?? undefined)}
           cargando={!listo && cargaLarga}
           textoCargando={R.cargando}
