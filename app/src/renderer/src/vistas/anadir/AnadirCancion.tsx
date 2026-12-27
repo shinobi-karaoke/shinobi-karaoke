@@ -8,7 +8,7 @@ import { leerBorrador, olvidarBorrador } from './borrador'
 import { PanelYoutube } from './PanelYoutube'
 import { TablaLote } from './lote/TablaLote'
 import type { TablaLote as DatosTabla } from './lote/modelo'
-import { TEXTO, TIPO } from './textos'
+import { BUSCAR, TEXTO, TIPO } from './textos'
 import { TipoAudio } from './TipoAudio'
 import { TratoVideo, type EleccionVideo } from './TratoVideo'
 import type { UsoVideo } from '@shared/cancion'
@@ -20,7 +20,7 @@ import {
 } from './eleccion'
 import estilos from './anadir.module.css'
 
-export type OrigenAnadir = 'archivo' | 'youtube'
+export type OrigenAnadir = 'archivo' | 'youtube' | 'buscar'
 
 const ORIGEN_ARCHIVO: OpcionSegmentada<OrigenAnadir> = {
   valor: 'archivo',
@@ -30,6 +30,8 @@ const ORIGEN_YOUTUBE: OpcionSegmentada<OrigenAnadir> = {
   valor: 'youtube',
   etiqueta: TEXTO.origenYoutube
 }
+
+const ORIGEN_BUSCAR: OpcionSegmentada<OrigenAnadir> = { valor: 'buscar', etiqueta: BUSCAR.origen }
 
 /** Último origen elegido en la sesión (docs/ux/03: "recuerda la última elección"). */
 let origenRecordado: OrigenAnadir = 'archivo'
@@ -66,7 +68,13 @@ export function AnadirCancion({ archivo, archivos, iniciales, restaurar }: Anadi
   // El módulo de YouTube puede estar desactivado en la build (ADR 0003, mitigación 5).
   const [youtube, setYoutube] = useState<boolean | null>(null)
   const [origenElegido, setOrigen] = useState<OrigenAnadir>(
-    borrador?.origen ?? iniciales?.origen ?? (archivo || archivos ? 'archivo' : origenRecordado)
+    borrador?.origen ??
+      iniciales?.origen ??
+      (archivo || archivos
+        ? 'archivo'
+        : iniciales && origenRecordado === 'buscar'
+          ? 'youtube'
+          : origenRecordado)
   )
   useEffect(() => {
     let activo = true
@@ -81,10 +89,15 @@ export function AnadirCancion({ archivo, archivos, iniciales, restaurar }: Anadi
   // Mientras no se sabe si hay YouTube, solo se muestra el panel de Archivo (el de siempre).
   const origen: OrigenAnadir | null = youtube
     ? origenElegido
-    : youtube === null && origenElegido === 'youtube'
+    : youtube === null && origenElegido !== 'archivo'
       ? null
       : 'archivo'
-  const ORIGENES = youtube ? [ORIGEN_ARCHIVO, ORIGEN_YOUTUBE] : [ORIGEN_ARCHIVO]
+  // Al sustituir la fuente de una canción se elige un archivo o se pega un enlace.
+  const ORIGENES = !youtube
+    ? [ORIGEN_ARCHIVO]
+    : iniciales
+      ? [ORIGEN_ARCHIVO, ORIGEN_YOUTUBE]
+      : [ORIGEN_ARCHIVO, ORIGEN_YOUTUBE, ORIGEN_BUSCAR]
   const cambiarOrigen = (o: OrigenAnadir) => {
     origenRecordado = o
     setOrigen(o)
@@ -125,7 +138,7 @@ export function AnadirCancion({ archivo, archivos, iniciales, restaurar }: Anadi
       : tipo === null
         ? TIPO.faltaTipo
         : !elegida
-          ? origenElegido === 'youtube'
+          ? origenElegido !== 'archivo'
             ? TIPO.faltaVideo
             : TIPO.faltaArchivo
           : null
@@ -175,8 +188,10 @@ export function AnadirCancion({ archivo, archivos, iniciales, restaurar }: Anadi
           alLote={setTabla}
         />
       )}
-      {origen === 'youtube' && (
+      {(origen === 'youtube' || origen === 'buscar') && (
         <PanelYoutube
+          key={origen}
+          modo={origen === 'buscar' ? 'buscar' : 'enlace'}
           {...comunes}
           iniciales={iniciales}
           restaurar={restaurar}

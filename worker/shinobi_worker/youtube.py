@@ -184,6 +184,9 @@ class FuenteYoutube(Protocol):
     def info_lista(self, url: str, max_entradas: int) -> dict[str, Any]:
         """Lista en modo plano (sin descargar ni consultar cada vídeo), forma de `extract_info`."""
 
+    def buscar(self, texto: str, maximo: int) -> dict[str, Any]:
+        """Primeros resultados en modo plano, forma de `extract_info`."""
+
     def descargar(
         self, url: str, destino: Path, al_progreso: AlProgreso, video: bool = False
     ) -> Path:
@@ -283,6 +286,20 @@ class FuenteYoutubeReal:
             raise listas_youtube.clasificar_error_lista(str(e), _origen(e)) from e
         except OSError as e:
             raise listas_youtube.clasificar_error_lista(str(e), e) from e
+
+    def buscar(self, texto: str, maximo: int) -> dict[str, Any]:
+        from yt_dlp import YoutubeDL
+        from yt_dlp.utils import DownloadError, ExtractorError
+
+        opciones = self._opciones(skip_download=True, extract_flat="in_playlist")
+        try:
+            with YoutubeDL(opciones) as ydl:
+                datos = ydl.extract_info(f"ytsearch{maximo}:{texto}", download=False)
+                return dict(ydl.sanitize_info(datos)) if datos else {}
+        except (DownloadError, ExtractorError) as e:
+            raise clasificar_error(str(e), _origen(e)) from e
+        except OSError as e:
+            raise clasificar_error(str(e), e) from e
 
     def descargar(
         self, url: str, destino: Path, al_progreso: AlProgreso, video: bool = False
@@ -396,6 +413,18 @@ class FuenteYoutubeFalsa:
         datos = json.loads(ruta.read_text(encoding="utf-8"))
         if isinstance(datos, dict) and "error" in datos:
             raise listas_youtube.clasificar_error_lista(str(datos["error"]))
+        return datos
+
+    def buscar(self, texto: str, maximo: int) -> dict[str, Any]:
+        """Lee `<dir>/busqueda.json` (sin él, no hay nada) y apunta el texto en `busqueda.log`."""
+        ruta = self.directorio / "busqueda.json"
+        with (self.directorio / "busqueda.log").open("a", encoding="utf-8") as f:
+            f.write(f"{texto}\n")
+        if not ruta.is_file():
+            return {"entries": []}
+        datos = json.loads(ruta.read_text(encoding="utf-8"))
+        if "error" in datos:
+            raise clasificar_error(str(datos["error"]))
         return datos
 
     def descargar(

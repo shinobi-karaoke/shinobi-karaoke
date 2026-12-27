@@ -581,6 +581,39 @@
   gap: var(--e-1);
 }
 
+.resultados {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.resultados button {
+  display: flex;
+  align-items: center;
+  gap: var(--e-4);
+  width: 100%;
+  padding: var(--e-3);
+  border: 1px solid var(--borde);
+  border-radius: var(--r-m);
+  background: var(--fondo-1);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.resultados button:hover {
+  border-color: var(--acento);
+}
+
+.resultados button :is(img, [data-testid='miniatura-vacia']) {
+  width: 120px;
+  height: 68px;
+}
+
 .origenes {
   display: flex;
   flex-direction: column;

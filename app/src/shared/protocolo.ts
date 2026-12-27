@@ -155,6 +155,21 @@ export const resultadoInfoYoutubeSchema = z.object({
 
 export type ResultadoInfoYoutube = z.infer<typeof resultadoInfoYoutubeSchema>
 
+/** `buscar-youtube`: primeros resultados, sin directos, canales ni listas. */
+export const resultadoBuscarYoutubeSchema = z.object({
+  resultados: z
+    .array(
+      z.object({
+        id: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
+        titulo: z.string(),
+        canal: z.string(),
+        duracion_s: z.number().nonnegative(),
+        miniatura_jpeg_base64: z.string().nullable()
+      })
+    )
+    .max(50)
+})
+
 /** `descargar-youtube`: como `importar-archivo` más los bytes descargados. */
 export const resultadoDescargarYoutubeSchema = resultadoImportarArchivoSchema.extend({
   bytes_descargados: z.number().int().nonnegative(),

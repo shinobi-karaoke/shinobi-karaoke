@@ -126,6 +126,7 @@ export const CANALES = {
     leerArchivos: 'fuente:leerArchivos',
     leerCarpeta: 'fuente:leerCarpeta',
     infoLista: 'fuente:infoLista',
+    buscarYoutube: 'fuente:buscarYoutube',
     lote: 'fuente:lote',
     espacioLibre: 'fuente:espacioLibre'
   },
@@ -457,6 +458,7 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.fuente.leerArchivos]: PRINCIPAL,
   [CANALES.fuente.leerCarpeta]: PRINCIPAL,
   [CANALES.fuente.infoLista]: PRINCIPAL,
+  [CANALES.fuente.buscarYoutube]: PRINCIPAL,
   [CANALES.fuente.lote]: PRINCIPAL,
   [CANALES.fuente.espacioLibre]: PRINCIPAL,
   [CANALES.letras.candidatoPorId]: PRINCIPAL,
