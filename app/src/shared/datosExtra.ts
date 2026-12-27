@@ -67,10 +67,11 @@ const enumerar = (nombres: readonly string[]): string =>
     ? (nombres[0] ?? '')
     : `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)!}`
 
-/** «Artista ft. Invitado y Otro». */
+/** «Artista ft. Invitado y Otro». Si el propio artista figura como invitado, no se repite. */
 export function artistaConInvitados(artista: string, invitados: readonly string[] = []): string {
-  if (invitados.length === 0) return artista
-  return `${artista}${artista ? ' ' : ''}ft. ${enumerar(invitados)}`
+  const otros = invitados.filter((i) => claveTexto(i) !== claveTexto(artista))
+  if (otros.length === 0) return artista
+  return `${artista}${artista ? ' ' : ''}ft. ${enumerar(otros)}`
 }
 
 /**

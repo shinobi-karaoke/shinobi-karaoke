@@ -19,6 +19,8 @@ describe('datos opcionales de una canción (ADR 0039)', () => {
   it('muestra los invitados y no repite por mayúsculas', () => {
     expect(artistaConInvitados('Luna', ['Sol', 'Mar', 'Río'])).toBe('Luna ft. Sol, Mar y Río')
     expect(artistaConInvitados('Luna')).toBe('Luna')
+    expect(artistaConInvitados('Luna', ['luna'])).toBe('Luna')
+    expect(artistaConInvitados('Luna', ['Luna', 'Sol'])).toBe('Luna ft. Sol')
     expect(anadirALista(['Fiesta'], [' fiesta ', 'Dúo', ''], 20)).toEqual(['Fiesta', 'Dúo'])
   })
 

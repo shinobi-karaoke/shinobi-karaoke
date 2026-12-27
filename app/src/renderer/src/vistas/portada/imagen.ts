@@ -18,6 +18,12 @@ export async function leerImagen(origen: Blob): Promise<HTMLCanvasElement> {
 }
 
 export async function leerDeUrl(url: string): Promise<HTMLCanvasElement> {
+  // La política de seguridad no deja pedir `data:` con `fetch`; se decodifica aquí.
+  const datos = /^data:([^;,]+);base64,(.+)$/.exec(url)
+  if (datos) {
+    const bytes = Uint8Array.from(atob(datos[2]!), (c) => c.charCodeAt(0))
+    return leerImagen(new Blob([bytes], { type: datos[1]! }))
+  }
   const r = await fetch(url)
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return leerImagen(await r.blob())
