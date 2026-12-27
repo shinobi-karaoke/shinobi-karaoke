@@ -1660,6 +1660,15 @@ export const estadoAlmacenamientoSchema = z.object({
 })
 export type EstadoAlmacenamientoIpc = z.infer<typeof estadoAlmacenamientoSchema>
 
+/** Imagen o video de fondo ya guardado (ADR 0036): lo que el estilo necesita para usarlo. */
+export const medioElegidoSchema = z.object({
+  id: z.string().regex(/^[0-9a-f]{64}$/),
+  tipo: z.enum(['imagen', 'video']),
+  fps: z.number().positive().max(30).optional(),
+  duracion_ms: z.number().int().positive().optional()
+})
+export type MedioElegidoIpc = z.infer<typeof medioElegidoSchema>
+
 /** Sincronía con la voz (ADR 0028 §3; canales y formas confirmados en la pregunta 0166). */
 export const estadoAlineacionSchema = z.object({
   /** `false` si la prueba técnica no sirvió o el perfil no lo admite (`ALINEACION_NO_DISPONIBLE`). */
@@ -2080,6 +2089,8 @@ export const CONTRATO = {
   [CANALES.almacenamiento.estado]: { args: vacio, res: estadoAlmacenamientoSchema },
   [CANALES.almacenamiento.liberar]: { args: vacio, res: z.void() },
   [CANALES.almacenamiento.detener]: { args: vacio, res: z.void() },
+  [CANALES.fondos.elegir]: { args: vacio, res: medioElegidoSchema.nullable() },
+  [CANALES.fondos.cancelar]: { args: vacio, res: z.void() },
   [CANALES.alineacion.estado]: { args: vacio, res: estadoAlineacionSchema },
   [CANALES.alineacion.descargarModelo]: { args: z.tuple([idiomaAlineacionSchema]), res: z.void() },
   [CANALES.alineacion.cancelarDescarga]: { args: z.tuple([idiomaAlineacionSchema]), res: z.void() },
@@ -2288,6 +2299,13 @@ export interface ApiShinobi {
     liberar(): Promise<void>
     detener(): Promise<void>
     alCambiar(cb: (proceso: ProcesoAlmacenamientoIpc) => void): () => void
+  }
+  /** Imagen o video de fondo (ADR 0036). */
+  fondos: {
+    /** Diálogo del sistema y conversión; `null` si se cancela cualquiera de los dos. */
+    elegir(): Promise<MedioElegidoIpc | null>
+    cancelar(): Promise<void>
+    alProgreso(cb: (valor: number | null) => void): () => void
   }
   /** Sincronía con la voz (ADR 0028; canales confirmados en la pregunta 0166). */
   alineacion: {

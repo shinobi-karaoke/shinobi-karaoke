@@ -5,6 +5,7 @@ import type { ApiExportacion } from '@shared/ipc'
 import { normalizarEstilo } from '@shared/estilo'
 import { buscarFuente } from '@shared/fuentes'
 import { fijarAnimaciones } from '../karaoke/animacionesPorFotograma'
+import { fondoAsentado } from '../karaoke/CapaFondo'
 import { PantallaLetra } from '../karaoke/PantallaLetra'
 import type { FotogramaLetra } from '../karaoke/render'
 import { fotogramasDeZonas, zonasDeLetra } from '../karaoke/zonas'
@@ -57,6 +58,7 @@ export function AppExportacion({ api = window.shinobiExportacion }: PropsAppExpo
         flushSync(() => setN(peticion.n))
         const tAudioMs = (peticion.n * 1000) / d.fps
         fijarAnimaciones(tAudioMs)
+        await fondoAsentado()
         await dosFotogramas()
         if (import.meta.env.DEV) {
           const { instantanea } = d

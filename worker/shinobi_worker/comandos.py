@@ -129,6 +129,12 @@ def comprimir_audio(args: dict[str, Any]) -> None:
     comando(args)
 
 
+def importar_fondo(args: dict[str, Any]) -> None:
+    from .fondo import importar_fondo as comando
+
+    comando(args)
+
+
 def exportar(args: dict[str, Any]) -> None:
     from .exportar import exportar as comando
 
@@ -154,6 +160,7 @@ COMANDOS: dict[str, Callable[[dict[str, Any]], None]] = {
     "separar": separar,
     "generar-picos": generar_picos,
     "comprimir-audio": comprimir_audio,
+    "importar-fondo": importar_fondo,
     "exportar": exportar,
     "capacidades-exportacion": capacidades_exportacion,
 }

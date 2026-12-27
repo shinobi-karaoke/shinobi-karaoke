@@ -152,6 +152,12 @@
   border: 1px solid var(--borde);
   border-radius: var(--r-s);
 }
+.filaMedio {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) 3rem;
+  gap: var(--e-2);
+  align-items: center;
+}
 .pie {
   position: sticky;
   bottom: 0;

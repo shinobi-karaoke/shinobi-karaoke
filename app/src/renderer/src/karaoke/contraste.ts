@@ -212,8 +212,10 @@ export function evaluarContraste(
   const ratioResaltado = peorEnMuestras(color_resaltado, muestras)
   const deltaE = deltaE76(color, color_resaltado)
   const avisos: EvaluacionContraste['avisos'] = []
-  if (ratioLetra < 3) avisos.push('letra')
-  if (ratioResaltado < 3) avisos.push('resaltado')
+  // Con una imagen o un video no se sabe qué color hay detrás de cada línea (ADR 0036 §7).
+  const conMedio = estilo.fondo_medio !== undefined
+  if (ratioLetra < 3 && !conMedio) avisos.push('letra')
+  if (ratioResaltado < 3 && !conMedio) avisos.push('resaltado')
   const informativos: EvaluacionContraste['informativos'] = []
   const subrayado = !!estilo.letra.subrayar_cantado
   if (deltaE < 25) (subrayado ? informativos : avisos).push('diferencia')

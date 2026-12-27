@@ -19,6 +19,7 @@ import {
   type CancionManifiesto,
   type Manifiesto
 } from './formato'
+import { escribirFondos, planificarFondos } from './fondos'
 import { catalogoParaPaquete } from './temas'
 import { ErrorCancelado, EscritorZip } from './zip'
 
@@ -181,11 +182,17 @@ export async function exportarPaquete(
   if (plan.length === 0) {
     throw new ErrorPaquete('NADA_QUE_HACER', 'Ninguna canción se puede guardar ahora.')
   }
-  if (peticion.libreBytes !== null && peticion.libreBytes < bytesDelPlan(plan)) {
+  const catalogo = p.temas?.datos() ?? null
+  const temasDe = (canciones: Cancion[]) =>
+    !catalogo || peticion.tipo === 'copia' ? catalogo : catalogoParaPaquete(catalogo, canciones)
+  const instantaneas = plan.map((c) => c.cancion)
+  const fondos = await planificarFondos(p, instantaneas, temasDe(instantaneas), peticion.conAudio)
+  const total = bytesDelPlan(plan) + fondos.reduce((t, f) => t + f.bytes, 0)
+  if (peticion.libreBytes !== null && peticion.libreBytes < total) {
     throw new ErrorPaquete('SIN_ESPACIO', 'No cabe en el destino.')
   }
 
-  avance.total(bytesDelPlan(plan))
+  avance.total(total)
   let escritor: EscritorZip | null = null
   let enMarcha = false
   try {
@@ -239,13 +246,9 @@ export async function exportarPaquete(
     }
     avance.cancion(plan.length, plan.length, '')
 
+    const fondosEscritos = await escribirFondos(escritor, fondos)
     const extras: ArchivoManifiesto[] = []
-    const catalogo = p.temas?.datos() ?? null
-    const temasPaquete = catalogo
-      ? peticion.tipo === 'copia'
-        ? catalogo
-        : catalogoParaPaquete(catalogo, escritas)
-      : null
+    const temasPaquete = temasDe(escritas)
     if (temasPaquete && (peticion.tipo === 'copia' || temasPaquete.temas.length > 0)) {
       const e = await escritor.anadirBuffer(
         ENTRADA_TEMAS,
@@ -274,7 +277,8 @@ export async function exportarPaquete(
       con_audio: peticion.conAudio,
       canciones,
       temas: temasPaquete?.temas.map((t) => t.id) ?? [],
-      extras
+      extras,
+      fondos: fondosEscritos
     }
     await escritor.anadirBuffer(
       ENTRADA_MANIFIESTO,

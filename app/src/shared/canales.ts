@@ -230,6 +230,11 @@ export const CANALES = {
     liberar: 'almacenamiento:liberar',
     detener: 'almacenamiento:detener'
   },
+  /** Imagen o video de fondo (ADR 0036). */
+  fondos: {
+    elegir: 'fondos:elegir',
+    cancelar: 'fondos:cancelar'
+  },
   /** Sincronía con la voz (ADR 0028 §3; canales confirmados en la pregunta 0166). */
   alineacion: {
     estado: 'alineacion:estado',
@@ -305,6 +310,8 @@ export const CANALES = {
     copiasProgreso: 'copias:progreso',
     /** Avance y final de «Liberar espacio» (ADR 0032). */
     almacenamientoCambio: 'almacenamiento:cambio',
+    /** Avance de la preparación de un fondo, 0..1 o `null` (ADR 0036). */
+    fondosProgreso: 'fondos:progreso',
     /** Progreso de la alineación y de la descarga de modelos (ADR 0028 §3.2). */
     alineacionProgreso: 'alineacion:progreso',
     /** Resultado de una alineación, en tiempo de audio (pregunta 0166). */
@@ -478,6 +485,8 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.almacenamiento.estado]: PRINCIPAL,
   [CANALES.almacenamiento.liberar]: PRINCIPAL,
   [CANALES.almacenamiento.detener]: PRINCIPAL,
+  [CANALES.fondos.elegir]: PRINCIPAL,
+  [CANALES.fondos.cancelar]: PRINCIPAL,
   [CANALES.alineacion.estado]: PRINCIPAL,
   [CANALES.alineacion.descargarModelo]: PRINCIPAL,
   [CANALES.alineacion.cancelarDescarga]: PRINCIPAL,

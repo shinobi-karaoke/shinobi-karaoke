@@ -37,6 +37,8 @@ import { SeccionPantalla, type ControlPantalla } from './estilo/SeccionPantalla'
 import { T_SUBRAYADO as TS } from './estilo/textosSubrayado'
 import { E } from './textos'
 import { LL } from './textosLetraLista'
+import { SeccionFondoMedio } from './estilo/SeccionFondoMedio'
+import { T_MEDIO } from './estilo/textosMedio'
 import estilos from './panelEstilo.module.css'
 
 export interface PanelEstiloProps {
@@ -134,6 +136,7 @@ function ResumenSoloLectura({
             aria-hidden="true"
           />
           {resumenFondo(fondo)}
+          {estilo.fondo_medio && ` ${T_MEDIO.resumen[estilo.fondo_medio.tipo]}`}
         </dd>
         <dt>{E.tema.resumen.letra}</dt>
         <dd>
@@ -429,6 +432,16 @@ function PanelEstiloActivo({
                 />
               </>
             )}
+            <SeccionFondoMedio
+              medio={estilo.fondo_medio}
+              claveNueva={claveNueva}
+              alCambiar={(medio, clave, agrupar) => {
+                if (inactivo) return
+                const { fondo_medio: _anterior, ...resto } = estilo
+                void _anterior
+                alCambiar(medio ? { ...resto, fondo_medio: medio } : resto, clave, agrupar)
+              }}
+            />
           </section>
           <section className={estilos.bloque}>
             <h3>{E.letra}</h3>
