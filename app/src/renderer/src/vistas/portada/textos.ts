@@ -1,0 +1,32 @@
+/** Textos de la portada (spec 03 «Ajustar la portada», claves `portada.*`). */
+export const POR = {
+  menu: 'Cambiar la portada…',
+  titulo: 'Portada',
+  etiqueta: 'Portada (opcional)',
+  elegir: 'Elegir una imagen…',
+  otra: 'Elegir otra imagen…',
+  miniatura: 'Usar la miniatura del video',
+  ajustar: 'Ajustar la imagen…',
+  quitar: 'Quitar la portada',
+  vacia: 'Sin portada propia se ve el fondo de su tema con el título.',
+  leyendo: 'Leyendo la imagen…',
+  errorLeer: 'No se pudo leer esa imagen. Prueba con otra en PNG, JPG o WebP.',
+  errorGuardar: 'No se pudo guardar la portada.',
+  formato: 'Formato',
+  formatos: { cuadrada: 'Cuadrada, en el centro', panoramica: 'Panorámica, 16:9' },
+  mesa: 'Encuadre de la portada. Muévela con las flechas y acércala con más y menos.',
+  ayuda: 'Arrastra para moverla. Acércala con la rueda o con la barra.',
+  zoom: 'Acercar',
+  restablecer: 'Restablecer',
+  fondo: 'Fondo de los lados',
+  difuminado: 'Difuminado: la misma imagen, desenfocada',
+  color: (c: string, origen: 'portada' | 'combina'): string =>
+    `${origen === 'portada' ? 'De la portada' : 'Combina con la portada'}: ${c}`,
+  otroColor: 'Otro color',
+  propio: (c: string): string => `Color elegido por ti: ${c}`,
+  tarjeta: 'Así se verá en la Biblioteca',
+  cancelar: 'Cancelar',
+  usar: 'Usar esta portada',
+  guardando: 'Guardando…',
+  alt: 'Portada elegida'
+} as const

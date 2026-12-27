@@ -41,6 +41,7 @@ const api: ApiShinobi = {
     mostrarEnCarpeta: (id) => invocar(CANALES.biblioteca.mostrarEnCarpeta, id),
     valoresDatos: () => invocar(CANALES.biblioteca.valoresDatos),
     buscarEnLetra: (texto) => invocar(CANALES.biblioteca.buscarEnLetra, texto),
+    guardarPortada: (id, portada) => invocar(CANALES.biblioteca.guardarPortada, id, portada),
     editarDatosVarias: {
       previsualizar: (peticion) =>
         invocar(CANALES.biblioteca.editarDatosVariasPrevisualizar, peticion),

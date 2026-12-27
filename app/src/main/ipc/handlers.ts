@@ -61,6 +61,7 @@ import type { InicialExportacionIpc } from '../../shared/exportacion'
 import type { RolVentana } from '../../shared/canales'
 import type { ConfigParcial } from '../configuracion'
 import {
+  ErrorBiblioteca,
   origenTrasEdicion,
   type EventoCancion,
   type ResumenCancion,
@@ -88,14 +89,9 @@ export interface BibliotecaIpc {
   buscarEnLetra(texto: string): CoincidenciaLetraIpc[]
   actualizar(
     id: string,
-    cambio: {
-      metadatos: {
-        titulo: string
-        artista: string
-        album: string | null
-        origen?: OrigenMetadatos
-      }
-    }
+    cambio:
+      | { metadatos: MetadatosEditables & { origen?: OrigenMetadatos } }
+      | { portada: Cancion['portada'] | null }
   ): Promise<ResumenCancion>
   guardarApariencia(id: string, seleccion: SeleccionApariencia): Promise<ResumenCancion>
   /** Resolución de la canción con el catálogo vigente (`biblioteca.obtener`). */
@@ -361,7 +357,7 @@ export interface DependenciasIpc {
   sala?: Pick<ServicioSala, 'estado' | 'abrir' | 'cerrar' | 'configurar' | 'resolver' | 'expulsar'>
   almacenamiento?: Pick<ServicioAlmacenamiento, 'estado' | 'liberar' | 'detener'>
   /** Imagen o video de fondo (ADR 0036). */
-  fondos?: Pick<ServicioFondos, 'elegir' | 'cancelar'>
+  fondos?: Pick<ServicioFondos, 'elegir' | 'cancelar' | 'guardarPortada'>
   /** Solicitud de cierre sin responder (la pregunta el renderer al montar su diálogo de cierre). */
   solicitudCierrePendiente?(): import('../../shared/sesion').SolicitudCierreIpc | null
   preparacion?: PreparacionIpc
@@ -900,13 +896,23 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
         return resumen ? aRenderer(resumen) : null
       }
     ),
+    [CANALES.biblioteca.guardarPortada]: envolver(
+      CANALES.biblioteca.guardarPortada,
+      async (id, nueva) => {
+        if (!biblioteca.obtener(id)) {
+          throw new ErrorBiblioteca('CANCION_NO_DISPONIBLE', 'La canción no está disponible.')
+        }
+        const portada = nueva && (await fondos().guardarPortada(nueva))
+        return aRenderer(await biblioteca.actualizar(id, { portada }))
+      }
+    ),
     [CANALES.biblioteca.editarDatosVariasPrevisualizar]: envolver(
       CANALES.biblioteca.editarDatosVariasPrevisualizar,
-      ({ ids, artista, album }) => lotes().previsualizarDatos(ids, { artista, album })
+      ({ ids, ...datos }) => lotes().previsualizarDatos(ids, datos)
     ),
     [CANALES.biblioteca.editarDatosVariasEjecutar]: envolver(
       CANALES.biblioteca.editarDatosVariasEjecutar,
-      ({ ids, artista, album, version }) => lotes().ejecutarDatos(ids, { artista, album }, version)
+      ({ ids, version, ...datos }) => lotes().ejecutarDatos(ids, datos, version)
     ),
     [CANALES.biblioteca.eliminarVariasPrevisualizar]: envolver(
       CANALES.biblioteca.eliminarVariasPrevisualizar,

@@ -1,5 +1,6 @@
 import { normalizarBusqueda } from '@shared/busqueda'
 import { recuentosBandeja } from '@shared/derivados'
+import { claveTexto } from '@shared/identidad'
 import type { ResumenCancionIpc } from '@shared/ipc'
 import { esListaParaRevisar } from './tarjeta'
 import type { CasillaBandeja } from './textosPreparacion'
@@ -21,13 +22,38 @@ export function cumpleFiltro(c: ResumenCancionIpc, filtro: FiltroBiblioteca): bo
 
 /**
  * Búsqueda flexible (`bib.buscar`): cada palabra de la consulta debe aparecer en el título, el
- * artista o el álbum (en cualquiera de los tres). Nunca se usa como identidad de grupo.
+ * artista, los invitados, el álbum, el género, el año o las etiquetas. Nunca se usa como identidad de grupo.
  */
 export function cumpleBusqueda(c: ResumenCancionIpc, busqueda: string): boolean {
   const q = normalizarBusqueda(busqueda)
   if (q === '') return true
-  const texto = normalizarBusqueda(`${c.titulo} ${c.artista} ${c.album ?? ''}`)
+  const e = c.extra
+  const texto = normalizarBusqueda(
+    [
+      c.titulo,
+      c.artista,
+      c.album,
+      ...(e?.invitados ?? []),
+      e?.genero,
+      e?.anio,
+      ...(e?.etiquetas ?? [])
+    ]
+      .filter(Boolean)
+      .join(' ')
+  )
   return q.split(' ').every((palabra) => texto.includes(palabra))
+}
+
+const tieneEtiqueta = (c: ResumenCancionIpc, etiqueta: string): boolean =>
+  (c.extra?.etiquetas ?? []).some((e) => claveTexto(e) === claveTexto(etiqueta))
+
+/** Etiquetas en uso, sin repetir por mayúsculas y por orden alfabético. */
+export function etiquetasEnUso(canciones: readonly ResumenCancionIpc[]): string[] {
+  const porClave = new Map<string | null, string>()
+  for (const e of canciones.flatMap((c) => c.extra?.etiquetas ?? [])) {
+    if (!porClave.has(claveTexto(e))) porClave.set(claveTexto(e), e)
+  }
+  return [...porClave.values()].sort((a, b) => a.localeCompare(b, 'es'))
 }
 
 /** Casilla de la bandeja de pendientes a la que cuenta una canción (`null` si a ninguna). */
@@ -63,14 +89,16 @@ export function filtrarCanciones(
   filtro: FiltroBiblioteca,
   busqueda: string,
   siempre?: string | null,
-  casilla?: CasillaBandeja | null
+  casilla?: CasillaBandeja | null,
+  etiqueta?: string | null
 ): ResumenCancionIpc[] {
   return canciones.filter(
     (c) =>
       c.id === siempre ||
       (cumpleFiltro(c, filtro) &&
         cumpleBusqueda(c, busqueda) &&
-        (!casilla || casillaDe(c) === casilla))
+        (!casilla || casillaDe(c) === casilla) &&
+        (!etiqueta || tieneEtiqueta(c, etiqueta)))
   )
 }
 

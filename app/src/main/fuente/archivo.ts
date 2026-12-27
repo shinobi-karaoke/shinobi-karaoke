@@ -1,3 +1,4 @@
+import { extraDe } from '../../shared/datosExtra'
 import type { ServicioLote } from './lote'
 import { access, constants, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -250,6 +251,7 @@ export class ServicioImportacionArchivo {
             artista: m.data.artista.trim(),
             album: album === '' ? null : album,
             duracion_ms: r.duracion_ms,
+            ...extraDe(m.data),
             ...(origen ? { origen } : {})
           },
           fuente: {
@@ -289,6 +291,7 @@ export class ServicioImportacionArchivo {
           artista: m.data.artista.trim(),
           album: album === '' ? null : album,
           duracion_ms: r.duracion_ms,
+          ...extraDe(m.data),
           ...(origen ? { origen } : {})
         },
         fuente: {

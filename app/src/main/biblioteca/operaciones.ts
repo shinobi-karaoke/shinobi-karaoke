@@ -33,6 +33,8 @@ export interface DatosNuevaCancion {
 
 /** Cambio parcial tipado. No admite `id`, `creada`, `modificada` ni `estado`. */
 export interface CambioCancion {
+  /** Portada propia ya guardada en `fondos/` (ADR 0040); `null` la quita. */
+  portada?: Cancion['portada'] | null
   /** Video de la canción ya guardado en `fondos/`; con `tal_cual`, la canción queda lista (ADR 0037). */
   video?: { medio: MedioElegidoIpc; uso: UsoVideo }
   metadatos?: Partial<Cancion['metadatos']>

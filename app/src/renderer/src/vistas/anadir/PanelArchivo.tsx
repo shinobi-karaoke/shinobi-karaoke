@@ -11,6 +11,10 @@ import { formatearDuracion } from '../biblioteca/tarjeta'
 import { esErrorGenerico, textoDeError } from '../progreso/textos'
 import { AvisoBusqueda } from './AvisoBusqueda'
 import { guardarBorrador, leerBorrador, olvidarBorrador } from './borrador'
+import type { PortadaNueva } from '@shared/portada'
+import { SelectorPortadaNueva } from '../portada/SelectorPortada'
+import { POR } from '../portada/textos'
+import { mostrarToast } from '../../componentes/gestorToasts'
 import { CamposDatos, metadatosParaIpc, type ValoresDatos } from './CamposDatos'
 import { AvisoLarga } from './AvisoLarga'
 import { tablaDeArchivos, type TablaLote } from './lote/modelo'
@@ -111,6 +115,7 @@ export function PanelArchivo({
   const entradaActual = useRef<EntradaArchivo | null>(entradaInicial ?? null)
   const [recuperado, setRecuperado] = useState(false)
   const [sobre, setSobre] = useState<number | false>(false)
+  const [portada, setPortada] = useState<PortadaNueva | null>(null)
   const [valores, setValores] = useState<ValoresDatos>({ titulo: '', artista: '', album: '' })
   const [errorTitulo, setErrorTitulo] = useState<string | undefined>()
   const [enviando, setEnviando] = useState(false)
@@ -366,6 +371,12 @@ export function PanelArchivo({
       )
       ref.current.pendiente = null
       olvidarBorrador()
+      // La canción ya existe: si la portada falla, se avisa y se puede poner desde su tarjeta.
+      if (portada) {
+        await window.shinobi.biblioteca
+          .guardarPortada(resumen.id, portada)
+          .catch(() => mostrarToast({ tipo: 'error', mensaje: POR.errorGuardar }))
+      }
       ir({ tipo: 'cancion', id: resumen.id, paso: 'progreso' })
     } catch (err) {
       setErrorConfirmar(comoErrorVista(err))
@@ -534,6 +545,9 @@ export function PanelArchivo({
           refTitulo={refTitulo}
           onIntroUltimo={() => void continuar()}
         />
+        {!iniciales && (
+          <SelectorPortadaNueva valor={portada} miniatura={null} alCambiar={setPortada} />
+        )}
         {!iniciales && (
           <AvisoBusqueda
             alCambiar={() => {

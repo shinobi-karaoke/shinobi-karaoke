@@ -8,6 +8,8 @@ import {
   type Cancion,
   type Catalogo,
   type MedioElegidoIpc,
+  type Portada,
+  type PortadaNueva,
   type UsoVideo
 } from '../../shared'
 import type { CambioCancion } from '../biblioteca/operaciones'
@@ -44,8 +46,28 @@ export function fondosEnUso(
     const c = danada ? null : biblioteca.obtener(id)
     if (!c) return null
     anotar(c.estilo)
+    if (c.portada) usados.add(c.portada.imagen).add(c.portada.original)
   }
   return usados
+}
+
+/** Guarda las dos imágenes de una portada por su contenido, como un fondo más (ADR 0040). */
+export async function guardarPortada(dir: string, p: PortadaNueva): Promise<Portada> {
+  await mkdir(dir, { recursive: true })
+  const guardar = async (jpeg: Uint8Array): Promise<string> => {
+    const id = createHash('sha256').update(jpeg).digest('hex')
+    const medio = medioElegidoSchema.parse({ id, tipo: 'imagen' })
+    const parcial = join(dir, `.${id}.jpg`)
+    await writeFile(parcial, jpeg)
+    await rename(parcial, join(dir, archivoDeMedio(medio)))
+    await writeFile(join(dir, `${id}.json`), JSON.stringify(medio) + '\n')
+    return id
+  }
+  return {
+    ...p.ajuste,
+    imagen: await guardar(p.imagen),
+    original: await guardar(p.original)
+  }
 }
 
 /** Guarda en `fondos/` un video que el worker ya preparó para una canción (ADR 0037). */
@@ -109,6 +131,10 @@ export class ServicioFondos {
     } finally {
       this.control = null
     }
+  }
+
+  guardarPortada(p: PortadaNueva): Promise<Portada> {
+    return guardarPortada(this.deps.dir, p)
   }
 
   cancelar(): void {

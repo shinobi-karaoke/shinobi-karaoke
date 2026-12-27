@@ -9,10 +9,17 @@ import {
 } from 'react'
 import { ArrowLeftRight, Info, TriangleAlert } from 'lucide-react'
 import { claveFlexible, claveTexto } from '@shared/identidad'
-import type { CampoPropuesto, PropuestaDatos, ValoresDatosIpc } from '@shared/ipc'
+import type { DatosExtra } from '@shared/datosExtra'
+import type {
+  CampoPropuesto,
+  MetadatosEditables,
+  PropuestaDatos,
+  ValoresDatosIpc
+} from '@shared/ipc'
 import { Boton } from '../../componentes/Boton'
 import { CampoTexto } from '../../componentes/Campos'
 import { Icono } from '../../componentes/Icono'
+import { CamposExtra } from './CamposExtra'
 import { CampoCombo, type OpcionCombo } from './CampoCombo'
 import { ORIGEN_DATO, TEXTO } from './textos'
 import estilos from './anadir.module.css'
@@ -21,6 +28,8 @@ export interface ValoresDatos {
   titulo: string
   artista: string
   album: string
+  /** Invitados, año, género y etiquetas; ausente = no se han tocado. */
+  extra?: DatosExtra
 }
 
 /** Espera tras la última tecla antes de proponer unificar con un valor de la biblioteca. */
@@ -29,7 +38,7 @@ export const RETRASO_UNIFICAR_MS = 400
 /** Máximo de caracteres de título, artista y álbum. */
 export const MAX_METADATO = 200
 
-type Campo = keyof ValoresDatos
+type Campo = Exclude<keyof ValoresDatos, 'extra'>
 
 const SIN_VALORES: ValoresDatosIpc = { artistas: [], albumes: [] }
 
@@ -396,18 +405,33 @@ export function CamposDatos({
           }
         }}
       />
+      <CamposExtra
+        artista={valores.artista}
+        extra={valores.extra ?? {}}
+        biblioteca={biblioteca}
+        alSalir={onSalir}
+        alCambiar={(extra, artista) => {
+          const nuevos = { ...valores, extra, ...(artista !== undefined && { artista }) }
+          onCambio(nuevos)
+          if (artista !== undefined) setTocados((t) => new Set(t).add('artista'))
+          onAplicar?.(nuevos)
+        }}
+      />
     </>
   )
 }
 
 /** Valores listos para IPC: recortados, álbum vacío -> `null`. */
-export function metadatosParaIpc(v: ValoresDatos): {
-  titulo: string
-  artista: string
-  album: string | null
-} {
+export function metadatosParaIpc(v: ValoresDatos): MetadatosEditables {
   const album = v.album.trim()
-  return { titulo: v.titulo.trim(), artista: v.artista.trim(), album: album === '' ? null : album }
+  const genero = v.extra?.genero?.trim()
+  return {
+    titulo: v.titulo.trim(),
+    artista: v.artista.trim(),
+    album: album === '' ? null : album,
+    ...v.extra,
+    ...(genero !== undefined && { genero: genero || null })
+  }
 }
 
 /** Datos de LRCLIB de una canción guardada (`null` si no tiene letra de allí ni álbum de LRCLIB). */

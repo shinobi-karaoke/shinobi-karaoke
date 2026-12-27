@@ -1,0 +1,117 @@
+.cuerpo {
+  display: grid;
+  gap: var(--e-3);
+}
+
+.mesa {
+  width: 100%;
+  border-radius: var(--r-m);
+  background: var(--fondo-0);
+  cursor: grab;
+  touch-action: none;
+}
+
+.mesa:active {
+  cursor: grabbing;
+}
+
+.nota {
+  margin: 0;
+  color: var(--texto-2);
+  font-size: var(--t-pequeno);
+}
+
+.fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-3);
+}
+
+.fondos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fondos legend,
+.fondos .nota {
+  width: 100%;
+}
+
+.fondos label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+}
+
+.fondos input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.fondos input[type='radio'] + span {
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--borde-control);
+  border-radius: var(--r-m);
+}
+
+.fondos input[type='radio']:checked + span {
+  outline: 3px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.fondos input[type='radio']:focus-visible + span {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+
+.muestraDifuminada {
+  background: linear-gradient(135deg, var(--fondo-2), var(--texto-2), var(--fondo-2));
+}
+
+.otro {
+  min-height: 40px;
+}
+
+.tarjeta {
+  width: 260px;
+  aspect-ratio: 21 / 9;
+  border-radius: var(--r-m);
+  object-fit: cover;
+}
+
+.selector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-3);
+}
+
+.selector img {
+  width: 160px;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-m);
+  object-fit: cover;
+}
+
+.grupo {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.grupo legend {
+  margin-bottom: var(--e-2);
+  color: var(--texto-2);
+}

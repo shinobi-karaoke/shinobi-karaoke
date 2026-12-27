@@ -208,7 +208,7 @@ test.describe('importar un archivo local', () => {
     try {
       const v = await anadir(app1)
       await expect(v.getByLabel('Título')).toHaveValue('Tema Alfa')
-      await expect(v.getByLabel('Artista')).toHaveValue('Grupo Uno')
+      await expect(v.getByLabel('Artista', { exact: true })).toHaveValue('Grupo Uno')
       await expect(v.getByLabel('Álbum')).toHaveValue('Querido…')
       await expect(v.getByText('De las etiquetas del archivo')).toHaveCount(3)
       // Si el usuario cambia un campo, su procedencia desaparece.
@@ -228,7 +228,7 @@ test.describe('importar un archivo local', () => {
     try {
       const v = await anadir(app2)
       await expect(v.getByLabel('Álbum')).toHaveValue('Querido…')
-      await expect(v.getByLabel('Artista')).toHaveValue('Grupo Uno')
+      await expect(v.getByLabel('Artista', { exact: true })).toHaveValue('Grupo Uno')
       // Artista y álbum se proponen con la grafía de la biblioteca (spec 03, F6 y respuesta a 0232).
       await expect(v.getByText('Como en tu biblioteca')).toHaveCount(2)
       // La lista se cierra sola cuando lo escrito coincide exactamente con la única opción (spec 03).

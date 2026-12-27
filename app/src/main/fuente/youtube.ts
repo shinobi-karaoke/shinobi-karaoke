@@ -1,3 +1,4 @@
+import { extraDe } from '../../shared/datosExtra'
 import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -513,6 +514,7 @@ export class ServicioYoutube {
           artista,
           album,
           duracion_ms: Math.max(1, Math.round(duracionS * 1000)),
+          ...extraDe(m.data),
           ...(origen ? { origen } : {})
         },
         instrumental
@@ -586,6 +588,7 @@ export class ServicioYoutube {
       artista,
       album,
       duracion_ms: Math.max(1, Math.round(consulta.info.duracion_s * 1000)),
+      ...extraDe(m.data),
       ...(origen ? { origen } : {})
     }
     consulta.confirmando = true

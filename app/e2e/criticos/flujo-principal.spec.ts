@@ -172,7 +172,7 @@ test.describe('flujo principal', { tag: '@critico' }, () => {
       await pasarADatos(v)
       await expect(v.getByLabel('Título')).toBeVisible({ timeout: 30_000 })
       await v.getByLabel('Título').fill(TITULOS.conVoz)
-      await v.getByLabel('Artista').fill('Artista inventado')
+      await v.getByLabel('Artista', { exact: true }).fill('Artista inventado')
       await v.getByRole('button', { name: 'Continuar' }).click()
       await volverABiblioteca(v)
 

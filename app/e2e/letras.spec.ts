@@ -177,7 +177,7 @@ test.describe('letras con el doble local de LRCLIB', () => {
         timeout: 30_000
       })
       await v.getByLabel('Título').fill(TITULOS.completa)
-      await v.getByLabel('Artista').fill('Artista inventado')
+      await v.getByLabel('Artista', { exact: true }).fill('Artista inventado')
       await v.getByRole('button', { name: 'Continuar' }).click()
 
       // Con la preparación automática (feature 5, spec 04) la búsqueda ya se lanzó al añadir la

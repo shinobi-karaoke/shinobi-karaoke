@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { portadaSchema } from './portada'
+import { camposExtraGuardados } from './datosExtra'
 import { estiloSchema } from './estilo'
 import { letraSchema } from './letra'
 import { aparienciaSchema } from './temas'
@@ -29,7 +31,8 @@ export const metadatosSchema = z.object({
   album: z.string().nullable(),
   duracion_ms: z.number().int().positive(),
   /** Lectura tolerante: un valor ilegible se ignora, nunca daña la canción. */
-  origen: origenMetadatosSchema.optional().catch(undefined)
+  origen: origenMetadatosSchema.optional().catch(undefined),
+  ...camposExtraGuardados
 })
 
 /** Qué se hace con el video de una canción: verlo tal cual, o de fondo con la letra encima. */
@@ -225,6 +228,8 @@ export const cancionSchema = z.object({
   apariencia: aparienciaSchema.optional(),
   /** Con `propio`, la autoridad; con `tema`/`heredar`, la instantánea de respaldo. */
   estilo: estiloSchema,
+  /** Portada propia (ADR 0040); si no se entiende, se ve la de siempre. */
+  portada: portadaSchema.optional().catch(undefined),
   pasos: pasosSchema
 })
 

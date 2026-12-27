@@ -1,5 +1,21 @@
 /** Textos de la vista 03 (docs/ux/03 "Microcopy"); los `add.error.*` salen de `progreso/textos.ts`. */
 
+/** Datos opcionales de la canción (spec 03, claves `add.extra.*`). */
+export const TEXTO_EXTRA = {
+  invitados: 'Artistas invitados (opcional)',
+  invitadosAyuda: 'Escribe un nombre y pulsa Intro.',
+  seVera: (texto: string): string => `Se verá como «${texto}».`,
+  anio: 'Año (opcional)',
+  genero: 'Género (opcional)',
+  etiquetas: 'Etiquetas (opcional)',
+  etiquetasAyuda: 'Para encontrarla después: «fiesta», «para dúo»… Pulsa Intro tras cada una.',
+  lleno: (max: number): string => `Has llegado al máximo de ${max}.`,
+  quitar: (valor: string): string => `Quitar «${valor}»`,
+  reparto: (artista: string, invitados: readonly string[]): string =>
+    `Parece una colaboración: ${artista}, con ${invitados.join(', ')}.`,
+  repartir: 'Separar invitados'
+} as const
+
 export const TEXTO = {
   titulo: 'Añadir canción',
   pregunta: '¿Qué quieres añadir?',

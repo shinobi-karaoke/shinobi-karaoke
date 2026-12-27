@@ -15,6 +15,8 @@ import {
 } from './cancion'
 import { CODIGOS_ERROR } from './errores'
 import { compilacionSchema } from './compilacion'
+import { portadaNuevaSchema, portadaSchema, type PortadaNueva } from './portada'
+import { camposExtraEditables, datosExtraSchema } from './datosExtra'
 import { ajustesSalaSchema, estadoSalaSchema, type AjustesSala, type EstadoSala } from './sala'
 import { estiloSchema } from './estilo'
 import {
@@ -167,7 +169,8 @@ const MAX_IDS_LOTE = 500
 export const metadatosEditablesSchema = z.strictObject({
   titulo: textoCorto.refine((t) => t.trim().length > 0, 'El título no puede estar vacío'),
   artista: textoCorto,
-  album: textoCorto.nullable()
+  album: textoCorto.nullable(),
+  ...camposExtraEditables
 })
 export type MetadatosEditables = z.infer<typeof metadatosEditablesSchema>
 
@@ -549,7 +552,11 @@ export const resumenCancionSchema = z.object({
   /** Álbum visible (`null` si no tiene) y claves de identidad para agrupar en el renderer. */
   album: z.string().nullable(),
   claves: clavesCancionSchema,
+  /** Invitados, año, género y etiquetas, si los tiene (ADR 0039). */
+  extra: datosExtraSchema.optional(),
   apariencia: aparienciaResumenSchema,
+  /** Portada propia: sus imágenes son `shinobi-media://fondos/<hash>.jpg` (ADR 0040). */
+  portada: portadaSchema.optional(),
   /** URL `shinobi-media://<id>/fuente/miniatura.jpg`, nunca una ruta del disco. */
   miniatura: z.string().nullable(),
   pasos: z.record(z.enum(NOMBRES_PASO), pasoResumenSchema).nullable(),
@@ -1371,7 +1378,15 @@ export const resultadoLoteSchema = z.object({
 })
 
 /** Acciones por lotes en la Biblioteca (ADR 0026 §4): previsualizar, ejecutar con `version`. */
+const valorDatoSchema = z.object({
+  valor: z.string(),
+  clave: z.string(),
+  canciones: z.number().int()
+})
 export const valoresDatosSchema = z.object({
+  /** Géneros y etiquetas ya usados (ADR 0039). */
+  generos: z.array(valorDatoSchema).optional(),
+  etiquetas: z.array(valorDatoSchema).optional(),
   artistas: z.array(
     z.object({ valor: z.string(), clave: z.string(), canciones: z.number().int() })
   ),
@@ -1393,11 +1408,15 @@ export const coincidenciaLetraSchema = z.object({
   hasta: z.number().int()
 })
 export type CoincidenciaLetraIpc = z.infer<typeof coincidenciaLetraSchema>
+export type ValorDatoIpc = z.infer<typeof valorDatoSchema>
 export type ValoresDatosIpc = z.infer<typeof valoresDatosSchema>
 const datosVariasForma = {
   ids: idsCancionSchema,
   artista: textoCorto.optional(),
-  album: textoCorto.nullable().optional()
+  album: textoCorto.nullable().optional(),
+  genero: camposExtraEditables.genero,
+  /** Se añaden a las que ya tenga cada una. */
+  anadirEtiquetas: camposExtraEditables.etiquetas
 }
 export const previsualizarDatosVariasSchema = z.strictObject(datosVariasForma)
 export const ejecutarDatosVariasSchema = z.strictObject({
@@ -2047,6 +2066,10 @@ export const CONTRATO = {
     args: z.tuple([z.string().max(MAX_BUSQUEDA_LETRA)]),
     res: z.array(coincidenciaLetraSchema)
   },
+  [CANALES.biblioteca.guardarPortada]: {
+    args: z.tuple([idCancionSchema, portadaNuevaSchema.nullable()]),
+    res: resumenCancionSchema
+  },
   [CANALES.biblioteca.editarDatosVariasPrevisualizar]: {
     args: z.tuple([previsualizarDatosVariasSchema]),
     res: previsualizacionVariasSchema
@@ -2173,6 +2196,8 @@ export interface ApiShinobi {
     valoresDatos(): Promise<ValoresDatosIpc>
     /** Canciones con `texto` seguido en un verso; vacío con menos de 3 letras. */
     buscarEnLetra(texto: string): Promise<CoincidenciaLetraIpc[]>
+    /** `null` la quita. */
+    guardarPortada(id: string, portada: PortadaNueva | null): Promise<ResumenCancionIpc>
     editarDatosVarias: {
       previsualizar(
         peticion: z.infer<typeof previsualizarDatosVariasSchema>

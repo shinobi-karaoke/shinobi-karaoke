@@ -21,6 +21,10 @@ import { formatearDuracion } from '../biblioteca/tarjeta'
 import { esErrorGenerico, textoDeError } from '../progreso/textos'
 import { AvisoBusqueda } from './AvisoBusqueda'
 import { guardarBorrador, leerBorrador, olvidarBorrador } from './borrador'
+import type { PortadaNueva } from '@shared/portada'
+import { SelectorPortadaNueva } from '../portada/SelectorPortada'
+import { POR } from '../portada/textos'
+import { mostrarToast } from '../../componentes/gestorToasts'
 import { CamposDatos, metadatosParaIpc, type ValoresDatos } from './CamposDatos'
 import { BuscadorYoutube, type Busqueda } from './BuscadorYoutube'
 import { Miniatura } from './Miniatura'
@@ -142,6 +146,7 @@ export function PanelYoutube({
   const [info, setInfo] = useState<InfoYoutubeIpc | null>(null)
   const [error, setError] = useState<ErrorVista | null>(null)
   const [errorAviso, setErrorAviso] = useState(false)
+  const [portada, setPortada] = useState<PortadaNueva | null>(null)
   const [valores, setValores] = useState<ValoresDatos>({ titulo: '', artista: '', album: '' })
   const [errorTitulo, setErrorTitulo] = useState<string | undefined>()
   const [enviando, setEnviando] = useState(false)
@@ -551,6 +556,12 @@ export function PanelYoutube({
       )
       ref.current.pendiente = null
       olvidarBorrador()
+      // La canción ya existe: si la portada falla, se avisa y se puede poner desde su tarjeta.
+      if (portada) {
+        await window.shinobi.biblioteca
+          .guardarPortada(resumen.id, portada)
+          .catch(() => mostrarToast({ tipo: 'error', mensaje: POR.errorGuardar }))
+      }
       ir({ tipo: 'cancion', id: resumen.id, paso: 'progreso' })
     } catch (err) {
       setError(comoErrorVista(err))
@@ -751,6 +762,13 @@ export function PanelYoutube({
                 refTitulo={refTitulo}
                 onIntroUltimo={() => void continuar()}
               />
+              {!iniciales && (
+                <SelectorPortadaNueva
+                  valor={portada}
+                  miniatura={info.miniaturaDataUrl}
+                  alCambiar={setPortada}
+                />
+              )}
               {!iniciales && (
                 <AvisoBusqueda
                   alCambiar={() => {

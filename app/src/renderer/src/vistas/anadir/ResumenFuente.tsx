@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { extraDe } from '@shared/datosExtra'
 import type { Cancion } from '@shared/cancion'
 import type { ResumenCancionIpc } from '@shared/ipc'
 import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
@@ -53,7 +54,8 @@ export function ResumenFuente({ id }: { id: string }) {
         const v = {
           titulo: cancion.metadatos.titulo,
           artista: cancion.metadatos.artista,
-          album: cancion.metadatos.album ?? ''
+          album: cancion.metadatos.album ?? '',
+          extra: extraDe(cancion.metadatos)
         }
         guardado.current = JSON.stringify(metadatosParaIpc(v))
         setValores(v)

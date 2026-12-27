@@ -4,7 +4,15 @@ import type { CatalogoIpc, ResumenCancionIpc } from '@shared/ipc'
 
 /** Tipo de grupo. Solo `artista` y `album` admiten tema (0174); el resto son agrupaciones visuales. */
 export type TipoGrupo =
-  'artista' | 'album' | 'sinArtista' | 'sinAlbum' | 'albumSinArtista' | 'fecha' | 'sinFecha'
+  | 'genero'
+  | 'sinGenero'
+  | 'artista'
+  | 'album'
+  | 'sinArtista'
+  | 'sinAlbum'
+  | 'albumSinArtista'
+  | 'fecha'
+  | 'sinFecha'
 
 export interface Grupo {
   /** Identidad estable (clave de main, sin tildes perdidas): sirve para el plegado de sesión. */
@@ -25,6 +33,7 @@ export interface Grupo {
 
 const SIN_ARTISTA = 'Sin artista'
 const SIN_ALBUM = 'Sin álbum'
+const SIN_GENERO = 'Sin género'
 
 interface Identidad {
   id: string
@@ -89,6 +98,12 @@ export function identidadDeGrupo(
   ahora: Date = new Date()
 ): Identidad {
   if (modo === 'fecha') return grupoDeFecha(c.creada, ahora)
+  if (modo === 'genero') {
+    const genero = claveTexto(c.extra?.genero)
+    return genero === null
+      ? { id: 'sinGenero', tipo: 'sinGenero' }
+      : { id: `genero:${genero}`, tipo: 'genero' }
+  }
   if (modo === 'artista') {
     return c.claves.artista === null
       ? { id: 'sinArtista', tipo: 'sinArtista' }
@@ -114,6 +129,8 @@ const comparar = new Intl.Collator(undefined, { sensitivity: 'base' }).compare
 
 /** Rango de orden: grupos con nombre, luego los de álbum sin artista, luego «Sin …». */
 const RANGO: Record<TipoGrupo, number> = {
+  genero: 0,
+  sinGenero: 2,
   artista: 0,
   album: 0,
   albumSinArtista: 1,
@@ -159,13 +176,19 @@ export function agruparCanciones(
       miembros.map((m) => ({ texto: m.album ?? '', modificada: m.modificada }))
     )
     const nombre =
-      tipo === 'artista'
-        ? artista
-        : tipo === 'sinArtista'
-          ? SIN_ARTISTA
-          : tipo === 'sinAlbum'
-            ? SIN_ALBUM
-            : `${album} — ${tipo === 'album' ? artista : SIN_ARTISTA}`
+      tipo === 'genero' || tipo === 'sinGenero'
+        ? tipo === 'sinGenero'
+          ? SIN_GENERO
+          : nombreVisibleGrupo(
+              miembros.map((m) => ({ texto: m.extra?.genero ?? '', modificada: m.modificada }))
+            )
+        : tipo === 'artista'
+          ? artista
+          : tipo === 'sinArtista'
+            ? SIN_ARTISTA
+            : tipo === 'sinAlbum'
+              ? SIN_ALBUM
+              : `${album} — ${tipo === 'album' ? artista : SIN_ARTISTA}`
     grupos.set(id, {
       id,
       tipo,
