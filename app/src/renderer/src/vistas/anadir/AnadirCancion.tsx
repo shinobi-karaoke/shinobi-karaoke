@@ -10,7 +10,14 @@ import { TablaLote } from './lote/TablaLote'
 import type { TablaLote as DatosTabla } from './lote/modelo'
 import { TEXTO, TIPO } from './textos'
 import { TipoAudio } from './TipoAudio'
-import type { FuenteElegida, PasoAnadir, TipoAudioElegido } from './eleccion'
+import { TratoVideo, type EleccionVideo } from './TratoVideo'
+import type { UsoVideo } from '@shared/cancion'
+import {
+  pareceInstrumental,
+  type FuenteElegida,
+  type PasoAnadir,
+  type TipoAudioElegido
+} from './eleccion'
 import estilos from './anadir.module.css'
 
 export type OrigenAnadir = 'archivo' | 'youtube'
@@ -87,7 +94,11 @@ export function AnadirCancion({ archivo, archivos, iniciales, restaurar }: Anadi
   const [paso, setPaso] = useState<PasoAnadir>(iniciales || borrador?.tipo ? 'datos' : 'fuente')
   const [elegida, setElegida] = useState<FuenteElegida | null>(null)
   const [ocupado, setOcupado] = useState(false)
-  const alElegir = useCallback((f: FuenteElegida | null) => setElegida(f), [])
+  const [trato, setTrato] = useState<EleccionVideo>({ guardar: false, talCual: false })
+  const alElegir = useCallback((f: FuenteElegida | null) => {
+    setElegida(f)
+    setTrato({ guardar: false, talCual: f !== null && pareceInstrumental(f.nombre) })
+  }, [])
   // Al tener fuente (o al volver con «Atrás»), el foco pasa al tipo marcado o al primero.
   const enPrimera = paso === 'fuente'
   const hayFuente = elegida !== null
@@ -118,10 +129,26 @@ export function AnadirCancion({ archivo, archivos, iniciales, restaurar }: Anadi
             ? TIPO.faltaVideo
             : TIPO.faltaArchivo
           : null
-  const comunes = { paso, tipo, alElegir, alOcupar: setOcupado, alAtras: () => setPaso('fuente') }
+  const video: UsoVideo | undefined =
+    !iniciales && elegida?.conVideo && trato.guardar
+      ? trato.talCual && tipo === 'instrumental'
+        ? 'tal_cual'
+        : 'fondo'
+      : undefined
+  const comunes = {
+    paso,
+    tipo,
+    video,
+    alElegir,
+    alOcupar: setOcupado,
+    alAtras: () => setPaso('fuente')
+  }
   // Con claves, al elegir la fuente los bloques cambian de orden sin volver a montarse.
   const tarjetasTipo = enPrimera && (
     <TipoAudio key="tipo" valor={tipo} fuente={elegida} alCambiar={setTipo} />
+  )
+  const tratoVideo = enPrimera && elegida?.conVideo && (
+    <TratoVideo key="trato" tipo={tipo} fuente={elegida} valor={trato} alCambiar={setTrato} />
   )
   const selector = (!elegida || iniciales) && (enPrimera || ORIGENES.length > 1) && (
     <div key="origenes" className={estilos.origenes}>
@@ -165,7 +192,7 @@ export function AnadirCancion({ archivo, archivos, iniciales, restaurar }: Anadi
       <h1 id="titulo-vista" className="t-titulo" tabIndex={-1}>
         {TEXTO.titulo}
       </h1>
-      {elegida ? [selector, panel, tarjetasTipo] : [tarjetasTipo, selector, panel]}
+      {elegida ? [selector, panel, tarjetasTipo, tratoVideo] : [tarjetasTipo, selector, panel]}
       {enPrimera && (
         <div className={estilos.pieTipo}>
           <span id="anadir-falta" role="status" className={estilos.ayuda}>

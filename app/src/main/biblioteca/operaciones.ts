@@ -1,4 +1,13 @@
-import type { Cancion, CodigoError, Estilo, Letra, Pasos, Preparacion } from '../../shared'
+import type {
+  Cancion,
+  CodigoError,
+  Estilo,
+  Letra,
+  MedioElegidoIpc,
+  Pasos,
+  Preparacion,
+  UsoVideo
+} from '../../shared'
 import type { ResumenCancion } from './resumen'
 
 /** Error de una operación de escritura de la biblioteca, con código estable. */
@@ -24,6 +33,8 @@ export interface DatosNuevaCancion {
 
 /** Cambio parcial tipado. No admite `id`, `creada`, `modificada` ni `estado`. */
 export interface CambioCancion {
+  /** Video de la canción ya guardado en `fondos/`; con `tal_cual`, la canción queda lista (ADR 0037). */
+  video?: { medio: MedioElegidoIpc; uso: UsoVideo }
   metadatos?: Partial<Cancion['metadatos']>
   fuente?: Partial<Cancion['fuente']>
   pistas?: Cancion['pistas']

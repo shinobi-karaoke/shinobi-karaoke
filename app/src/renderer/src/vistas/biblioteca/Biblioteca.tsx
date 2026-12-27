@@ -27,7 +27,7 @@ import { useNavegacion, type Vista } from '../../navegacion/estado'
 import { progresoVisto } from '../../navegacion/progresoVisto'
 import { useSesion } from '../../sesion/ProveedorSesion'
 import { ATRIBUTO_BOTON_COLA } from '../../sesion/foco'
-import { BIB_COLA, COLA, SES } from '../../sesion/textos'
+import { BIB_COLA, BIB_VIDEO, COLA, SES } from '../../sesion/textos'
 import { useTrabajosVivos } from '../../trabajos/useTrabajos'
 import { useTandaPreparacion } from '../../trabajos/useTandaPreparacion'
 import { useCatalogoTemas } from '../../temas/useCatalogoTemas'
@@ -1391,9 +1391,9 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
         )}
         {dialogo?.tipo === 'borrador' && dialogoResumen && (
           <DialogoConfirmar
-            titulo="¿Volver a borrador?"
-            cuerpo={`«${tituloDeTarjeta(dialogoResumen)}» dejará de poder reproducirse hasta que la marques como lista otra vez. No se pierde nada.${estaEnCola ? ` ${BIB_COLA.dialogoBorrador}` : ''}`}
-            etiquetaConfirmar="Volver a borrador"
+            titulo={dialogoResumen.talCual ? BIB_VIDEO.dialogo : '¿Volver a borrador?'}
+            cuerpo={`${dialogoResumen.talCual ? BIB_VIDEO.cuerpo : ''}«${tituloDeTarjeta(dialogoResumen)}» dejará de poder reproducirse hasta que la marques como lista otra vez. No se pierde nada.${estaEnCola ? ` ${BIB_COLA.dialogoBorrador}` : ''}`}
+            etiquetaConfirmar={dialogoResumen.talCual ? BIB_VIDEO.confirmar : 'Volver a borrador'}
             alCancelar={() => setDialogo(null)}
             alConfirmar={() => confirmarBorrador(dialogo.id)}
           />

@@ -7,6 +7,9 @@ completo cada segundo, para que buscar un instante sea rápido y exacto.
 from __future__ import annotations
 
 import errno
+import hashlib
+import math
+from collections.abc import Callable
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -25,6 +28,7 @@ IMAGEN_MAXIMA = (3840, 2160)
 VIDEO_MAXIMO = (1920, 1080)
 FPS_MAXIMO = Fraction(30)
 DURACION_MAXIMA_S = 600
+DURACION_CANCION_MAXIMA_S = 1200
 #: WebM y Matroska guardan los tiempos redondeados al milisegundo.
 _REDONDEO_S = 0.002
 _CALIDAD_JPEG = 3 * 118  # qscale 3 en unidades lambda
@@ -62,14 +66,16 @@ def _imagen(entrada: Path, salida: Path) -> dict[str, Any]:
     return {"tipo": "imagen", "ancho": ancho, "alto": alto, "duracion_ms": None, "fps": None}
 
 
-def _video(entrada: Path, salida: Path) -> dict[str, Any]:
+def _video(entrada: Path, salida: Path, exacta_s: float | None = None) -> dict[str, Any]:
+    """Con `exacta_s`, el video dura eso: se corta o se queda en su último fotograma."""
     with entrada.open("rb") as f, av.open(f) as origen, av.open(str(salida), "w") as destino:
         pista = origen.streams.video[0]
         pista.thread_type = "AUTO"
         media = pista.average_rate or FPS_MAXIMO
         fps = min(FPS_MAXIMO, Fraction(media)).limit_denominator(1001)
-        limite = int(DURACION_MAXIMA_S * fps)
-        total_s = min(DURACION_MAXIMA_S, (origen.duration or 0) / av.time_base) or None
+        maxima_s = exacta_s or DURACION_MAXIMA_S
+        limite = math.ceil(maxima_s * fps)
+        total_s = min(maxima_s, (origen.duration or 0) / av.time_base) or None
         video = None
         previa: av.VideoFrame | None = None
         inicio = fin_s = 0.0
@@ -111,7 +117,7 @@ def _video(entrada: Path, salida: Path) -> dict[str, Any]:
                 break
         if previa is None:
             raise ErrorWorker("FORMATO_NO_SOPORTADO", "El video no tiene imágenes")
-        emitir(previa, fin_s)
+        emitir(previa, exacta_s or fin_s)
         assert video is not None
         destino.mux(video.encode(None))
         ancho, alto = video.width, video.height
@@ -122,6 +128,37 @@ def _video(entrada: Path, salida: Path) -> dict[str, Any]:
         "duracion_ms": round(1000 * n / fps),
         "fps": float(fps),
     }
+
+
+def video_de_cancion(entrada: Path, carpeta: Path, duracion_ms: int) -> dict[str, Any]:
+    """Imagen de un video que se añade como canción (ADR 0037): `<carpeta>/fuente/video.webm`.
+
+    Dura lo mismo que el audio, para que no vuelva a empezar antes de que acabe la canción.
+    `id` es el SHA-256 del original y esa duración.
+    """
+    if duracion_ms > 1000 * DURACION_CANCION_MAXIMA_S:
+        raise ErrorWorker("FORMATO_NO_SOPORTADO", "El video dura más de 20 minutos")
+    salida = carpeta / "fuente" / "video.webm"
+    protocolo.progreso("convirtiendo", None)
+    datos = _convertir(entrada, salida, lambda e, s: _video(e, s, duracion_ms / 1000))
+    with entrada.open("rb") as f:
+        huella = hashlib.file_digest(f, "sha256")
+    huella.update(f"|{duracion_ms}".encode())
+    return {"id": huella.hexdigest(), "fps": datos["fps"], "duracion_ms": datos["duracion_ms"]}
+
+
+def _convertir(
+    entrada: Path, salida: Path, convertir: Callable[[Path, Path], dict[str, Any]]
+) -> dict[str, Any]:
+    try:
+        return convertir(entrada, salida)
+    except BaseException as e:
+        salida.unlink(missing_ok=True)
+        if isinstance(e, OSError) and e.errno == errno.ENOSPC:
+            raise ErrorWorker("SIN_ESPACIO", "No queda espacio en disco para el video") from e
+        if isinstance(e, (av.error.FFmpegError, IndexError, StopIteration)):
+            raise ErrorWorker("FORMATO_NO_SOPORTADO", "No se pudo leer la imagen o el video") from e
+        raise
 
 
 def importar_fondo(args: dict[str, Any]) -> None:
@@ -139,13 +176,5 @@ def importar_fondo(args: dict[str, Any]) -> None:
     else:
         raise ErrorWorker("FORMATO_NO_SOPORTADO", "El archivo no es una imagen o un video admitido")
     protocolo.progreso("convirtiendo", None)
-    try:
-        datos = convertir(entrada, salida)
-    except BaseException as e:
-        salida.unlink(missing_ok=True)
-        if isinstance(e, OSError) and e.errno == errno.ENOSPC:
-            raise ErrorWorker("SIN_ESPACIO", "No queda espacio en disco para el fondo") from e
-        if isinstance(e, (av.error.FFmpegError, IndexError, StopIteration)):
-            raise ErrorWorker("FORMATO_NO_SOPORTADO", "No se pudo leer la imagen o el video") from e
-        raise
+    datos = _convertir(entrada, salida, convertir)
     protocolo.resultado({**datos, "archivo": salida.name, "bytes": salida.stat().st_size})

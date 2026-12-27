@@ -10,6 +10,7 @@ import {
   NOMBRES_PASO,
   PASOS_PREPARACION,
   RESULTADOS_BUSQUEDA,
+  USOS_VIDEO,
   MOTIVOS_NO_ELIGE
 } from './cancion'
 import { CODIGOS_ERROR } from './errores'
@@ -559,6 +560,8 @@ export const resumenCancionSchema = z.object({
   fuenteTipo: z.enum(['archivo', 'youtube']).optional(),
   /** Añadida como instrumental: no hay voz separada (ADR 0035). */
   sinVoz: z.literal(true).optional(),
+  /** Karaoke en video que se ve tal cual, sin letra encima (ADR 0037). */
+  talCual: z.literal(true).optional(),
   danada: z.boolean(),
   motivo: z.enum(['json', 'pistas']).nullable(),
   /** Dañada por pistas y sin `fuente/mezcla.flac`: no se puede re-separar (0070). */
@@ -833,7 +836,9 @@ export const importacionLeidaSchema = z.object({
   datos: propuestaDatosSchema.optional(),
   gananciaDb: z.number(),
   /** Más de 10 min: la UI muestra el aviso (no es un error). */
-  larga: z.boolean()
+  larga: z.boolean(),
+  /** El archivo tiene imagen: se puede guardar su video (ADR 0037). */
+  conVideo: z.boolean().optional()
 })
 export type ImportacionLeidaIpc = z.infer<typeof importacionLeidaSchema>
 
@@ -1073,7 +1078,8 @@ export const instantaneaExportacionSchema = z.object({
   estilo: estiloSchema,
   modalidad: z.enum(MODALIDADES),
   gananciaDb: z.number(),
-  vozDisponible: z.boolean()
+  vozDisponible: z.boolean(),
+  talCual: z.literal(true).optional()
 }) satisfies z.ZodType<InstantaneaExportacion>
 
 export const progresoExportacionSchema = z.object({
@@ -1321,9 +1327,18 @@ export const entradaLoteSchema = z.discriminatedUnion('tipo', [
 export const opcionesConfirmarFuenteSchema = z
   .strictObject({
     cancionId: idCancionSchema.optional(),
-    instrumental: z.literal(true).optional()
+    instrumental: z.literal(true).optional(),
+    /** Guardar también el video (ADR 0037). */
+    video: z.enum(USOS_VIDEO).optional()
   })
-  .refine((o) => !(o.cancionId && o.instrumental), 'Al sustituir se conserva el tipo de audio')
+  .refine(
+    (o) => !(o.cancionId && (o.instrumental || o.video)),
+    'Al sustituir se conserva el tipo de audio'
+  )
+  .refine(
+    (o) => o.video !== 'tal_cual' || o.instrumental,
+    'Un video tal cual no tiene voz que separar'
+  )
 export type OpcionesConfirmarFuente = z.infer<typeof opcionesConfirmarFuenteSchema>
 
 export const loteSchema = z

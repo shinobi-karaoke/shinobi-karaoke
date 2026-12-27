@@ -121,6 +121,7 @@ export function AppExportacion({ api = window.shinobiExportacion }: PropsAppExpo
         reproduciendo
         barrido={instantanea.modalidad !== 'letra_lista'}
         movimiento="completo"
+        talCual={instantanea.talCual}
         tiempoFijoMs={(n * 1000) / fps}
       />
       <MarcaDeAgua />

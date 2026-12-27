@@ -3,7 +3,14 @@ import { createReadStream } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { medioElegidoSchema, type Cancion, type Catalogo, type MedioElegidoIpc } from '../../shared'
+import {
+  medioElegidoSchema,
+  type Cancion,
+  type Catalogo,
+  type MedioElegidoIpc,
+  type UsoVideo
+} from '../../shared'
+import type { CambioCancion } from '../biblioteca/operaciones'
 import type { DialogoArchivos } from '../fuente/archivo'
 import type { ejecutar } from '../trabajos/worker'
 
@@ -39,6 +46,31 @@ export function fondosEnUso(
     anotar(c.estilo)
   }
   return usados
+}
+
+/** Guarda en `fondos/` un video que el worker ya preparó para una canción (ADR 0037). */
+export async function adoptarVideo(
+  dir: string,
+  origen: string,
+  datos: { id: string; fps: number; duracion_ms: number }
+): Promise<MedioElegidoIpc> {
+  const medio = medioElegidoSchema.parse({ ...datos, tipo: 'video' })
+  await mkdir(dir, { recursive: true })
+  await rename(origen, join(dir, archivoDeMedio(medio)))
+  await writeFile(join(dir, `${medio.id}.json`), JSON.stringify(medio) + '\n')
+  return medio
+}
+
+/** Cambio de canción que añade su video, si el worker lo preparó. */
+export async function cambioPorVideo(
+  dirDatos: string,
+  cancionId: string,
+  uso: UsoVideo | undefined,
+  video: { id: string; fps: number; duracion_ms: number } | undefined
+): Promise<Pick<CambioCancion, 'video'>> {
+  if (!uso || !video) return {}
+  const origen = join(dirDatos, 'biblioteca', cancionId, 'fuente', 'video.webm')
+  return { video: { medio: await adoptarVideo(join(dirDatos, 'fondos'), origen, video), uso } }
 }
 
 export interface DependenciasFondos {

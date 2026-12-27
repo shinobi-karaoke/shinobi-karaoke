@@ -98,7 +98,8 @@ export function PanelYoutube({
   tipo: tipoAudio,
   alElegir,
   alOcupar,
-  alAtras
+  alAtras,
+  video
 }: PanelYoutubeProps) {
   const { ir } = useNavegacion()
   // Lo recuperado de Ajustes (lectura sin consumir: sobrevive a un doble montaje).
@@ -431,7 +432,7 @@ export function PanelYoutube({
   }, [alOcupar, buscando])
   const nombreVideo = info?.tituloOriginal ?? null
   useLayoutEffect(() => {
-    alElegir(nombreVideo === null ? null : { nombre: nombreVideo })
+    alElegir(nombreVideo === null ? null : { nombre: nombreVideo, conVideo: true, deYoutube: true })
     return () => alElegir(null)
   }, [alElegir, nombreVideo])
   useEffect(() => {
@@ -507,8 +508,10 @@ export function PanelYoutube({
         iniciales
           ? { cancionId: iniciales.cancionId }
           : tipoAudio === 'instrumental'
-            ? { instrumental: true }
-            : undefined
+            ? { instrumental: true, ...(video ? { video } : {}) }
+            : video
+              ? { video }
+              : undefined
       )
       ref.current.pendiente = null
       olvidarBorrador()

@@ -201,3 +201,13 @@ def test_real_con_video_libre(tmp_path):
     assert datos["id_video"] == "aqz-KE-bpKQ"
     assert datos["duracion_ms"] > 10_000
     assert restos(salida) == []
+
+
+def test_con_video_descarga_la_imagen_y_la_iguala_al_audio(falso, tmp_path, monkeypatch, capsys):
+    fixture(falso, duration=12, title="x")
+    monkeypatch.setenv(youtube.VARIABLE_DOBLE, str(falso))
+    salida = tmp_path / "cancion"
+    youtube.descargar_youtube({"url": URL, "salida": str(salida), "video": True})
+    datos = json.loads(capsys.readouterr().out.splitlines()[-1])["datos"]
+    assert datos["video"]["duracion_ms"] == 12000 and datos["video"]["fps"] == 10
+    assert restos(salida) == ["video.webm"]

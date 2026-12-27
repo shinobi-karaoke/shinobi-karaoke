@@ -683,6 +683,7 @@ if (instanciaUnica)
         dirDatos: rutaDatos(),
         valoresDatos: () => servicioBiblioteca?.valoresDatos() ?? { artistas: [], albumes: [] },
         hayTrabajoVivo: (id) => gestorTrabajos?.listar().some((t) => t.cancionId === id) ?? false,
+        crearConVideo: (...a) => servicioLote!.crearConVideo(...a),
         // Archivo local: al crear la canción se encadena la separación (0065).
         alFuenteLista: (id) => {
           void servicioSeparacion?.alCompletarFuente(id)

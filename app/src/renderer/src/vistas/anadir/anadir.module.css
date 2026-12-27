@@ -560,6 +560,27 @@
   gap: var(--e-1);
 }
 
+.casillaTrato {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--e-3);
+  cursor: pointer;
+}
+
+.casillaTrato input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--acento);
+}
+
+.casillaTrato > span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-1);
+}
+
 .origenes {
   display: flex;
   flex-direction: column;

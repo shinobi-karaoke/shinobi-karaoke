@@ -107,6 +107,17 @@ export const TIPO = {
   lote: 'Todas son instrumentales, sin voz'
 } as const
 
+export const TRATO = {
+  titulo: '¿Qué hacemos con el video?',
+  youtube: { audio: 'Descargar solo el audio', video: 'Descargar el video' },
+  local: { audio: 'Usar solo el audio', video: 'Usar el video' },
+  audioAyuda: 'Lo que ocupa menos. La letra se ve con el estilo que elijas.',
+  videoAyuda: 'Se guarda en tu equipo y se reproduce sin internet. Ocupa más espacio.',
+  talCual: 'El video ya muestra la letra: reproducirlo tal cual',
+  talCualSi: 'Quedará lista para cantar, sin buscar la letra.',
+  talCualNo: 'El video irá de fondo, con la letra de la app encima.'
+} as const
+
 export const textoLeido = (nombre: string, duracion: string): string =>
   `Audio leído: ${nombre} · ${duracion}`
 

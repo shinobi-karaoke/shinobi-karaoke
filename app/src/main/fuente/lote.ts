@@ -13,11 +13,13 @@ import {
   type LecturaLoteIpc,
   type ListaYoutubeIpc,
   type LoteIpc,
+  type UsoVideo,
   type ValoresDatosIpc
 } from '../../shared'
 import type { Cancion } from '../../shared'
 import type { CambioCancion, DatosNuevaCancion, ResumenCancion } from '../biblioteca'
 import type { ErrorTrabajo, OpcionesEjecucion, PeticionTrabajo } from '../trabajos'
+import { cambioPorVideo } from '../fondos/servicio'
 import {
   esAudioOVideo,
   MAX_ARCHIVOS_CARPETA,
@@ -467,9 +469,10 @@ export class ServicioLote {
   }
 
   private async crearDeArchivo(
-    ref: RefArchivo,
+    ref: Pick<RefArchivo, 'ruta' | 'nombre' | 'duracionMs' | 'propuesta'>,
     m: { titulo: string; artista: string; album: string | null },
-    instrumental?: boolean
+    instrumental?: boolean,
+    video?: UsoVideo
   ): Promise<ResumenCancion> {
     const titulo = m.titulo.trim()
     const artista = m.artista.trim()
@@ -492,7 +495,8 @@ export class ServicioLote {
         miniatura: null,
         ganancia_db: 0,
         ruta_pendiente: ref.ruta,
-        ...(instrumental ? { instrumental: true as const } : {})
+        ...(instrumental ? { instrumental: true as const } : {}),
+        ...(video ? { video_pendiente: video } : {})
       },
       pasos: {
         fuente: { estado: 'pendiente', actualizado: this.ahora().toISOString(), error: null }
@@ -513,9 +517,10 @@ export class ServicioLote {
       args: { salida },
       alEmpezar: async () => {
         const entrada = await this.comprobarOriginal(cancionId)
-        return { args: { entrada, salida, borrar_entrada: false } }
+        const video = this.usoVideo(cancionId) !== undefined
+        return { args: { entrada, salida, borrar_entrada: false, ...(video ? { video } : {}) } }
       },
-      alResultado: (bruto) => {
+      alResultado: async (bruto) => {
         const r = resultadoImportarArchivoSchema.safeParse(bruto)
         if (!r.success || !esRutaDeAudio('mezcla', r.data.mezcla)) {
           throw new ErrorLote('ERROR_INTERNO', 'El worker devolvió un resultado no válido.')
@@ -526,10 +531,29 @@ export class ServicioLote {
             ganancia_db: r.data.ganancia_db,
             ruta_pendiente: undefined
           },
-          ...(r.data.duracion_ms > 0 ? { metadatos: { duracion_ms: r.data.duracion_ms } } : {})
+          ...(r.data.duracion_ms > 0 ? { metadatos: { duracion_ms: r.data.duracion_ms } } : {}),
+          ...(await cambioPorVideo(
+            this.deps.dirDatos,
+            cancionId,
+            this.usoVideo(cancionId),
+            r.data.video
+          ))
         }
       }
     })
+  }
+
+  private usoVideo(cancionId: string): UsoVideo | undefined {
+    return this.deps.biblioteca.obtener(cancionId)?.fuente.video_pendiente
+  }
+
+  /** Un archivo ya leído que se añade con su video: se prepara en la cola, como los de un lote (ADR 0037). */
+  crearConVideo(
+    archivo: { ruta: string; nombre: string; duracionMs: number; propuesta: ResultadoPropuesta },
+    m: { titulo: string; artista: string; album: string | null },
+    opciones: { video: UsoVideo; instrumental?: boolean }
+  ): Promise<ResumenCancion> {
+    return this.crearDeArchivo(archivo, m, opciones.instrumental, opciones.video)
   }
 
   /** El original debe seguir en su sitio al llegarle el turno: si no, `ARCHIVO_NO_ENCONTRADO`. */

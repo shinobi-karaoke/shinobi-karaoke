@@ -234,6 +234,7 @@ export function AppSecundaria({ api = window.shinobiReproductor, crearMotor }: P
             estilo: activa.entrada.estilo,
             modalidad: activa.entrada.modalidad,
             sinVoz: activa.entrada.sinVoz,
+            talCual: activa.entrada.talCual,
             lineasSinSincronizar: activa.entrada.lineasSinSincronizar
           }}
           origen="sesion"
