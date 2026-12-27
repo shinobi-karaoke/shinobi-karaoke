@@ -257,7 +257,7 @@ test.describe('Biblioteca: editar datos, plegado y teclado (B7, B12, B15)', () =
       await agrupar(v, 'Artista')
       await (await abrirMenuTarjeta(v, 'Doble uno', 'Editar datos')).click()
       const d = v.getByRole('dialog', { name: 'Editar datos' })
-      await d.getByLabel('Artista').fill('Queen')
+      await d.getByLabel('Artista', { exact: true }).fill('Queen')
       await d.getByRole('button', { name: /^Guardar/ }).click()
       await expect(d).toHaveCount(0)
       const lista = v.getByRole('list', { name: 'Queen', exact: true })
