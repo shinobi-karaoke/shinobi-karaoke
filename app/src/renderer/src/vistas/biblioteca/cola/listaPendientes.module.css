@@ -161,3 +161,7 @@
     transition: background var(--transicion);
   }
 }
+
+.canta {
+  color: var(--texto-2);
+}

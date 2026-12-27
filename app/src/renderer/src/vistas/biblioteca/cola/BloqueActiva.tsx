@@ -8,6 +8,7 @@ import { useSesion } from '../../../sesion/ProveedorSesion'
 import { COLA, mmss, SES } from '../../../sesion/textos'
 import { textoSincronia } from '../tarjeta'
 import { useAgregarACola } from '../useAgregarACola'
+import { SALA } from '../../../sala/textos'
 import estilos from './panelCola.module.css'
 import { segundosRestantes, textoTiempoLargo, useAhora } from './tiempo'
 import { copiarDetalles } from '../../../soporte/detalles'
@@ -168,7 +169,10 @@ export function BloqueActiva({ canciones }: { canciones: readonly ResumenCancion
       <div className={estilos.bloqueCabecera}>
         <div className={estilos.bloqueTitulo}>
           <p className="t-subtitulo">{activa.titulo}</p>
-          <p className={estilos.nota}>{activa.artista}</p>
+          <p className={estilos.nota}>
+            {activa.artista}
+            {activa.canta && ` · ${SALA.canta(activa.canta)}`}
+          </p>
         </div>
         <MenuContextual
           etiqueta={`Más acciones de «${activa.titulo}»`}

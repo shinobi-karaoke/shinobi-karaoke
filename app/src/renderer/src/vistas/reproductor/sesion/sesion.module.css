@@ -198,3 +198,29 @@
     animation: none;
   }
 }
+
+/* QR de la sala: arriba a la derecha, lejos de la cuenta y de «A continuación». */
+.sala {
+  position: absolute;
+  top: max(56px, 8cqh);
+  right: max(24px, 3cqw);
+  display: flex;
+  align-items: center;
+  gap: 1.4cqh;
+  padding: 1.4cqh;
+  border-radius: 12px;
+  color: #fff;
+  background: rgb(0 0 0 / 70%);
+}
+
+.salaQr {
+  width: max(110px, 20cqh);
+  height: max(110px, 20cqh);
+  border-radius: 6px;
+}
+
+.salaCodigo {
+  font-size: max(24px, 4.4cqh);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}

@@ -68,7 +68,9 @@ export default defineConfig({
         input: {
           index: resolve('src/renderer/index.html'),
           reproductor: resolve('src/renderer/reproductor.html'),
-          exportacion: resolve('src/renderer/exportacion.html')
+          exportacion: resolve('src/renderer/exportacion.html'),
+          // La sirve la sala a los celulares (ADR 0038); no se abre en ninguna ventana.
+          sala: resolve('src/renderer/sala.html')
         }
       }
     }

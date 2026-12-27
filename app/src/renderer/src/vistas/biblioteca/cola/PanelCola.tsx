@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Maximize, Minimize, MonitorUp, X } from 'lucide-react'
+import { Maximize, Minimize, MonitorUp, Smartphone, X } from 'lucide-react'
 import type { ResumenCancionIpc } from '@shared/ipc'
 import { Boton } from '../../../componentes/Boton'
 import { Dialogo } from '../../../componentes/Dialogo'
@@ -8,10 +8,13 @@ import { MenuContextual, type ItemMenu } from '../../../componentes/MenuContextu
 import { ATRIBUTO_BOTON_COLA, ATRIBUTO_PANEL_COLA } from '../../../sesion/foco'
 import { useSesion } from '../../../sesion/ProveedorSesion'
 import { COLA, SES } from '../../../sesion/textos'
+import { ORG } from '../../../sala/textos'
+import { useSala } from '../../../sala/useSala'
 import { interrumpidaDe } from '../sesion/empieza'
 import { BannersRecuperacion } from './BannersRecuperacion'
 import { BloqueActiva } from './BloqueActiva'
 import { ATRIBUTO_ABRIR_PANEL } from './DialogoCierreSesion'
+import { DialogoSala } from './DialogoSala'
 import { ListaPendientes } from './ListaPendientes'
 import estilos from './panelCola.module.css'
 import { enfocarCuando } from './tiempo'
@@ -26,6 +29,8 @@ export function PanelCola({ canciones }: { canciones: readonly ResumenCancionIpc
   const raiz = useRef<HTMLElement>(null)
   const focoDentro = useRef(false)
   const [eliminando, setEliminando] = useState(false)
+  const sala = useSala()
+  const [salaAbierta, setSalaAbierta] = useState(false)
   const sesion = estado?.sesion ?? null
   const wayland = pantallas?.colocacion === 'sistema'
   const esperandoCierre = sesion?.cierrePendiente?.origen === 'secundaria'
@@ -98,6 +103,16 @@ export function PanelCola({ canciones }: { canciones: readonly ResumenCancionIpc
           {COLA.ocultar}
         </Boton>
       </div>
+
+      <Boton onClick={() => setSalaAbierta(true)}>
+        <Icono icono={Smartphone} tamano={16} />
+        {!sala.estado
+          ? ORG.boton
+          : sala.estado.peticiones.length > 0
+            ? ORG.botonPeticiones(sala.estado.peticiones.length)
+            : ORG.botonAbierta(sala.estado.invitados.length)}
+      </Boton>
+      {salaAbierta && <DialogoSala sala={sala} alCerrar={() => setSalaAbierta(false)} />}
 
       {haySesion && sesion && (
         <>

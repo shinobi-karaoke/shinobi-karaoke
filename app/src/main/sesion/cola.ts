@@ -38,6 +38,7 @@ export interface DatosEntrada {
   cancionId: string
   titulo: string
   artista: string
+  canta?: string
 }
 
 export type DondeCola = 'siguiente' | 'final' | { antesDe: string | null; siRevision: number }
@@ -72,6 +73,7 @@ export function agregar(
     cancionId: datos.cancionId,
     titulo: datos.titulo,
     artista: datos.artista,
+    ...(datos.canta ? { canta: datos.canta } : {}),
     disponibilidad: 'ok'
   }
   let indice = cola.pendientes.length

@@ -254,3 +254,10 @@
   font-size: var(--t-pequeno);
   line-height: var(--t-pequeno-lh);
 }
+
+/* Etiqueta encima del control, quepan o no en la misma fila. */
+.apilado {
+  display: grid;
+  justify-items: start;
+  gap: var(--e-1);
+}

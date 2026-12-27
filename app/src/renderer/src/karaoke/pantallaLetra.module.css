@@ -340,3 +340,43 @@
     transform: scale(1);
   }
 }
+
+/*
+ * Contorno de la letra (propuesta 033): el trazo se pinta debajo del relleno, así no adelgaza la
+ * letra. Va en cada texto y no en la raíz porque su ancho en em se hereda ya calculado.
+ */
+.contorno .linea,
+.contorno .titulo,
+.contorno .cuenta,
+.contorno .puntos,
+.contorno .cuentaEspera {
+  -webkit-text-stroke: var(--k-contorno) var(--k-contorno-color);
+  paint-order: stroke fill;
+}
+
+.contorno .insignia,
+.contorno .pildoraTitulo {
+  -webkit-text-stroke: 0;
+}
+
+/* Fondo de lectura: una caja por línea que sigue su opacidad. La sombra la agranda sin mover nada. */
+.caja {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.lectura .caja,
+.lectura .titulo > div:not(.pildoraTitulo) {
+  border-radius: 0.12em;
+  background: var(--k-lectura);
+  box-shadow: 0 0 0 0.14em var(--k-lectura);
+}
+
+.lectura .titulo > div:not(.pildoraTitulo) {
+  width: fit-content;
+  margin-inline: auto;
+}
+
+.lectura .titulo > .artista {
+  margin-top: 0.7em;
+}

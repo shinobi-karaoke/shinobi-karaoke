@@ -74,6 +74,7 @@ import type { ServicioSesion } from '../sesion/servicio'
 import type { ServicioExportacion } from '../exportacion/servicio'
 import type { ServicioActualizaciones } from '../actualizaciones'
 import type { ExportadorLrc } from '../letras/exportarLrc'
+import type { ServicioSala } from '../sala/servicio'
 import type { ServicioAlmacenamiento } from '../almacenamiento/servicio'
 import type { ServicioFondos } from '../fondos/servicio'
 import type { ServicioCopias } from '../copias'
@@ -357,6 +358,7 @@ export interface DependenciasIpc {
   lotes?: LotesIpc
   copias?: CopiasIpc
   /** «Liberar espacio» (ADR 0032). */
+  sala?: Pick<ServicioSala, 'estado' | 'abrir' | 'cerrar' | 'configurar' | 'resolver' | 'expulsar'>
   almacenamiento?: Pick<ServicioAlmacenamiento, 'estado' | 'liberar' | 'detener'>
   /** Imagen o video de fondo (ADR 0036). */
   fondos?: Pick<ServicioFondos, 'elegir' | 'cancelar'>
@@ -575,6 +577,10 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     return deps.copias
   }
 
+  const sala = (): NonNullable<DependenciasIpc['sala']> => {
+    if (!deps.sala) throw new Error('La sala no está disponible.')
+    return deps.sala
+  }
   const almacenamiento = (): NonNullable<DependenciasIpc['almacenamiento']> => {
     if (!deps.almacenamiento) throw new Error('El almacenamiento no está disponible.')
     return deps.almacenamiento
@@ -775,6 +781,16 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     [CANALES.copias.origenDesdeRuta]: envolver(CANALES.copias.origenDesdeRuta, ({ ruta }) =>
       copias().origenDesdeRuta(ruta)
     ),
+    [CANALES.sala.estado]: envolver(CANALES.sala.estado, () => sala().estado()),
+    [CANALES.sala.abrir]: envolver(CANALES.sala.abrir, () => sala().abrir()),
+    [CANALES.sala.cerrar]: envolver(CANALES.sala.cerrar, () => sala().cerrar()),
+    [CANALES.sala.configurar]: envolver(CANALES.sala.configurar, (ajustes) =>
+      sala().configurar(ajustes)
+    ),
+    [CANALES.sala.resolver]: envolver(CANALES.sala.resolver, ({ id, aprobar }) =>
+      sala().resolver(id, aprobar)
+    ),
+    [CANALES.sala.expulsar]: envolver(CANALES.sala.expulsar, (id) => sala().expulsar(id)),
     [CANALES.almacenamiento.estado]: envolver(CANALES.almacenamiento.estado, () =>
       almacenamiento().estado()
     ),

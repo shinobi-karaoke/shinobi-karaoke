@@ -74,6 +74,7 @@ test('window.shinobi.biblioteca.listar() devuelve la semilla y el renderer no ve
       'preparacion',
       'runtime',
       'rutaDeArchivo',
+      'sala',
       'separacion',
       'sesion',
       'sistema',

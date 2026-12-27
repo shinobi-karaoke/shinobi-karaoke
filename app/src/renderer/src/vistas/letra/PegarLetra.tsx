@@ -8,6 +8,7 @@ import { Boton } from '../../componentes/Boton'
 import { AreaTexto } from '../../componentes/Campos'
 import { mostrarToast } from '../../componentes/gestorToasts'
 import type { ConfirmarSustituir } from './sustituir'
+import { LimpiezaLetra } from './LimpiezaLetra'
 import { TEXTO } from './textos'
 import { textoSuperaLimites } from './limiteTexto'
 import { TEXTO_PEGAR } from './textosPegar'
@@ -120,6 +121,7 @@ export function PegarLetra({
           <p role="status" className={estilos.total}>
             {TEXTO_PEGAR.contador(n)}
           </p>
+          {!previa.esLrc && <LimpiezaLetra texto={texto} onTexto={onTexto} />}
           {previa.esLrc && <AvisoEnLinea tipo="info">{TEXTO_PEGAR.lrc}</AvisoEnLinea>}
           {previa.esLrc && previa.ignoradas > 0 && (
             <AvisoEnLinea tipo="info">{TEXTO_PEGAR.ignoradas(previa.ignoradas)}</AvisoEnLinea>

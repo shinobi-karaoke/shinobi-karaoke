@@ -586,7 +586,7 @@ export function PantallaLetra({
     <div
       ref={raiz}
       aria-hidden="true"
-      className={`${estilos.raiz} ${barrido ? '' : estilos.sinBarrido} ${subrayar ? estilos.subrayado : ''} ${vistaPrevia ? estilos.vistaPrevia : ''} foco-doble ${className ?? ''}`}
+      className={`${estilos.raiz} ${barrido ? '' : estilos.sinBarrido} ${subrayar ? estilos.subrayado : ''} ${estilo.letra.contorno ? estilos.contorno : ''} ${estilo.letra.lectura ? estilos.lectura : ''} ${vistaPrevia ? estilos.vistaPrevia : ''} foco-doble ${className ?? ''}`}
       data-movimiento={reducido ? 'reducido' : 'completo'}
       style={
         {
@@ -708,7 +708,7 @@ export function PantallaLetra({
                   const colorTexto = barrido
                     ? undefined
                     : colorDeTextoListo(linea, estilo, reparto?.partes, variosCant)
-                  const contenido = (
+                  const texto = (
                     <TextoLinea
                       texto={linea.texto}
                       palabras={
@@ -717,6 +717,11 @@ export function PantallaLetra({
                       barrido={barrido}
                       parentesis={reparto?.parentesis.has(linea.id)}
                     />
+                  )
+                  const contenido = estilo.letra.lectura ? (
+                    <span className={estilos.caja}>{texto}</span>
+                  ) : (
+                    texto
                   )
                   return (
                     <div

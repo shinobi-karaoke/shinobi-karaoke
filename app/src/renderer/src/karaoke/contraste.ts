@@ -53,6 +53,13 @@ export function muestrasFondo(fondo: Fondo): string[] {
   return [...new Set(muestras.map((color) => color.toUpperCase()))]
 }
 
+/** Lo que hay justo detrás de la letra: el fondo o, con fondo de lectura, el fondo oscurecido. */
+function muestrasTrasLetra(estilo: Estilo): string[] {
+  const muestras = muestrasFondo(normalizarEstilo(estilo).fondo)
+  const queda = 1 - (estilo.letra.lectura ?? 0)
+  return queda === 1 ? muestras : muestras.map((m) => aHex(canalesRgb(m).map((c) => c * queda)))
+}
+
 function peorEnMuestras(color: string, muestras: readonly string[]): number {
   return Math.min(...muestras.map((muestra) => ratio(color, muestra)))
 }
@@ -151,7 +158,7 @@ export interface EvaluacionContraste {
  * de lo ya cantado: sus avisos son los de siempre, así que solo entra en las comparaciones entre partes.
  */
 export function evaluarPartes(estilo: Estilo, partes: readonly Parte[]): AvisoParte[] {
-  const muestras = muestrasFondo(normalizarEstilo(estilo).fondo)
+  const muestras = muestrasTrasLetra(estilo)
   const subrayado = !!estilo.letra.subrayar_cantado
   const avisos: AvisoParte[] = []
   const propias = partes.filter((p) => p !== 'c1')
@@ -180,7 +187,7 @@ export function evaluarPartes(estilo: Estilo, partes: readonly Parte[]): AvisoPa
  * se parezca a la letra ni a otra parte en uso (ΔE ≥ 25; mejor si tampoco se confunde con daltonismo).
  */
 export function sugerirColorParte(estilo: Estilo, parte: Parte, enUso: readonly Parte[]): string {
-  const muestras = muestrasFondo(normalizarEstilo(estilo).fondo)
+  const muestras = muestrasTrasLetra(estilo)
   const otros = [
     estilo.letra.color,
     ...enUso.filter((p) => p !== parte).map((p) => colorDeParte(estilo, p))
@@ -206,7 +213,7 @@ export function evaluarContraste(
   estilo: Estilo,
   partesEnUso: readonly Parte[] = []
 ): EvaluacionContraste {
-  const muestras = muestrasFondo(normalizarEstilo(estilo).fondo)
+  const muestras = muestrasTrasLetra(estilo)
   const { color, color_resaltado } = estilo.letra
   const ratioLetra = peorEnMuestras(color, muestras)
   const ratioResaltado = peorEnMuestras(color_resaltado, muestras)
@@ -253,7 +260,7 @@ export function evaluarContraste(
 }
 
 export function sugerirResaltado(estilo: Estilo): string {
-  const muestras = muestrasFondo(normalizarEstilo(estilo).fondo)
+  const muestras = muestrasTrasLetra(estilo)
   const candidatos = SUGERIDOS_LETRA.map((color) => ({
     color,
     distinguible: deltaE76(color, estilo.letra.color) >= 25,
@@ -311,7 +318,7 @@ export function suelosDeOpacidad(
   pantalla: Pantalla,
   colorLetra: string = estilo.letra.color
 ): SuelosOpacidad {
-  const muestras = muestrasFondo(normalizarEstilo(estilo).fondo)
+  const muestras = muestrasTrasLetra(estilo)
   const pasadas = pasadasEfectivas(pantalla)
   const futuras = pantalla.lineas - 1 - pasadas
   const gris = grisDeLetra(colorLetra)

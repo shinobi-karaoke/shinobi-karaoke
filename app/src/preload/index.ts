@@ -167,6 +167,15 @@ const api: ApiShinobi = {
     detener: () => invocar(CANALES.almacenamiento.detener),
     alCambiar: (cb) => suscribir(CANALES.eventos.almacenamientoCambio, cb)
   },
+  sala: {
+    estado: () => invocar(CANALES.sala.estado),
+    abrir: () => invocar(CANALES.sala.abrir),
+    cerrar: () => invocar(CANALES.sala.cerrar),
+    configurar: (ajustes) => invocar(CANALES.sala.configurar, ajustes),
+    resolver: (id, aprobar) => invocar(CANALES.sala.resolver, { id, aprobar }),
+    expulsar: (id) => invocar(CANALES.sala.expulsar, id),
+    alCambiar: (cb) => suscribir(CANALES.eventos.salaCambio, cb)
+  },
   fondos: {
     elegir: () => invocar(CANALES.fondos.elegir),
     cancelar: () => invocar(CANALES.fondos.cancelar),

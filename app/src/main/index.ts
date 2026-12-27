@@ -24,6 +24,8 @@ import { hashCorto, identificador, lineaVersion, numeroVisible } from '@shared/c
 import { ID_APP_WINDOWS, ID_APP_WINDOWS_DESARROLLO, TITULO_APP } from '@shared/titulo'
 import { ServicioBiblioteca, ServicioLotes } from './biblioteca'
 import { ServicioAlmacenamiento } from './almacenamiento/servicio'
+import { puertoDeSala } from './sala/puerto'
+import { ServicioSala } from './sala/servicio'
 import { fondosEnUso, ServicioFondos } from './fondos/servicio'
 import { ServicioCopias } from './copias'
 import { ExportadorLrc } from './letras/exportarLrc'
@@ -147,6 +149,7 @@ function aPrincipal(canal: string, carga: unknown): void {
 
 /** Sesión en vivo y cola de reproducción (ADR 0017, 0181). */
 export let servicioSesion: ServicioSesion | null = null
+let servicioSala: ServicioSala | null = null
 
 /** Importación de archivo local (0042). */
 export let importacionArchivo: ServicioImportacionArchivo | null = null
@@ -1021,8 +1024,27 @@ if (instanciaUnica)
         },
         reposo: gestorReposo,
         liberarVisitaLetra: () => servicioLetras.liberarEdicion(),
+        sala: () => {
+          const e = servicioSala?.estado()
+          return e?.acepta && e.enlaces[0] ? { enlace: e.enlaces[0], codigo: e.codigo } : null
+        },
         registrar: (nivel, mensaje) => registro.escribir(nivel, 'sesion', mensaje)
       })
+      const sesionDeSala = servicioSesion
+      servicioSala = new ServicioSala({
+        dirPagina: join(__dirname, '../renderer'),
+        // Las pruebas no abren un puerto en la red (ni el aviso del cortafuegos); se ignora empaquetada.
+        ...(!app.isPackaged && process.env.SHINOBI_SALA_HOST
+          ? { host: process.env.SHINOBI_SALA_HOST }
+          : {}),
+        emitir: (e) => {
+          aPrincipal(CANALES.eventos.salaCambio, e)
+          sesionDeSala.salaCambiada()
+        },
+        puerto: puertoDeSala(biblioteca, sesionDeSala)
+      })
+      const salaAbierta = servicioSala
+      biblioteca.suscribir(() => salaAbierta.bibliotecaCambiada())
       const exportacionBiblioteca = servicioBiblioteca
       servicioExportacion = new ServicioExportacion<BrowserWindow | null>({
         biblioteca: {
@@ -1244,6 +1266,7 @@ if (instanciaUnica)
           ...(exportadorLrc ? { lrc: exportadorLrc } : {}),
           ...(servicioCopias ? { copias: servicioCopias } : {}),
           almacenamiento,
+          ...(servicioSala ? { sala: servicioSala } : {}),
           fondos,
           ventanaExportacion: () => ventanaExportacionVigente,
           ...(servicioTemas ? { temas: servicioTemas } : {}),
@@ -1404,6 +1427,8 @@ app.on('before-quit', (evento) => {
     servicioCopias?.cerrar(),
     // «Liberar espacio» deja entera la canción en curso y sigue otro día.
     servicioAlmacenamiento?.detener(),
+    // Cierra el puerto de la sala.
+    servicioSala?.cerrar(),
     servicioPicos?.cerrar(),
     Promise.resolve(servicioTemas?.cerrar()),
     // "Volver a Calidad" y Rápido sueltos: se abortan sin preguntar y queda el `.descarga` (0057).

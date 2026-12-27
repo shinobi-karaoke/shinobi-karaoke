@@ -327,3 +327,13 @@ describe('contraste por parte', () => {
     }
   })
 })
+
+describe('fondo de lectura (propuesta 033)', () => {
+  it('cuenta en el contraste: letra blanca sobre blanco pasa a leerse', () => {
+    const estilo = estiloPredeterminado()
+    estilo.fondo = { tipo: 'solido', color: '#FFFFFF' }
+    expect(evaluarContraste(estilo).avisos).toContain('letra')
+    estilo.letra.lectura = 0.7
+    expect(evaluarContraste(estilo).avisos).not.toContain('letra')
+  })
+})
