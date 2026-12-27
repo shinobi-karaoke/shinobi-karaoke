@@ -55,7 +55,7 @@ export function inicialDePrueba(
   }
 }
 
-/** Las 48 combinaciones, todas soportadas salvo que se indique lo contrario. */
+/** Las 72 combinaciones, todas soportadas salvo que se indique lo contrario. */
 export function perfilesDePrueba(
   noSoportado: (
     p: PerfilesIpc['perfiles'][number]
@@ -64,7 +64,8 @@ export function perfilesDePrueba(
   return {
     formatos: [
       { id: 'mkv_av1', extension: 'mkv' },
-      { id: 'webm_vp9', extension: 'webm' }
+      { id: 'webm_vp9', extension: 'webm' },
+      { id: 'mp4_h264', extension: 'mp4' }
     ],
     perfiles: combinaciones().map((c) => {
       const base = { ...c, soportado: true, motivo: null as null }

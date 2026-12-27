@@ -221,6 +221,25 @@ test.describe('importar desde YouTube (doble de yt-dlp, sin red)', () => {
     }
   })
 
+  test('la miniatura del video sirve de portada antes de que la canción exista', async () => {
+    const app = await lanzar(preparar('yt-portada'))
+    try {
+      const v = await app.firstWindow()
+      await irAYoutube(v)
+      await buscar(v, URL_YT(NORMAL))
+      await vistaPrevia(v)
+      const ajuste = v.getByRole('dialog', { name: 'Portada', exact: true })
+      for (const boton of ['Usar la miniatura del video', 'Ajustar la imagen…']) {
+        await v.getByRole('button', { name: boton }).click()
+        await ajuste.getByRole('button', { name: 'Usar esta portada' }).click()
+        await expect(ajuste).toHaveCount(0)
+        await expect(v.getByAltText('Portada elegida')).toBeVisible()
+      }
+    } finally {
+      await app.close()
+    }
+  })
+
   test('descargar: vista previa, título editado, progreso, mezcla y miniatura en la tarjeta', async () => {
     const env = preparar('yt-descarga')
     const app = await lanzar(env)

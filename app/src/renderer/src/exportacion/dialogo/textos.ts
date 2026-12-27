@@ -38,7 +38,9 @@ export const PISTA_FORMATO: Record<FormatoId, string> = {
   mkv_av1:
     'Recomendado. Ocupa menos y es el formato de OBS. Si tu reproductor no lo abre, usa VLC.',
   webm_vp9:
-    'Se abre en más sitios: navegadores (también Safari), Windows y Android. Ocupa algo más.'
+    'Se abre en más sitios: navegadores (también Safari), Windows y Android. Ocupa algo más.',
+  mp4_h264:
+    'Para televisores, celulares, QuickTime y editores de video. Lo crea tu tarjeta gráfica o Windows.'
 }
 
 export const MOTIVOS_PERFIL: Record<MotivoPerfilNoSoportado, string> = {
@@ -52,11 +54,11 @@ export const MOTIVOS_PERFIL: Record<MotivoPerfilNoSoportado, string> = {
 export const AYUDA_FORMATO = {
   titulo: 'Qué formato elegir',
   intro:
-    'Los dos son formatos libres y llevan la misma imagen y el mismo sonido; cambian el tamaño del archivo y los programas que lo abren.',
+    'Los tres llevan la misma imagen y el mismo sonido; cambian el tamaño del archivo y los programas que lo abren. MKV y WebM son formatos libres.',
   mkv: 'ocupa menos. Lo abren VLC, OBS, Chrome y Firefox. En Windows, el Reproductor multimedia necesita la «Extensión de video AV1», gratuita en Microsoft Store. En ordenadores de antes de 2020, un video 4K a 60 FPS puede verse a tirones.',
   webm: 'se abre en más sitios: todos los navegadores (también Safari), el Reproductor multimedia de Windows, Android, VLC y OBS. Ocupa algo más.',
-  cierre:
-    'Ninguno de los dos se abre con QuickTime (Mac): usa VLC o IINA. Algunos televisores no admiten ninguno: si no se ve, reprodúcelo desde el ordenador.'
+  mp4: 'el que se abre en más sitios: televisores, celulares, QuickTime y casi cualquier programa. La app no trae ese códec: usa el de tu equipo, y solo se puede elegir si lo tiene. De momento, solo en Windows.',
+  cierre: 'MKV y WebM no se abren con QuickTime (Mac): usa VLC o IINA.'
 } as const
 
 export const EXP = {

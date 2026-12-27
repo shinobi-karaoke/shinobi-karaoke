@@ -15,10 +15,10 @@ import {
 } from './exportacion'
 
 describe('catálogo', () => {
-  it('da 48 combinaciones únicas, pares y dentro de los techos de 0050', () => {
+  it('da 72 combinaciones únicas, pares y dentro de los techos de 0050', () => {
     const todas = combinaciones()
-    expect(todas).toHaveLength(48)
-    expect(new Set(todas.map((c) => JSON.stringify(c))).size).toBe(48)
+    expect(todas).toHaveLength(72)
+    expect(new Set(todas.map((c) => JSON.stringify(c))).size).toBe(72)
     for (const c of todas) {
       expect(c.ancho % 2).toBe(0)
       expect(c.alto % 2).toBe(0)
@@ -92,9 +92,9 @@ describe('estimaciones', () => {
     }
   })
 
-  it('ninguna de las 48 combinaciones baja de la estimación anterior entre 3', () => {
+  it('ninguna de las combinaciones en formato libre baja de la estimación anterior entre 3', () => {
     const anterior = (alto: number) => (alto <= 768 ? 2 : alto <= 1200 ? 3 : alto <= 1440 ? 4 : 6)
-    for (const c of combinaciones()) {
+    for (const c of combinaciones().filter((x) => x.formato !== 'mp4_h264')) {
       for (const fondoMovil of [false, true]) {
         const viejo =
           (anterior(c.alto) *
@@ -110,6 +110,12 @@ describe('estimaciones', () => {
         expect(nuevo).toBeLessThan(viejo)
       }
     }
+  })
+
+  it('MP4: cerca de lo medido a 1080p y 30 FPS (6,1 MB por minuto, ADR 0041)', () => {
+    const mb = estimarBytes({ ...base, alto: 1080, formato: 'mp4_h264', duracionMs: 60_000 }) / 1e6
+    expect(mb).toBeGreaterThan(6.1)
+    expect(mb).toBeLessThan(8)
   })
 
   it('tiempo: factor por línea × duración × corrección, doble a 60 FPS y VP9 × 1,2', () => {

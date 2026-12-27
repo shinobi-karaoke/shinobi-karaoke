@@ -261,6 +261,8 @@ describe('reproductor local con sesión', () => {
       </NavegacionContexto.Provider>
     )
     await waitFor(() => expect(screen.getByTestId('s')).not.toHaveTextContent('nada'))
+    // Los efectos que guardan la sesión van después de pintarla; con el equipo cargado, más tarde.
+    await act(async () => {})
   }
 
   it('con sesión, abrir(id) no abre la capa', async () => {

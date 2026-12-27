@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from shinobi_worker import exportar as ex
-from shinobi_worker import protocolo
+from shinobi_worker import h264_sistema, protocolo
 from shinobi_worker.errores import ErrorWorker
 
 ANCHO, ALTO, FPS, SEGUNDOS = 320, 240, 24, 2
@@ -20,6 +20,7 @@ ANCHO, ALTO, FPS, SEGUNDOS = 320, 240, 24, 2
 PARAMETROS = {
     "mkv_av1": {"preset": 10, "crf": 35},
     "webm_vp9": {"cpu_used": 8, "crf": 33},
+    "mp4_h264": {"crf": 23},
 }
 
 
@@ -85,6 +86,43 @@ def test_exporta_el_formato_pedido(tmp_path, mensajes, formato, contenedor, code
         )
         assert abs(fin - SEGUNDOS) <= 1 / FPS
     json.dumps(resultado)
+
+
+@pytest.mark.parametrize("codec", h264_sistema.CANDIDATOS)
+def test_mp4_con_el_codificador_del_equipo_es_exacto(tmp_path, mensajes, monkeypatch, codec):
+    """Cada fotograma en su sitio y el sonido a tiempo, con cada codificador que tenga el equipo."""
+    if not h264_sistema.hay_audio() or not h264_sistema._codifica(codec, 640, 480, 24):
+        pytest.skip(f"este equipo no tiene {codec}")
+    monkeypatch.setattr(h264_sistema, "CANDIDATOS", (codec,))
+    args = {**_args(tmp_path, "mp4_h264"), "ancho": 640, "alto": 480}
+    # Un clic en 1 s, y el número de fotograma escrito en 6 bloques blancos o negros.
+    clic = np.zeros((2, 48000 * SEGUNDOS), dtype=np.float32)
+    clic[:, 48000:48048] = 0.9
+    monkeypatch.setattr(ex, "_preparar_audio", lambda *_: clic)
+    total = FPS * SEGUNDOS
+    cuadros = np.full((total, 480, 640, 4), 60, dtype=np.uint8)
+    for n in range(total):
+        for bit in range(6):
+            cuadros[n, 100:180, 20 + bit * 100 : 100 + bit * 100] = 255 if n >> bit & 1 else 0
+    ex.exportar(args, io.BytesIO(cuadros.tobytes()))
+    assert mensajes[-1]["datos"]["fotogramas"] == total
+
+    with av.open(args["temporal"]) as f:
+        sv, sa = f.streams.video[0], f.streams.audio[0]
+        assert "mp4" in f.format.name
+        assert (sv.codec_context.name, sa.codec_context.name) == ("h264", "aac")
+        assert (sv.codec_context.color_range, sv.codec_context.colorspace) == (1, 1)
+        leidos = []
+        for n, trama in enumerate(f.decode(sv)):
+            gris = trama.to_ndarray(format="gray")
+            leidos.append(sum((gris[140, 60 + b * 100] > 128) << b for b in range(6)))
+            assert round(float(trama.pts * trama.time_base) * FPS) == n
+        assert leidos == list(range(total))
+    with av.open(args["temporal"]) as f:
+        tramas = list(f.decode(audio=0))
+        onda = np.abs(np.concatenate([t.to_ndarray()[0] for t in tramas]))
+        inicio = float(tramas[0].pts * tramas[0].time_base)
+        assert abs(inicio + int(onda.argmax()) / 48000 - 1) < 0.01
 
 
 def test_mezcla_suma_las_pistas_y_normaliza_el_pico():
