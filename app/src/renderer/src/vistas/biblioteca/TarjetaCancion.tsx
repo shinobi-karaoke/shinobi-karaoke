@@ -13,6 +13,8 @@ import {
   WandSparkles
 } from 'lucide-react'
 import { estiloPredeterminado } from '@shared/estilo'
+import { urlDePortada } from '../portada/imagen'
+import { POR } from '../portada/textos'
 import { artistaConInvitados } from '@shared/datosExtra'
 import type { ResumenCancionIpc } from '@shared/ipc'
 import { useExportaciones } from '../../exportacion/contexto'
@@ -55,6 +57,7 @@ export interface AccionesTarjeta {
   continuar(id: string): void
   editar(id: string): void
   editarDatos(id: string): void
+  cambiarPortada(id: string): void
   volverABorrador(id: string): void
   /** Relanza el paso con error o interrumpido sin salir de la Biblioteca (0070). */
   reintentar(id: string): void
@@ -124,7 +127,8 @@ export interface SeleccionTarjeta {
 
 function Portada({ resumen, accion }: { resumen: ResumenCancionIpc; accion: () => void }) {
   const titulo = tituloDeTarjeta(resumen)
-  const miniatura = usaMiniatura(resumen)
+  const propia = resumen.danada ? undefined : resumen.portada
+  const miniatura = !propia && usaMiniatura(resumen)
   const estilo = resumen.estilo ?? estiloPredeterminado()
   const fondo = resumen.danada ? undefined : fondoCss(estilo.fondo)
   const clases = [
@@ -139,7 +143,14 @@ function Portada({ resumen, accion }: { resumen: ResumenCancionIpc; accion: () =
       className={clases}
       style={{
         background: fondo,
-        ...(miniatura ? { backgroundImage: `url("${resumen.miniatura}")` } : null)
+        // El atajo `background` los deja en su valor inicial aunque estén en la hoja de estilos.
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        ...(propia
+          ? { backgroundImage: `url("${urlDePortada(propia.imagen)}")` }
+          : miniatura
+            ? { backgroundImage: `url("${resumen.miniatura}")` }
+            : null)
       }}
     >
       {miniatura && <div className={estilos.velo} />}
@@ -152,7 +163,7 @@ function Portada({ resumen, accion }: { resumen: ResumenCancionIpc; accion: () =
       >
         {resumen.danada ? (
           <Icono icono={TriangleAlert} tamano={32} />
-        ) : (
+        ) : propia ? null : (
           <span
             className={estilos.tituloPortada}
             style={{
@@ -342,6 +353,11 @@ export function TarjetaCancion({
       id: 'datos',
       etiqueta: 'Editar datos',
       alSeleccionar: () => acciones.editarDatos(id)
+    })
+    items.push({
+      id: 'portada',
+      etiqueta: POR.menu,
+      alSeleccionar: () => acciones.cambiarPortada(id)
     })
   }
   // Fase 6: «Exportar video…» en las Listas; «Ver exportación» si esa canción se está exportando.

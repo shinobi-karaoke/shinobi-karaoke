@@ -25,7 +25,11 @@ export async function planificarFondos(
   temas: Catalogo | null,
   conAudio: boolean
 ): Promise<FondoPlan[]> {
-  const usados = new Map<string, FondoMedio>()
+  const usados = new Map<string, FondoPlan['medio']>()
+  for (const { portada } of canciones) {
+    if (!portada) continue
+    for (const id of [portada.imagen, portada.original]) usados.set(id, { id, tipo: 'imagen' })
+  }
   for (const { estilo } of [...canciones, ...(temas?.temas ?? [])]) {
     if (estilo.fondo_medio) usados.set(estilo.fondo_medio.id, estilo.fondo_medio)
   }

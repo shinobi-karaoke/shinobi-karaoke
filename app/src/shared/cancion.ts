@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { portadaSchema } from './portada'
 import { camposExtraGuardados } from './datosExtra'
 import { estiloSchema } from './estilo'
 import { letraSchema } from './letra'
@@ -227,6 +228,8 @@ export const cancionSchema = z.object({
   apariencia: aparienciaSchema.optional(),
   /** Con `propio`, la autoridad; con `tema`/`heredar`, la instantánea de respaldo. */
   estilo: estiloSchema,
+  /** Portada propia (ADR 0040); si no se entiende, se ve la de siempre. */
+  portada: portadaSchema.optional().catch(undefined),
   pasos: pasosSchema
 })
 

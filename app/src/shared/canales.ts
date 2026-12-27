@@ -21,6 +21,8 @@ export const CANALES = {
     /** Propuesta 045: canciones cuya letra contiene un texto. */
     buscarEnLetra: 'biblioteca:buscarEnLetra',
     /** 0.2.2 (ADR 0026 §4): acciones por lotes con el patrón previsualizar / ejecutar. */
+    /** Portada propia de una canción (ADR 0040). */
+    guardarPortada: 'biblioteca:guardarPortada',
     editarDatosVariasPrevisualizar: 'biblioteca:editarDatosVariasPrevisualizar',
     editarDatosVariasEjecutar: 'biblioteca:editarDatosVariasEjecutar',
     eliminarVariasPrevisualizar: 'biblioteca:eliminarVariasPrevisualizar',
@@ -454,6 +456,7 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.cola.vaciar]: PRINCIPAL,
   [CANALES.biblioteca.valoresDatos]: PRINCIPAL,
   [CANALES.biblioteca.buscarEnLetra]: PRINCIPAL,
+  [CANALES.biblioteca.guardarPortada]: PRINCIPAL,
   [CANALES.biblioteca.editarDatosVariasPrevisualizar]: PRINCIPAL,
   [CANALES.biblioteca.editarDatosVariasEjecutar]: PRINCIPAL,
   [CANALES.biblioteca.eliminarVariasPrevisualizar]: PRINCIPAL,

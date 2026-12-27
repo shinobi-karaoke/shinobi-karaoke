@@ -15,6 +15,7 @@ import {
 } from './cancion'
 import { CODIGOS_ERROR } from './errores'
 import { compilacionSchema } from './compilacion'
+import { portadaNuevaSchema, portadaSchema, type PortadaNueva } from './portada'
 import { camposExtraEditables, datosExtraSchema } from './datosExtra'
 import { ajustesSalaSchema, estadoSalaSchema, type AjustesSala, type EstadoSala } from './sala'
 import { estiloSchema } from './estilo'
@@ -554,6 +555,8 @@ export const resumenCancionSchema = z.object({
   /** Invitados, año, género y etiquetas, si los tiene (ADR 0039). */
   extra: datosExtraSchema.optional(),
   apariencia: aparienciaResumenSchema,
+  /** Portada propia: sus imágenes son `shinobi-media://fondos/<hash>.jpg` (ADR 0040). */
+  portada: portadaSchema.optional(),
   /** URL `shinobi-media://<id>/fuente/miniatura.jpg`, nunca una ruta del disco. */
   miniatura: z.string().nullable(),
   pasos: z.record(z.enum(NOMBRES_PASO), pasoResumenSchema).nullable(),
@@ -2063,6 +2066,10 @@ export const CONTRATO = {
     args: z.tuple([z.string().max(MAX_BUSQUEDA_LETRA)]),
     res: z.array(coincidenciaLetraSchema)
   },
+  [CANALES.biblioteca.guardarPortada]: {
+    args: z.tuple([idCancionSchema, portadaNuevaSchema.nullable()]),
+    res: resumenCancionSchema
+  },
   [CANALES.biblioteca.editarDatosVariasPrevisualizar]: {
     args: z.tuple([previsualizarDatosVariasSchema]),
     res: previsualizacionVariasSchema
@@ -2189,6 +2196,8 @@ export interface ApiShinobi {
     valoresDatos(): Promise<ValoresDatosIpc>
     /** Canciones con `texto` seguido en un verso; vacío con menos de 3 letras. */
     buscarEnLetra(texto: string): Promise<CoincidenciaLetraIpc[]>
+    /** `null` la quita. */
+    guardarPortada(id: string, portada: PortadaNueva | null): Promise<ResumenCancionIpc>
     editarDatosVarias: {
       previsualizar(
         peticion: z.infer<typeof previsualizarDatosVariasSchema>

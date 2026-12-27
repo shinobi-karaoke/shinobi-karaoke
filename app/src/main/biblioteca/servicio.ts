@@ -824,6 +824,8 @@ export class ServicioBiblioteca {
     if ('letra' in cambio && cambio.letra !== undefined) c.letra = structuredClone(cambio.letra)
     if (cambio.estilo) c.estilo = structuredClone(cambio.estilo)
     if (cambio.video) this.aplicarVideo(c, cambio.video)
+    if (cambio.portada) c.portada = { ...cambio.portada }
+    else if (cambio.portada === null) delete c.portada
     if ('preparacion' in cambio) {
       if (cambio.preparacion) c.preparacion = structuredClone(cambio.preparacion)
       else delete c.preparacion

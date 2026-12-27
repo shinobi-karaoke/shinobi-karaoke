@@ -65,6 +65,7 @@ export interface ResumenCancion {
   claves: { artista: string | null; album: string | null }
   /** Invitados, año, género y etiquetas, si los tiene. */
   extra?: DatosExtra | undefined
+  portada?: Cancion['portada']
   apariencia: AparienciaResumenIpc
   /** Ruta absoluta de la miniatura si existe en disco. */
   miniatura: string | null
@@ -217,6 +218,7 @@ export function resumirCancion(
     ...(CLAVES_EXTRA.some((k) => cancion.metadatos[k] !== undefined) && {
       extra: extraDe(cancion.metadatos)
     }),
+    ...(cancion.portada && { portada: cancion.portada }),
     apariencia: aparienciaDeResolucion(cancion, resolucion),
     miniatura,
     pasos,

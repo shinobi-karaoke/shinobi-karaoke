@@ -89,6 +89,7 @@ describe('tarjetas durante la sesión (S10, E1)', () => {
       'Agregar al final',
       'Editar',
       'Editar datos',
+      'Cambiar la portada…',
       'Exportar video…',
       'Exportar paquete…',
       'Exportar la letra (.lrc)…',
