@@ -115,7 +115,7 @@ test('exporta a MKV: 3 s a 640×480 con 5 líneas, fotogramas, barrido y cambio 
       },
       { cancionId: id }
     )
-    expect(r.perfiles).toBe(48)
+    expect(r.perfiles).toBe(72)
     expect(r.e.error).toBeNull()
     expect(r.e).toMatchObject({
       resultado: 'completada',

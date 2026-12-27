@@ -58,7 +58,9 @@ async function comprobarMarcadoPorCaptura(
   // es de la pantalla virtual de 3840 de ancho, no de la altura.
   expect(marcados, `Registro de la app: ${registroDe(datos)}`).toEqual([
     'mkv_av1 3840x2160 false captura',
-    'webm_vp9 3840x2160 false captura'
+    'webm_vp9 3840x2160 false captura',
+    // Linux no aporta códec H.264 (ADR 0041).
+    'mp4_h264 3840x2160 false codificador'
   ])
 }
 
