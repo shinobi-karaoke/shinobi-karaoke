@@ -343,6 +343,7 @@ describe('resultado, factor y descarte', () => {
     expect(biblioteca.obtenerResumen(id)?.danada).toBe(false)
     // 120 s / 60 / 1 min = 2
     expect(config.obtener().separacion.factores_medidos.calidad).toBeCloseTo(2)
+    expect(config.obtener().separacion.ultima).toMatchObject({ dispositivo: 'cpu', segundos: 120 })
   })
 
   it('el segundo factor es media móvil con α = 0,5', async () => {
@@ -365,6 +366,8 @@ describe('resultado, factor y descarte', () => {
     l.resolver(resultado({ dispositivo: 'cuda' }))
     await esperarHasta(() => !gestor.hayPendientes())
     expect(config.obtener().separacion.factores_medidos).toEqual({})
+    // Pero sí se recuerda con qué se separó de verdad.
+    expect(config.obtener().separacion.ultima?.dispositivo).toBe('cuda')
   })
 
   it('cancelar borra pistas.tmp y deja intactas las pistas anteriores', async () => {

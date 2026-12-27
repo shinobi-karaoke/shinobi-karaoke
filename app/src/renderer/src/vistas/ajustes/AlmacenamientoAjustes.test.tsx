@@ -20,6 +20,10 @@ async function montar(estado: Partial<EstadoAlmacenamientoIpc> = {}) {
     estado: vi.fn(() => Promise.resolve({ ...base, ...estado })),
     liberar: vi.fn(() => Promise.resolve()),
     detener: vi.fn(() => Promise.resolve()),
+    uso: vi.fn(() => Promise.resolve({ motor: 5e9, modelos: 9e8, fondos: 2e8, caches: 1.2e8 })),
+    vaciarCaches: vi.fn(() =>
+      Promise.resolve({ motor: 5e9, modelos: 9e8, fondos: 2e8, caches: 0 })
+    ),
     alCambiar: vi.fn((cb: typeof emitir) => {
       emitir = cb
       return () => undefined
@@ -37,6 +41,17 @@ afterEach(() => {
 })
 
 describe('Ajustes › Almacenamiento', () => {
+  it('dice lo que ocupa la app y vacía las cachés', async () => {
+    const { api } = await montar()
+    expect(screen.getByText(/motor 5,0 GB.*cachés/)).toBeInTheDocument()
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Vaciar las cachés' }))
+    )
+    expect(api.vaciarCaches).toHaveBeenCalledTimes(1)
+    expect(screen.getByText(/cachés 0 MB/)).toBeInTheDocument()
+    expect(screen.getByText(/Cachés vaciadas/)).toBeInTheDocument()
+  })
+
   it('dice lo que ocupan, lo que se liberaría y pide confirmación con las cuentas', async () => {
     const { api } = await montar()
     expect(
@@ -89,6 +104,6 @@ describe('Ajustes › Almacenamiento', () => {
   it('sin nada que comprimir no hay botón', async () => {
     await montar({ convertibles: 0, bytesConvertibles: 0, bytesDespues: 0 })
     expect(screen.getByText('Todo el audio ya está comprimido.')).toBeInTheDocument()
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Liberar espacio…' })).toBeNull()
   })
 })

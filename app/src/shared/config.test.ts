@@ -24,7 +24,8 @@ describe('configSchema (lectura tolerante)', () => {
         modo: 'calidad',
         rapido_aceptado: null,
         modelos_descargados: [],
-        factores_medidos: {}
+        factores_medidos: {},
+        ultima: null
       },
       reproductor: {
         volumen: 0.8,

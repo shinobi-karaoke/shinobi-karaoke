@@ -49,6 +49,15 @@ export function rangoMinutos(e: EstimacionAj | null): [number, number] | null {
   return e === null ? null : intervalo(e)
 }
 
+/** «45 segundos», «3 min 20 s». */
+export function duracionCorta(segundos: number): string {
+  const s = Math.max(1, Math.round(segundos))
+  if (s < 60) return `${String(s)} ${s === 1 ? 'segundo' : 'segundos'}`
+  return s % 60 === 0
+    ? `${String(s / 60)} min`
+    : `${String(Math.floor(s / 60))} min ${String(s % 60)} s`
+}
+
 export const textoMb = (bytes: number): string => `${String(Math.round(bytes / 1e6))} MB`
 
 export const fechaLarga = (iso: string): string =>

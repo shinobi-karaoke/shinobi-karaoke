@@ -197,6 +197,7 @@ let servicioAvisos: ServicioAvisos | null = null
 
 /** Actualización de yt-dlp y su cerrojo de lectura/escritura (0050). */
 export let actualizadorYtDlp: ActualizadorYtDlp | null = null
+let cerrojoYtdlp: CerrojoLecturaEscritura | null = null
 /** Venv donde vive yt-dlp (para la información de soporte, 0054). */
 let dirVenvYtdlp: string | null = null
 
@@ -601,6 +602,7 @@ if (instanciaUnica)
       })
       // Cerrojo lectores/escritor de yt-dlp (0050): `info-youtube` y `descargar-youtube` leen.
       const cerrojo = new CerrojoLecturaEscritura()
+      cerrojoYtdlp = cerrojo
       const dirRuntime = join(rutaDatos(), 'runtime')
       dirVenvYtdlp =
         modo === 'produccion'
@@ -1288,7 +1290,18 @@ if (instanciaUnica)
             () => null
           ),
         emitir: (p) => aPrincipal(CANALES.eventos.almacenamientoCambio, p),
-        registrar: (nivel, mensaje) => registro.escribir(nivel, 'almacenamiento', mensaje)
+        registrar: (nivel, mensaje) => registro.escribir(nivel, 'almacenamiento', mensaje),
+        dirDatos: rutaDatos(),
+        vaciarCacheVentana: async () => {
+          await session.defaultSession.clearCache()
+          await session.defaultSession.clearCodeCaches({ urls: [] })
+        },
+        sinActualizaciones: (fn) => {
+          if (!cerrojoYtdlp || runtime?.servicio.instalando()) {
+            return Promise.reject(new Error('El motor se está instalando.'))
+          }
+          return cerrojoYtdlp.conEscritura(fn)
+        }
       })
       servicioAlmacenamiento = almacenamiento
       await almacenamiento
@@ -1403,6 +1416,10 @@ if (instanciaUnica)
               dirRecursos: process.resourcesPath,
               raizRepo: resolve(app.getAppPath(), '..')
             }),
+          abrirRegistros: async () => {
+            const error = await shell.openPath(join(rutaDatos(), 'registros'))
+            if (error) throw new Error(error)
+          },
           abrirCarpetaDatos: async () => {
             const error = await shell.openPath(rutaDatos())
             if (error) throw new Error(error)

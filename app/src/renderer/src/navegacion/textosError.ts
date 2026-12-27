@@ -28,6 +28,8 @@ export const ERR = {
   },
   detalles: 'Detalles para informar del fallo',
   copiar: 'Copiar detalles',
+  registros: 'Abrir la carpeta de registros',
+  registrosError: 'No se pudo abrir la carpeta.',
   copiado: 'Detalles copiados. Pégalos en tu informe del fallo.',
   guardandoBoton: 'Guardando…'
 } as const

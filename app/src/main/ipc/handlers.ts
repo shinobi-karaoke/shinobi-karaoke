@@ -357,7 +357,10 @@ export interface DependenciasIpc {
   copias?: CopiasIpc
   /** «Liberar espacio» (ADR 0032). */
   sala?: Pick<ServicioSala, 'estado' | 'abrir' | 'cerrar' | 'configurar' | 'resolver' | 'expulsar'>
-  almacenamiento?: Pick<ServicioAlmacenamiento, 'estado' | 'liberar' | 'detener'>
+  almacenamiento?: Pick<
+    ServicioAlmacenamiento,
+    'estado' | 'liberar' | 'detener' | 'uso' | 'vaciarCaches'
+  >
   /** Imagen o video de fondo (ADR 0036). */
   fondos?: Pick<ServicioFondos, 'elegir' | 'cancelar' | 'guardarPortada'>
   /** Solicitud de cierre sin responder (la pregunta el renderer al montar su diálogo de cierre). */
@@ -399,6 +402,7 @@ export interface DependenciasIpc {
   abrirExterno(url: string): Promise<void>
   textoLegal(tipo: TextoLegal): Promise<string>
   abrirCarpetaDatos(): Promise<void>
+  abrirRegistros(): Promise<void>
   registrar?(nivel: 'aviso' | 'error', mensaje: string): void
 }
 
@@ -798,6 +802,12 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     [CANALES.almacenamiento.detener]: envolver(CANALES.almacenamiento.detener, () =>
       almacenamiento().detener()
     ),
+    [CANALES.almacenamiento.uso]: envolver(CANALES.almacenamiento.uso, () =>
+      almacenamiento().uso()
+    ),
+    [CANALES.almacenamiento.vaciarCaches]: envolver(CANALES.almacenamiento.vaciarCaches, () =>
+      almacenamiento().vaciarCaches()
+    ),
     [CANALES.fondos.elegir]: envolver(CANALES.fondos.elegir, () => fondos().elegir()),
     [CANALES.fondos.cancelar]: envolver(CANALES.fondos.cancelar, () => fondos().cancelar()),
     [CANALES.copias.cancelar]: envolver(CANALES.copias.cancelar, ({ trabajoId }) =>
@@ -963,6 +973,9 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     ),
     [CANALES.sistema.abrirCarpetaDatos]: envolver(CANALES.sistema.abrirCarpetaDatos, () =>
       deps.abrirCarpetaDatos()
+    ),
+    [CANALES.sistema.abrirRegistros]: envolver(CANALES.sistema.abrirRegistros, () =>
+      deps.abrirRegistros()
     ),
     [CANALES.sistema.elegirArchivoAudio]: envolver(CANALES.sistema.elegirArchivoAudio, () =>
       deps.elegirArchivoAudio()

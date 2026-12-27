@@ -114,6 +114,7 @@ export const CANALES = {
     abrirEnlace: 'sistema:abrirEnlace',
     textoLegal: 'sistema:textoLegal',
     abrirCarpetaDatos: 'sistema:abrirCarpetaDatos',
+    abrirRegistros: 'sistema:abrirRegistros',
     elegirArchivoAudio: 'sistema:elegirArchivoAudio'
   },
   fuente: {
@@ -233,7 +234,9 @@ export const CANALES = {
   almacenamiento: {
     estado: 'almacenamiento:estado',
     liberar: 'almacenamiento:liberar',
-    detener: 'almacenamiento:detener'
+    detener: 'almacenamiento:detener',
+    uso: 'almacenamiento:uso',
+    vaciarCaches: 'almacenamiento:vaciarCaches'
   },
   /** Sala para pedir canciones desde el celular (ADR 0038). */
   sala: {
@@ -395,6 +398,7 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.sistema.abrirEnlace]: PRINCIPAL,
   [CANALES.sistema.textoLegal]: PRINCIPAL,
   [CANALES.sistema.abrirCarpetaDatos]: PRINCIPAL,
+  [CANALES.sistema.abrirRegistros]: PRINCIPAL,
   [CANALES.sistema.elegirArchivoAudio]: PRINCIPAL,
   [CANALES.fuente.importarArchivo]: PRINCIPAL,
   [CANALES.fuente.cancelarImportacion]: PRINCIPAL,
@@ -511,6 +515,8 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.almacenamiento.estado]: PRINCIPAL,
   [CANALES.almacenamiento.liberar]: PRINCIPAL,
   [CANALES.almacenamiento.detener]: PRINCIPAL,
+  [CANALES.almacenamiento.uso]: PRINCIPAL,
+  [CANALES.almacenamiento.vaciarCaches]: PRINCIPAL,
   [CANALES.fondos.elegir]: PRINCIPAL,
   [CANALES.fondos.cancelar]: PRINCIPAL,
   [CANALES.alineacion.estado]: PRINCIPAL,
