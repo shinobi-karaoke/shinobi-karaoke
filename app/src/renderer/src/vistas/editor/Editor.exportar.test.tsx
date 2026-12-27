@@ -108,8 +108,12 @@ it('con la separación sin completar el botón está aria-disabled, con su motiv
 it('el diálogo de atajos incluye Ctrl/Cmd + E (EX7)', async () => {
   montar()
   await screen.findByRole('button', { name: 'Sincronizar al ritmo' })
-  fireEvent.keyDown(window, { key: 'F1' })
-  expect(await screen.findByRole('rowheader', { name: 'Ctrl/Cmd + E' })).toBeInTheDocument()
+  // El editor escucha el teclado en un efecto que puede llegar después del primer pintado.
+  await waitFor(() => {
+    if (!screen.queryByRole('dialog')) fireEvent.keyDown(window, { key: 'F1' })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+  expect(screen.getByRole('rowheader', { name: 'Ctrl/Cmd + E' })).toBeInTheDocument()
 })
 
 it('«Exportar la letra» vacía el guardado y exporta con la misma función que la Biblioteca (F9-E1)', async () => {
