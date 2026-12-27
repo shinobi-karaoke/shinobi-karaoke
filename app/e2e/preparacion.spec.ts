@@ -12,6 +12,7 @@ import {
   irAAnadir,
   lanzar,
   leerCancion,
+  pasarADatos,
   preparar,
   volverABiblioteca
 } from './fixtures/separacion'
@@ -63,6 +64,7 @@ test.describe('preparación desatendida', () => {
       })
       await irAAnadir(v)
       await v.getByRole('button', { name: 'Elegir archivos…' }).click()
+      await pasarADatos(v)
       await expect(v.getByLabel('Título')).toBeVisible({ timeout: 30_000 })
       await v.getByLabel('Título').fill(TITULOS.conVoz)
       await v.getByLabel('Artista').fill('Artista inventado')
