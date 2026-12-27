@@ -26,6 +26,8 @@ import { ServicioBiblioteca, ServicioLotes } from './biblioteca'
 import { ServicioAlmacenamiento } from './almacenamiento/servicio'
 import { puertoDeSala } from './sala/puerto'
 import { youtubeDeSala } from './sala/youtube'
+import { ColaGuardada } from './sesion/colaGuardada'
+import { ServicioHistorial } from './historial/servicio'
 import { ServicioListas } from './listas/servicio'
 import { ServicioSala } from './sala/servicio'
 import { fondosEnUso, ServicioFondos } from './fondos/servicio'
@@ -156,6 +158,8 @@ function aPrincipal(canal: string, carga: unknown): void {
 export let servicioSesion: ServicioSesion | null = null
 let servicioSala: ServicioSala | null = null
 let servicioListas: ServicioListas | null = null
+let servicioHistorial: ServicioHistorial | null = null
+let colaGuardada: ColaGuardada | null = null
 
 /** Importación de archivo local (0042). */
 export let importacionArchivo: ServicioImportacionArchivo | null = null
@@ -551,7 +555,16 @@ if (instanciaUnica)
       servicioListas = await ServicioListas.abrir({
         dirBiblioteca,
         registro,
-        alCambiar: (listas) => aPrincipal(CANALES.eventos.listasCambio, listas)
+        alCambiar: (listas) => {
+          aPrincipal(CANALES.eventos.listasCambio, listas)
+          servicioSesion?.difundirDeNuevo()
+        }
+      })
+      colaGuardada = await ColaGuardada.abrir(dirBiblioteca, registro)
+      servicioHistorial = await ServicioHistorial.abrir({
+        dirBiblioteca,
+        registro,
+        alCambiar: (entradas) => aPrincipal(CANALES.eventos.historialCambio, entradas)
       })
       await biblioteca.arrancar()
     } catch (e) {
@@ -1026,7 +1039,11 @@ if (instanciaUnica)
         colaPreparacion.arrancar()
         // Reparar el motor (la instalación vuelve a `completa`) libera las separaciones paradas (0390).
         let motorCompleto = config.obtener().instalacion.estado === 'completa'
+        let musicaVista = JSON.stringify(config.obtener().musica)
         config.suscribir((c) => {
+          const musica = JSON.stringify(c.musica)
+          if (musica !== musicaVista) servicioSesion?.difundirDeNuevo()
+          musicaVista = musica
           const completo = c.instalacion.estado === 'completa'
           if (completo && !motorCompleto) colaPreparacion?.motorReparado()
           motorCompleto = completo
@@ -1072,6 +1089,24 @@ if (instanciaUnica)
           const e = servicioSala?.estado()
           return e?.acepta && e.enlaces[0] ? { enlace: e.enlaces[0], codigo: e.codigo } : null
         },
+        alCambiarPendientes: (pendientes) => colaGuardada?.guardar(pendientes),
+        cantada: (id, canta) =>
+          void servicioHistorial?.anotar(id, canta).catch((e: unknown) => {
+            registro.escribir('aviso', 'historial', `no se pudo anotar: ${String(e)}`)
+          }),
+        musica: () => {
+          const { tipo, id, volumen } = config.obtener().musica
+          if (tipo === 'nada' || id === null) return null
+          const ids =
+            tipo === 'cancion'
+              ? [id]
+              : (servicioListas?.obtener().find((l) => l.id === id)?.canciones ?? [])
+          const canciones = ids.filter((c) => {
+            const r = biblioteca.obtenerResumen(c)
+            return r && !r.danada && !r.directa && r.pasos?.fuente.estado === 'completado'
+          })
+          return canciones.length > 0 ? { canciones: canciones.slice(0, 500), volumen } : null
+        },
         registrar: (nivel, mensaje) => registro.escribir(nivel, 'sesion', mensaje)
       })
       const sesionDeSala = servicioSesion
@@ -1090,7 +1125,7 @@ if (instanciaUnica)
           : {}),
         emitir: (e) => {
           aPrincipal(CANALES.eventos.salaCambio, e)
-          sesionDeSala.salaCambiada()
+          sesionDeSala.difundirDeNuevo()
         },
         preferencias: () => config.obtener().sala,
         recordar: (sala) => void config.actualizar({ sala }).catch(() => undefined),
@@ -1344,6 +1379,8 @@ if (instanciaUnica)
           almacenamiento,
           ...(servicioSala ? { sala: servicioSala } : {}),
           ...(servicioListas ? { listas: servicioListas } : {}),
+          ...(servicioHistorial ? { historial: servicioHistorial } : {}),
+          ...(colaGuardada ? { colaGuardada } : {}),
           fondos,
           ventanaExportacion: () => ventanaExportacionVigente,
           ...(servicioTemas ? { temas: servicioTemas } : {}),

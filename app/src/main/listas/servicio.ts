@@ -10,10 +10,8 @@ import {
   type Lista,
   type OperacionLista
 } from '../../shared/listas'
-import { escribirJsonAtomico, leerJson, sistemaReal } from '../persistencia'
+import { escribirJsonAtomico, leerVersionado } from '../persistencia'
 import type { RegistroApp } from '../registro'
-
-const MODULO = 'listas'
 
 /** Único escritor de `biblioteca/listas.json` (ADR 0043). */
 export class ServicioListas {
@@ -32,30 +30,18 @@ export class ServicioListas {
     alCambiar?: (listas: Lista[]) => void
   }): Promise<ServicioListas> {
     const ruta = join(o.dirBiblioteca, 'listas.json')
-    const crear = (listas: Lista[], soloLectura = false): ServicioListas =>
-      new ServicioListas(ruta, ordenarListas(listas), soloLectura, o.alCambiar ?? (() => undefined))
-    const existe = async (r: string): Promise<boolean> => sistemaReal.existe(r)
-    if (!(await existe(ruta)) && !(await existe(`${ruta}.bak`))) return crear([])
-    // Antes de leer: un archivo más nuevo no puede recuperarse de un `.bak` antiguo, que lo pisaría.
-    for (const r of [ruta, `${ruta}.bak`]) {
-      const crudo: unknown = await sistemaReal
-        .leer(r)
-        .then(JSON.parse)
-        .catch(() => null)
-      if (crudo === null) continue
-      const { esquema } = crudo as { esquema?: unknown }
-      if (typeof esquema === 'number' && esquema > 1) {
-        o.registro.escribir('aviso', MODULO, 'listas.json de un esquema más nuevo; solo lectura')
-        return crear([], true)
-      }
-      break
-    }
-    const r = await leerJson(ruta, (json) => archivoListasSchema.parse(json))
-    if (r.ok) return crear(r.datos.listas)
-    o.registro.escribir('error', MODULO, `listas.json inválido (${r.motivo}); se aparta`)
-    await sistemaReal.borrar(`${ruta}.danado`).catch(() => undefined)
-    await sistemaReal.renombrar(ruta, `${ruta}.danado`).catch(() => undefined)
-    return crear([])
+    const { datos, soloLectura } = await leerVersionado(
+      ruta,
+      archivoListasSchema,
+      o.registro,
+      'listas'
+    )
+    return new ServicioListas(
+      ruta,
+      ordenarListas(datos?.listas ?? []),
+      soloLectura,
+      o.alCambiar ?? (() => undefined)
+    )
   }
 
   obtener(): Lista[] {

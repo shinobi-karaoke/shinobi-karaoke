@@ -128,6 +128,8 @@ interface TarjetaProps {
   favorita?: boolean
   /** Con una lista abierta: sus entradas del menú ⋯ (subir, bajar y quitar). */
   itemsDeLista?: ItemMenu[]
+  /** En «Cantadas hace poco»: cuándo y quién. */
+  lineaCantada?: string
 }
 
 export interface SeleccionTarjeta {
@@ -206,7 +208,8 @@ export function TarjetaCancion({
   vivo,
   seleccion,
   favorita = false,
-  itemsDeLista
+  itemsDeLista,
+  lineaCantada
 }: TarjetaProps) {
   const titulo = tituloDeTarjeta(resumen)
   const raiz = useRef<HTMLElement>(null)
@@ -621,6 +624,7 @@ export function TarjetaCancion({
             {MANDO.sinDescargar}
           </p>
         )}
+        {lineaCantada && <p className={`t-pequeno ${estilos.artista}`}>{lineaCantada}</p>}
         {lineaCola && (
           <p className={`t-pequeno ${estilos.lineaCola}`} data-linea-cola>
             {lineaCola}

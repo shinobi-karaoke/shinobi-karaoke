@@ -54,6 +54,12 @@ test('favoritos y listas de reproducción', async () => {
     await salirSinConfirmar(app)
     app = await lanzar(env)
     v = await app.firstWindow()
+    // La cola que quedó pendiente se ofrece al volver a abrir (ADR 0046).
+    await expect(v.getByText('La última vez dejaste 2 canciones en la cola.')).toBeVisible()
+    await v.screenshot({ path: test.info().outputPath('recuperar.png') })
+    await v.getByRole('button', { name: 'Recuperar la cola' }).click()
+    await expect(v.getByRole('heading', { name: 'A continuación (2)' })).toBeVisible()
+    await expect(v.getByText(/^La última vez dejaste/)).toHaveCount(0)
     await abrirLista(/^Desde la cola/)
     await expect(tarjetas()).toHaveText(['Canción lista', 'Lista con palabras'])
   } finally {

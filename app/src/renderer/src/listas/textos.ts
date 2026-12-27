@@ -6,6 +6,14 @@ export const LIS = {
   boton: (lista: string | null): string => (lista === null ? 'Mis listas' : `Lista: ${lista}`),
   todas: 'Todas las canciones',
   opcion: (nombre: string, c: number): string => `${nombre} · ${c}`,
+  historial: 'Cantadas hace poco',
+  borrarHistorial: 'Borrar el historial…',
+  dialogoBorrar: '¿Borrar el historial?',
+  cuerpoBorrar: 'Se olvida qué cantaste y cuándo. Tus canciones siguen en la biblioteca.',
+  confirmarBorrar: 'Borrar el historial',
+  vacioHistorial: 'Aquí saldrán las canciones que vayas cantando.',
+  cantada: (veces: number, fecha: string, canta?: string): string =>
+    [`Cantada ${fecha}`, canta, veces > 1 ? `${veces} veces` : null].filter(Boolean).join(' · '),
   nueva: 'Nueva lista…',
   recuento: n,
   aLaCola: 'A la cola',
@@ -46,3 +54,14 @@ export const LIS = {
   cuerpoEliminar: 'Tus canciones siguen en la biblioteca.',
   confirmarEliminar: 'Eliminar la lista'
 } as const
+
+/** «hoy», «ayer», «hace 5 días» o la fecha, en hora local. */
+export function haceCuanto(fecha: string, ahora: Date = new Date()): string {
+  const d = new Date(fecha)
+  const dia = (x: Date): number => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) / 86_400_000
+  const dias = dia(ahora) - dia(d)
+  if (dias <= 0) return 'hoy'
+  if (dias === 1) return 'ayer'
+  if (dias < 7) return `hace ${dias} días`
+  return `el ${d.toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' })}`
+}

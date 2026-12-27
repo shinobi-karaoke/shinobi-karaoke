@@ -49,6 +49,7 @@ describe('configSchema (lectura tolerante)', () => {
       },
       biblioteca: { agrupar: 'ninguno', ancho_cola: null },
       sala: { youtube: true, videos: 'reproducir' },
+      musica: { tipo: 'nada', id: null, volumen: 0.4 },
       aviso_youtube_listas_aceptado: null,
       actualizaciones: { avisar: true, ultima_comprobacion: null, disponible: null, vista: null },
       preparacion: { automatica: true, pausada: false },

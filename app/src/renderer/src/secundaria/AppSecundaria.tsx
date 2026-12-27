@@ -18,6 +18,7 @@ import {
   PantallaEstadoSesion,
   type UltimaEntrada
 } from '../vistas/reproductor/sesion/PantallaEstadoSesion'
+import { MusicaEntre } from './MusicaEntre'
 import { SobreLaCancion } from '../vistas/reproductor/sesion/SobreLaCancion'
 import { DialogoCierreSesion } from './DialogoCierreSesion'
 import { useVolumenSecundaria } from './useVolumenSecundaria'
@@ -275,6 +276,10 @@ export function AppSecundaria({ api = window.shinobiReproductor, crearMotor }: P
           alPantallaCompleta={alPantallaCompleta}
         />
       )}
+      <MusicaEntre
+        musica={activa ? undefined : estado.musica}
+        volumen={volumen.silenciado ? 0 : volumen.volumen}
+      />
       {activa && (
         <SobreLaCancion
           canta={estado.activa?.canta}

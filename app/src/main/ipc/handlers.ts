@@ -75,6 +75,8 @@ import type { ServicioSesion } from '../sesion/servicio'
 import type { ServicioExportacion } from '../exportacion/servicio'
 import type { ServicioActualizaciones } from '../actualizaciones'
 import type { ExportadorLrc } from '../letras/exportarLrc'
+import type { ColaGuardada } from '../sesion/colaGuardada'
+import type { ServicioHistorial } from '../historial/servicio'
 import type { ServicioListas } from '../listas/servicio'
 import type { ServicioSala } from '../sala/servicio'
 import type { ServicioAlmacenamiento } from '../almacenamiento/servicio'
@@ -359,6 +361,8 @@ export interface DependenciasIpc {
   lotes?: LotesIpc
   copias?: CopiasIpc
   /** «Liberar espacio» (ADR 0032). */
+  colaGuardada?: Pick<ColaGuardada, 'cuantas' | 'recuperar' | 'descartar'>
+  historial?: Pick<ServicioHistorial, 'obtener' | 'anotar' | 'borrar'>
   listas?: Pick<ServicioListas, 'obtener' | 'cambiar'>
   sala?: Pick<ServicioSala, 'estado' | 'abrir' | 'cerrar' | 'configurar' | 'resolver' | 'expulsar'>
   almacenamiento?: Pick<
@@ -587,6 +591,10 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     if (!deps.sala) throw new Error('La sala no está disponible.')
     return deps.sala
   }
+  const historial = (): NonNullable<DependenciasIpc['historial']> => {
+    if (!deps.historial) throw new Error('El historial no está disponible.')
+    return deps.historial
+  }
   const listas = (): NonNullable<DependenciasIpc['listas']> => {
     if (!deps.listas) throw new Error('Las listas no están disponibles.')
     return deps.listas
@@ -791,6 +799,9 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     [CANALES.copias.origenDesdeRuta]: envolver(CANALES.copias.origenDesdeRuta, ({ ruta }) =>
       copias().origenDesdeRuta(ruta)
     ),
+    [CANALES.historial.obtener]: envolver(CANALES.historial.obtener, () => historial().obtener()),
+    [CANALES.historial.anotar]: envolver(CANALES.historial.anotar, (id) => historial().anotar(id)),
+    [CANALES.historial.borrar]: envolver(CANALES.historial.borrar, () => historial().borrar()),
     [CANALES.listas.obtener]: envolver(CANALES.listas.obtener, () => listas().obtener()),
     [CANALES.listas.cambiar]: envolver(CANALES.listas.cambiar, (op) => listas().cambiar(op)),
     [CANALES.sala.estado]: envolver(CANALES.sala.estado, () => sala().estado()),
@@ -1160,6 +1171,17 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
       sesion().mover(p.entradaId, p.antesDe)
     ),
     [CANALES.cola.quitar]: envolver(CANALES.cola.quitar, (p) => sesion().quitar(p.entradaId)),
+    [CANALES.cola.guardada]: envolver(
+      CANALES.cola.guardada,
+      () => deps.colaGuardada?.cuantas() ?? 0
+    ),
+    [CANALES.cola.recuperar]: envolver(
+      CANALES.cola.recuperar,
+      () => deps.colaGuardada?.recuperar((id, canta) => sesion().agregar(id, 'final', canta)) ?? 0
+    ),
+    [CANALES.cola.descartar]: envolver(CANALES.cola.descartar, () =>
+      deps.colaGuardada?.descartar()
+    ),
     [CANALES.cola.canta]: envolver(CANALES.cola.canta, (p) => sesion().canta(p.entradaId, p.canta)),
     [CANALES.cola.vaciar]: envolver(CANALES.cola.vaciar, (p) => sesion().vaciar(p.contexto)),
     [CANALES.exportacion.perfiles]: envolverCtx(CANALES.exportacion.perfiles, (ctx) => {

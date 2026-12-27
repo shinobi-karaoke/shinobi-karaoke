@@ -235,6 +235,15 @@ const bibliotecaSchema = objetoTolerante({
   ancho_cola: enteroEnRango(ANCHO_COLA.min, ANCHO_COLA.max).nullable().catch(null)
 })
 
+export const TIPOS_MUSICA = ['nada', 'lista', 'cancion'] as const
+
+/** Música entre canciones (ADR 0045): `id` es el de la lista o el de la canción. */
+const musicaSchema = objetoTolerante({
+  tipo: z.enum(TIPOS_MUSICA).catch('nada'),
+  id: z.string().min(1).max(200).nullable().catch(null),
+  volumen: z.number().min(0).max(1).catch(0.4)
+})
+
 /** Lo elegido para la última sala (spec 12). */
 const salaSchema = objetoTolerante({
   youtube: z.boolean().catch(true),
@@ -337,6 +346,7 @@ export const configSchema = z.object({
   editor: editorSchema,
   biblioteca: bibliotecaSchema,
   sala: salaSchema,
+  musica: musicaSchema,
   exportacion: exportacionSchema,
   aviso_youtube_aceptado: z.iso.datetime().nullable().default(null),
   /** Aviso legal propio de las listas de YouTube (ADR 0026 §3, 0.2.2). */

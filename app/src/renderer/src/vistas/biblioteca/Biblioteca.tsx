@@ -60,11 +60,13 @@ import { DialogoResultadoPreparacion } from './DialogoResultadoPreparacion'
 import { ID_FAVORITOS } from '@shared/listas'
 import { CabeceraLista } from '../../listas/CabeceraLista'
 import { DialogoLista, type PedidoLista } from '../../listas/DialogoLista'
-import { LIS } from '../../listas/textos'
+import { haceCuanto, LIS } from '../../listas/textos'
+import { useHistorial } from '../../listas/useHistorial'
 import { useListas } from '../../listas/useListas'
 import { CasillaGrupo } from './CasillaGrupo'
 import { DialogoAplicarTema, type SalidaLote } from './DialogoAplicarTema'
 import { EncabezadoGrupo } from './EncabezadoGrupo'
+import { AvisoColaGuardada } from './cola/AvisoColaGuardada'
 import { PanelColaHost } from './cola/PanelColaHost'
 import { ID_PANEL_COLA } from './cola/PanelCola'
 import { DialogoPantallasPedido } from './sesion/DialogoPantallas'
@@ -157,6 +159,8 @@ let filtroDeSesion: FiltroBiblioteca = 'todas'
 // La casilla de la bandeja de pendientes también dura la sesión (spec 02 · Feature 5).
 let casillaDeSesion: CasillaBandeja | null = null
 let listaDeSesion: string | null = null
+/** «Cantadas hace poco» se elige como una lista, pero no lo es. */
+const ID_HISTORIAL = 'historial'
 // Los grupos plegados también viven solo en la sesión (no se guardan; al reiniciar, todo desplegado).
 let plegadosDeSesion: ReadonlySet<string> = new Set()
 /** Espera tras la última pulsación antes de anunciar el recuento (`bib.anuncio.resultados`). */
@@ -277,6 +281,13 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
   }
   /** Lista abierta; si se elimina, vuelven todas las canciones. */
   const listaAbierta = listas.find((l) => l.id === listaElegida) ?? null
+  const historial = useHistorial()
+  const enHistorial = listaElegida === ID_HISTORIAL
+  const cantadas = useMemo(
+    () => (enHistorial ? new Map(historial.map((h) => [h.cancion, h])) : null),
+    [enHistorial, historial]
+  )
+  const [borrandoHistorial, setBorrandoHistorial] = useState(false)
   const [pedidoLista, setPedidoLista] = useState<PedidoLista | null>(null)
   const [eliminandoLista, setEliminandoLista] = useState(false)
   const favoritas = useMemo(
@@ -285,12 +296,13 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
   )
   // Con una lista abierta, solo sus canciones y en su orden.
   const enLista = useMemo(() => {
-    if (!listaAbierta) return canciones
+    const ids = cantadas ? [...cantadas.keys()] : listaAbierta?.canciones
+    if (!ids) return canciones
     const porId = new Map(canciones.map((c) => [c.id, c]))
-    return listaAbierta.canciones.flatMap((id) => porId.get(id) ?? [])
-  }, [canciones, listaAbierta])
+    return ids.flatMap((id) => porId.get(id) ?? [])
+  }, [canciones, listaAbierta, cantadas])
   const [agruparElegido, cambiarAgrupar] = useAgrupar()
-  const agrupar = listaAbierta ? 'ninguno' : agruparElegido
+  const agrupar = listaAbierta || enHistorial ? 'ninguno' : agruparElegido
   const [plegados, setPlegados] = useState<ReadonlySet<string>>(plegadosDeSesion)
   // Canción que sigue visible tras «Editar datos» aunque ya no coincida, hasta el siguiente cambio.
   const [anclada, setAnclada] = useState<string | null>(null)
@@ -906,6 +918,11 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
     ]
   )
 
+  const lineaCantada = (id: string): string | undefined => {
+    const h = cantadas?.get(id)
+    return h && LIS.cantada(h.veces, haceCuanto(h.fecha), h.canta)
+  }
+
   /** Entradas del ⋯ con una lista abierta: se mueve respecto a las vecinas que se ven. */
   const itemsDeLista = (id: string): ItemMenu[] | undefined => {
     if (!listaAbierta) return undefined
@@ -1084,6 +1101,7 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
         alEnfocar={setActiva}
         vivo={trabajoVivoDe(c.id, vivos)}
         favorita={favoritas.has(c.id)}
+        lineaCantada={lineaCantada(c.id)}
         itemsDeLista={itemsDeLista(c.id)}
         seleccion={
           sel.activo
@@ -1330,13 +1348,21 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
               <div className={estilos.finHerramientas}>
                 <MenuContextual
                   etiqueta={LIS.menu}
-                  textoBoton={LIS.boton(listaAbierta?.nombre ?? null)}
+                  textoBoton={LIS.boton(
+                    enHistorial ? LIS.historial : (listaAbierta?.nombre ?? null)
+                  )}
                   items={[
                     {
                       id: 'todas',
                       etiqueta: LIS.todas,
-                      marcado: listaAbierta === null,
+                      marcado: listaAbierta === null && !enHistorial,
                       alSeleccionar: () => elegirLista(null)
+                    },
+                    {
+                      id: ID_HISTORIAL,
+                      etiqueta: LIS.historial,
+                      marcado: enHistorial,
+                      alSeleccionar: () => elegirLista(ID_HISTORIAL)
                     },
                     ...listas.map((l) => ({
                       id: l.id,
@@ -1367,7 +1393,7 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
                     }))}
                   />
                 )}
-                {!listaAbierta && (
+                {!listaAbierta && !enHistorial && (
                   <MenuContextual
                     etiqueta={BUS.agruparMenu}
                     textoBoton={BUS.agrupar(agrupacion.etiqueta, agrupar === 'ninguno')}
@@ -1388,6 +1414,7 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
             </div>
           )}
         </div>
+        <AvisoColaGuardada />
         {reanudacion.aviso && (
           <div className={estilos.avisosPrep}>
             <AvisoEnLinea
@@ -1416,6 +1443,30 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
             </AvisoEnLinea>
           </div>
         )}
+        {enHistorial && !sel.activo && (
+          <CabeceraLista
+            lista={{ id: ID_HISTORIAL, nombre: LIS.historial }}
+            canciones={enLista}
+            alEncolar={(ids) => void agregarVarias(ids)}
+            alRenombrar={() => undefined}
+            alEliminar={() => undefined}
+            alSalir={() => elegirLista(null)}
+            alBorrarHistorial={() => setBorrandoHistorial(true)}
+          />
+        )}
+        {borrandoHistorial && (
+          <DialogoConfirmar
+            titulo={LIS.dialogoBorrar}
+            cuerpo={LIS.cuerpoBorrar}
+            etiquetaConfirmar={LIS.confirmarBorrar}
+            destructivo
+            alCancelar={() => setBorrandoHistorial(false)}
+            alConfirmar={async () => {
+              await window.shinobi.historial.borrar().catch(avisarError)
+              setBorrandoHistorial(false)
+            }}
+          />
+        )}
         {listaAbierta && !sel.activo && (
           <CabeceraLista
             lista={listaAbierta}
@@ -1437,15 +1488,17 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
             ) : (
               !buscando && (
                 <p>
-                  {listaAbierta
-                    ? enLista.length > 0
-                      ? LIS.sinCoincidencias
-                      : listaAbierta.id === ID_FAVORITOS
-                        ? LIS.vaciaFavoritos
-                        : LIS.vacia
-                    : etiqueta !== null && texto === ''
-                      ? BUS.sinEtiqueta(etiqueta)
-                      : textoSinResultados(filtro, texto)}
+                  {enHistorial && enLista.length === 0
+                    ? LIS.vacioHistorial
+                    : listaAbierta || enHistorial
+                      ? enLista.length > 0
+                        ? LIS.sinCoincidencias
+                        : listaAbierta?.id === ID_FAVORITOS
+                          ? LIS.vaciaFavoritos
+                          : LIS.vacia
+                      : etiqueta !== null && texto === ''
+                        ? BUS.sinEtiqueta(etiqueta)
+                        : textoSinResultados(filtro, texto)}
                 </p>
               )
             )}

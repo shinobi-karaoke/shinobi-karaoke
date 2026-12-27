@@ -218,6 +218,10 @@ export const estadoSecundariaIpcSchema = z.strictObject({
   /** Fallo genérico para el público (S4); `null` si no hay. */
   motivoFallo: motivoFalloSchema.nullable(),
   /** Sala abierta: su enlace y su código, para el QR entre canciones (ADR 0038). */
+  /** Música entre canciones: solo cuando no suena ninguna (ADR 0045). */
+  musica: z
+    .strictObject({ canciones: z.array(idCancionSchema), volumen: z.number().min(0).max(1) })
+    .optional(),
   sala: z
     .strictObject({
       enlace: z.string(),

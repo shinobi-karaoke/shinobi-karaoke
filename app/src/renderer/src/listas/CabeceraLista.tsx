@@ -8,13 +8,15 @@ import { LIS } from './textos'
 import estilos from './listas.module.css'
 
 interface Props {
-  lista: Lista
+  lista: Pick<Lista, 'id' | 'nombre'>
   /** Las canciones de la lista que hay en la biblioteca, en su orden. */
   canciones: readonly ResumenCancionIpc[]
   alEncolar(ids: string[]): void
   alRenombrar(): void
   alEliminar(): void
   alSalir(): void
+  /** Solo en «Cantadas hace poco». */
+  alBorrarHistorial?(): void
 }
 
 /** Nombre de la lista abierta y lo que se hace con ella entera (docs/ux/02, «Mis listas»). */
@@ -36,7 +38,12 @@ export function CabeceraLista(p: Props) {
       <Boton variante="fantasma" onClick={p.alSalir}>
         {LIS.salir}
       </Boton>
-      {lista.id !== ID_FAVORITOS && (
+      {p.alBorrarHistorial && canciones.length > 0 && (
+        <Boton variante="fantasma" onClick={p.alBorrarHistorial}>
+          {LIS.borrarHistorial}
+        </Boton>
+      )}
+      {lista.id !== ID_FAVORITOS && !p.alBorrarHistorial && (
         <MenuContextual
           etiqueta={LIS.mas(lista.nombre)}
           items={[

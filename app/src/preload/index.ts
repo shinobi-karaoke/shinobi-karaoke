@@ -99,6 +99,9 @@ const api: ApiShinobi = {
     agregar: (cancionId, donde, canta) =>
       invocar(CANALES.cola.agregar, { cancionId, donde, ...(canta ? { canta } : {}) }),
     canta: (entradaId, canta) => invocar(CANALES.cola.canta, { entradaId, canta }),
+    guardada: () => invocar(CANALES.cola.guardada),
+    recuperar: () => invocar(CANALES.cola.recuperar),
+    descartar: () => invocar(CANALES.cola.descartar),
     mover: (entradaId, antesDe) => invocar(CANALES.cola.mover, { entradaId, antesDe }),
     quitar: (entradaId) => invocar(CANALES.cola.quitar, { entradaId }),
     agregarVarias: (ids) => invocar(CANALES.cola.agregarVarias, { ids }),
@@ -172,6 +175,12 @@ const api: ApiShinobi = {
     uso: () => invocar(CANALES.almacenamiento.uso),
     vaciarCaches: () => invocar(CANALES.almacenamiento.vaciarCaches),
     alCambiar: (cb) => suscribir(CANALES.eventos.almacenamientoCambio, cb)
+  },
+  historial: {
+    obtener: () => invocar(CANALES.historial.obtener),
+    anotar: (id) => invocar(CANALES.historial.anotar, id),
+    borrar: () => invocar(CANALES.historial.borrar),
+    alCambiar: (cb) => suscribir(CANALES.eventos.historialCambio, cb)
   },
   listas: {
     obtener: () => invocar(CANALES.listas.obtener),
