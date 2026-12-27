@@ -557,6 +557,8 @@ export const resumenCancionSchema = z.object({
   lineasConTiempo: z.number().optional(),
   /** Origen del audio (`Falta descargar el audio` frente a `Falta preparar el audio`); ausente en versiones anteriores. */
   fuenteTipo: z.enum(['archivo', 'youtube']).optional(),
+  /** Añadida como instrumental: no hay voz separada (ADR 0035). */
+  sinVoz: z.literal(true).optional(),
   danada: z.boolean(),
   motivo: z.enum(['json', 'pistas']).nullable(),
   /** Dañada por pistas y sin `fuente/mezcla.flac`: no se puede re-separar (0070). */
@@ -1315,10 +1317,21 @@ export const entradaLoteSchema = z.discriminatedUnion('tipo', [
   z.strictObject({ tipo: z.literal('archivo'), ref: z.uuid() }),
   z.strictObject({ tipo: z.literal('youtube'), id: z.string().min(1).max(64) })
 ])
+/** Al confirmar una fuente: sustituir la de una canción sin audio, o crear una que ya es instrumental. */
+export const opcionesConfirmarFuenteSchema = z
+  .strictObject({
+    cancionId: idCancionSchema.optional(),
+    instrumental: z.literal(true).optional()
+  })
+  .refine((o) => !(o.cancionId && o.instrumental), 'Al sustituir se conserva el tipo de audio')
+export type OpcionesConfirmarFuente = z.infer<typeof opcionesConfirmarFuenteSchema>
+
 export const loteSchema = z
   .strictObject({
     entradas: z.array(entradaLoteSchema).min(1).max(MAX_LOTE),
-    metadatos: z.array(metadatosEditablesSchema).min(1).max(MAX_LOTE)
+    metadatos: z.array(metadatosEditablesSchema).min(1).max(MAX_LOTE),
+    /** Todas son instrumentales: no se separan (ADR 0035). */
+    instrumental: z.literal(true).optional()
   })
   .refine((l) => l.entradas.length === l.metadatos.length, 'Una entrada por cada metadato')
   .refine((l) => {
@@ -1801,11 +1814,7 @@ export const CONTRATO = {
     // Tercer argumento opcional: sustituye la fuente de esa canción en lugar de crear otra (0042).
     args: z.union([
       z.tuple([idCancionSchema, metadatosEditablesSchema]),
-      z.tuple([
-        idCancionSchema,
-        metadatosEditablesSchema,
-        z.strictObject({ cancionId: idCancionSchema })
-      ])
+      z.tuple([idCancionSchema, metadatosEditablesSchema, opcionesConfirmarFuenteSchema])
     ]),
     res: resumenCancionSchema
   },
@@ -1816,11 +1825,7 @@ export const CONTRATO = {
   [CANALES.fuente.confirmarYoutube]: {
     args: z.union([
       z.tuple([z.string().min(1).max(200), metadatosEditablesSchema]),
-      z.tuple([
-        z.string().min(1).max(200),
-        metadatosEditablesSchema,
-        z.strictObject({ cancionId: idCancionSchema })
-      ])
+      z.tuple([z.string().min(1).max(200), metadatosEditablesSchema, opcionesConfirmarFuenteSchema])
     ]),
     res: resumenCancionSchema
   },
@@ -2370,7 +2375,7 @@ export interface ApiShinobi {
       importacionId: string,
       metadatos: MetadatosEditables,
       /** Con `cancionId`, sustituye la fuente de esa canción (sin audio) en vez de crear otra. */
-      opciones?: { cancionId: string }
+      opciones?: OpcionesConfirmarFuente
     ): Promise<ResumenCancionIpc>
     /** Abandona la importación (Cancelar, ‹ Biblioteca, Esc) y borra su carpeta. */
     descartarImportacion(importacionId: string): Promise<void>
@@ -2382,7 +2387,7 @@ export interface ApiShinobi {
     confirmarYoutube(
       consultaId: string,
       metadatos: MetadatosEditables,
-      opciones?: { cancionId: string }
+      opciones?: OpcionesConfirmarFuente
     ): Promise<ResumenCancionIpc>
     /** Vuelve a encolar la descarga de una canción de YouTube con el paso `fuente` sin completar. */
     reintentar(cancionId: string): Promise<void>

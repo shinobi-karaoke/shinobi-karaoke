@@ -9,6 +9,8 @@ import { leerPicosBase } from '../picosBase'
 export type MotivoComprobar =
   | { tipo: 'lineas' }
   | { tipo: 'separacion' }
+  /** Canción instrumental: nunca habrá voz (ADR 0035). */
+  | { tipo: 'sinVoz' }
   | { tipo: 'preparando' }
   | { tipo: 'error' }
   | { tipo: 'noDisponible' }
@@ -16,6 +18,7 @@ export type MotivoComprobar =
 export interface EntradaMotivosComprobar {
   letra: Letra
   separacionDisponible: boolean
+  sinVoz?: boolean
   /** Estado de los picos si el editor los está leyendo; `null` si no se sabe. */
   picos: EstadoPicos['estado'] | null
 }
@@ -28,7 +31,8 @@ export const lineasConInicio = (letra: Letra): number =>
 export function motivosComprobar(e: EntradaMotivosComprobar): MotivoComprobar[] {
   const motivos: MotivoComprobar[] = []
   if (lineasConInicio(e.letra) < MIN_LINEAS_ENCAJE) motivos.push({ tipo: 'lineas' })
-  if (!e.separacionDisponible) motivos.push({ tipo: 'separacion' })
+  if (e.sinVoz) motivos.push({ tipo: 'sinVoz' })
+  else if (!e.separacionDisponible) motivos.push({ tipo: 'separacion' })
   else if (e.picos === 'generando') motivos.push({ tipo: 'preparando' })
   else if (e.picos === 'error') motivos.push({ tipo: 'error' })
   else if (e.picos === 'no_disponible') motivos.push({ tipo: 'noDisponible' })

@@ -18,6 +18,7 @@ import {
   claveAlbumTexto,
   claveArtista,
   esAparienciaNeutra,
+  esInstrumental,
   estaIncompleta,
   modalidadEfectiva,
   estadoPreparacion,
@@ -47,6 +48,8 @@ export interface ResumenCancion {
   estado: EstadoCancion
   /** Modalidad efectiva (ADR 0018 §5). */
   modalidad: Modalidad
+  /** Canción instrumental: no tiene la voz separada (ADR 0035). */
+  sinVoz?: true
   modificada: string
   /** Fecha de añadido (ISO); `null` si falta, es ilegible o es `CREADA_POR_DEFECTO`. */
   creada: string | null
@@ -213,6 +216,7 @@ export function resumirCancion(
     lineasConTiempo:
       cancion.letra?.lineas.filter((l) => l.tipo === 'linea' && l.inicio_ms !== null).length ?? 0,
     fuenteTipo: cancion.fuente.tipo,
+    ...(esInstrumental(cancion) ? { sinVoz: true as const } : {}),
     danada: danada !== null,
     motivo: danada,
     ...(danada === 'pistas' && sinMezcla ? { sinMezcla: true } : {}),

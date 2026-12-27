@@ -38,6 +38,7 @@ interface Opciones {
   letra: Letra
   duracionMs: number
   separacionDisponible: boolean
+  sinVoz?: boolean
   /** Estado de los picos si el editor los está leyendo; `null` si no se sabe. */
   picos: EstadoPicos['estado'] | null
   /** Solo en borradores: calcula una vez por visita el veredicto del banner. */
@@ -76,6 +77,7 @@ export function useComprobarLetra(opciones: Opciones) {
   const motivos: MotivoComprobar[] = motivosComprobar({
     letra: opciones.letra,
     separacionDisponible: opciones.separacionDisponible,
+    sinVoz: opciones.sinVoz,
     picos: opciones.picos
   })
 

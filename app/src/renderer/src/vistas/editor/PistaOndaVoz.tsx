@@ -232,6 +232,7 @@ export function PistaOndaVoz({
   vista,
   estado,
   separada,
+  sinVoz = false,
   reintentar,
   mensajeFuera = false
 }: {
@@ -239,10 +240,13 @@ export function PistaOndaVoz({
   vista: VistaLineaTiempo
   estado: EstadoPicos
   separada: boolean
+  /** Canción instrumental: no hay onda de voz que mostrar (ADR 0035). */
+  sinVoz?: boolean
   reintentar: () => void
   /** Con carriles el mensaje va en la celda sobre las etiquetas (spec 06 · «Mensajes de la onda»). */
   mensajeFuera?: boolean
 }) {
+  if (sinVoz) return null
   return (
     <div className={css.pista}>
       <span className={css.etiqueta}>Forma de onda de la voz</span>

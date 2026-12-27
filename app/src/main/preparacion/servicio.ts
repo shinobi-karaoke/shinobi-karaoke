@@ -6,6 +6,7 @@ import {
   type PasoPreparacion,
   type Preparacion
 } from '../../shared'
+import { esInstrumental } from '../../shared/cancion'
 import { aplicaPreparar } from '../../shared/derivados'
 import { ESPERA_LEGADA } from '../../shared/espera'
 import { evaluarEncajeConPicos } from '../../shared/encaje'
@@ -585,6 +586,9 @@ export class ServicioPreparacion {
    */
   private async pasoEsperar(c: Corrida): Promise<NivelBase | null | 'fin'> {
     const { id } = c
+    // Una canción instrumental no tiene voz con la que comprobar nada (ADR 0035).
+    const cancionInicial = this.deps.biblioteca.obtener(id)
+    if (cancionInicial && esInstrumental(cancionInicial)) return null
     await this.fijar(c, { paso: 'esperando_separacion' })
     // Fuente lista y separación pendiente que nadie lanzó (p. ej. «Preparar» sobre un borrador): se encola.
     const actual = this.deps.biblioteca.obtener(id)

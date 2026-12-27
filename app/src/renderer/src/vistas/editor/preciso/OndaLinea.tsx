@@ -8,6 +8,8 @@ interface Props {
   cancionId: string
   /** Hay voz separada: sin ella no se piden los picos. */
   separada: boolean
+  /** Canción instrumental: el motivo es que no tiene voz (ADR 0035). */
+  sinVoz?: boolean
   /** Vista en tiempo de letra. */
   vista: VistaPrecisa
   /** Inicio y fin efectivos de la línea (tiempo de letra), para sombrear los márgenes. */
@@ -24,6 +26,7 @@ interface Props {
 export function OndaLinea({
   cancionId,
   separada,
+  sinVoz = false,
   vista,
   inicioLineaMs,
   finLineaMs,
@@ -44,11 +47,13 @@ export function OndaLinea({
       ) : (
         <div className={css.ondaEstado}>
           <span role="status">
-            {!separada
-              ? T.voz.pendiente
-              : estado.estado === 'generando'
-                ? T.voz.generando
-                : T.voz.error}
+            {sinVoz
+              ? T.voz.sinVoz
+              : !separada
+                ? T.voz.pendiente
+                : estado.estado === 'generando'
+                  ? T.voz.generando
+                  : T.voz.error}
           </span>
           {separada && estado.estado === 'error' && (
             <Boton variante="fantasma" onClick={reintentar}>

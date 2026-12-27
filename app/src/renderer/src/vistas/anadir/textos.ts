@@ -86,6 +86,27 @@ export const TEXTO_YT = {
   errorAceptar: 'No se pudo guardar tu respuesta. Vuelve a intentarlo.'
 } as const
 
+/** Primera pantalla (docs/ux/03 · «Ya es instrumental»: `add.tipo.*`). */
+export const TIPO = {
+  titulo: '¿Qué tipo de audio es?',
+  fuente: '¿De dónde viene?',
+  siguiente: 'Siguiente',
+  atras: 'Atrás',
+  fuenteElegida: 'Fuente',
+  cambiar: 'Cambiar',
+  voz: 'Con voz',
+  vozAyuda: 'Separaremos la voz para que puedas cantar encima.',
+  musica: 'Instrumental',
+  musicaAyuda: 'Ya no tiene voz: pasas directo a la letra. No tendrá voz guía.',
+  sugerencia: 'Por el nombre, parece que ya no tiene voz.',
+  sugerenciaUsar: 'Cambiar a «Instrumental»',
+  faltaTodo: 'Elige el tipo de audio y de dónde viene.',
+  faltaTipo: 'Falta elegir el tipo de audio.',
+  faltaArchivo: 'Falta elegir un archivo.',
+  faltaVideo: 'Falta elegir un video.',
+  lote: 'Todas son instrumentales, sin voz'
+} as const
+
 export const textoLeido = (nombre: string, duracion: string): string =>
   `Audio leído: ${nombre} · ${duracion}`
 

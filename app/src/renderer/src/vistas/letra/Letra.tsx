@@ -144,7 +144,9 @@ export function Letra({ id }: { id: string }) {
     setAvisoCerrado(true)
     void window.shinobi.biblioteca.marcarPreparacionRevisada(id).catch(() => undefined)
   }
-  const separada = resumen?.pasos?.separacion.estado === 'completado' && !resumen.danada
+  // Una instrumental consta como separada, pero no tiene voz con la que comprobar la letra.
+  const separada =
+    resumen?.pasos?.separacion.estado === 'completado' && !resumen.danada && !resumen.sinVoz
   const duracionMs = cancion?.metadatos.duracion_ms ?? 0
   return (
     <section ref={raiz} className={estilos.vista} aria-labelledby="titulo-vista">

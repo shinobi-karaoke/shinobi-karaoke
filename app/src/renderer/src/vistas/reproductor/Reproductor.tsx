@@ -58,6 +58,8 @@ export interface CancionReproductor {
   estilo: Estilo
   /** Modalidad al empezar (R13: no cambia durante la reproducción). Por defecto `karaoke`. */
   modalidad?: Modalidad
+  /** Canción instrumental: sin control de voz guía. */
+  sinVoz?: boolean
   lineasSinSincronizar: number
 }
 
@@ -165,10 +167,10 @@ export function Reproductor({
   // cola de la secundaria usa su nivel. Sin coros con nivel > 0 es `[]` y el motor no cambia nada.
   const puntosCoros = useMemo(
     () =>
-      modo === 'karaoke'
+      modo === 'karaoke' && !cancion.sinVoz
         ? envolvente(tramosCoro(cancion.letra, cancion.duracionMs), vozEnCoros(cancion.letra))
         : [],
-    [modo, cancion.letra, cancion.duracionMs]
+    [modo, cancion.sinVoz, cancion.letra, cancion.duracionMs]
   )
   const nivelCoros =
     puntosCoros.length > 0 && (estado?.vozDisponible ?? true) ? vozEnCoros(cancion.letra) : 0
@@ -176,6 +178,7 @@ export function Reproductor({
   const opcionesIniciales = useEffectEvent(() => ({
     cancionId: cancion.id,
     modo,
+    ...(cancion.sinVoz ? { sinVoz: true } : {}),
     gananciaDb: cancion.gananciaDb,
     volumen: volumen.volumen,
     silenciado: volumen.silenciado,
@@ -676,6 +679,7 @@ export function Reproductor({
           posicionMs={posicionBarra}
           duracionMs={duracionMs}
           vozDisponible={vozDisponible}
+          sinVoz={cancion.sinVoz}
           modo={modo}
           volumen={volumen}
           actuar={actuar}

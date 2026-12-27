@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { access } from 'node:fs/promises'
 import { dirname, basename, isAbsolute, join, relative, resolve } from 'node:path'
 import type { Writable } from 'node:stream'
-import { modalidadEfectiva, type Cancion } from '../../shared/cancion'
+import { modalidadEfectiva, pistasParaCantar, type Cancion } from '../../shared/cancion'
 import type { Config } from '../../shared/config'
 import { esCodigoError, type CodigoError } from '../../shared/errores'
 import { envolvente, tramosCoro, type PuntoEnvolvente } from '../../shared/coros'
@@ -1080,7 +1080,8 @@ export class ServicioExportacion<V = unknown> {
     const cancion = this.deps.biblioteca.obtener(cancionId)
     if (!cancion) throw noDisponible('La canción no existe o su archivo está dañado.')
     const letra = cancion.letra
-    if (!cancion.pistas) throw noDisponible('La canción no tiene pistas separadas.')
+    const pistas = pistasParaCantar(cancion)
+    if (!pistas) throw noDisponible('La canción no tiene pistas separadas.')
     if (!letra?.lineas.some((l) => l.tipo === 'linea' && l.inicio_ms !== null)) {
       throw noDisponible('La canción no tiene ninguna línea sincronizada.')
     }
@@ -1091,8 +1092,8 @@ export class ServicioExportacion<V = unknown> {
       const r = relative(carpeta, ruta)
       return r !== '' && !r.startsWith('..') && !isAbsolute(r) ? ruta : null
     }
-    const instrumental = dentro(cancion.pistas.instrumental)
-    const voz = dentro(cancion.pistas.voz)
+    const instrumental = dentro(pistas.instrumental)
+    const voz = pistas.voz === null ? null : dentro(pistas.voz)
     if (!instrumental || !(await this.existe(instrumental))) {
       throw noDisponible('Falta la pista instrumental.')
     }

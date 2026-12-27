@@ -30,6 +30,8 @@ export function textoMotivo(m: Motivo): string {
   switch (m.tipo) {
     case 'lineas':
       return E.faltaLineas(m.pendientes)
+    case 'sinVoz':
+      return S.falta.sinVoz
     case 'separacion':
       return S.falta.separacion
     case 'preparando':

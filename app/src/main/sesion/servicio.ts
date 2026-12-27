@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { RolVentana } from '../../shared/canales'
 import { CANALES } from '../../shared/canales'
-import { modalidadEfectiva, type Cancion } from '../../shared/cancion'
+import { modalidadEfectiva, pistasParaCantar, type Cancion } from '../../shared/cancion'
 import type { Config } from '../../shared/config'
 import type { CodigoError } from '../../shared/errores'
 import { ESTILO_PREDETERMINADO, conSubrayadoDelEquipo, type Estilo } from '../../shared/estilo'
@@ -623,7 +623,8 @@ export class ServicioSesion {
     // Tras `comprobarPistas` la canción puede haber cambiado de estado: se lee otra vez.
     const vigente = biblioteca.obtener(cancionId) ?? cancion
     if (vigente.estado !== 'lista') return fallo('no_lista')
-    if (!vigente.pistas) return fallo('sin_pistas')
+    const pistas = pistasParaCantar(vigente)
+    if (!pistas) return fallo('sin_pistas')
     const letra = vigente.letra ?? LETRA_VACIA
     this.paraCargar.set(entradaId, {
       entradaId,
@@ -635,6 +636,7 @@ export class ServicioSesion {
       letra,
       estilo: this.estiloVisible(vigente),
       modalidad: modalidadEfectiva(vigente),
+      ...(pistas.voz === null ? { sinVoz: true as const } : {}),
       lineasSinSincronizar: numerosLineasSinInicio(letra).length
     })
     const primera = letra.lineas.find((l) => l.tipo === 'linea' && l.inicio_ms !== null)

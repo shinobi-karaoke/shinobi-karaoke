@@ -44,12 +44,20 @@ function montar(automatica: boolean | undefined, restaurar = false, fuente: obje
   return { ir }
 }
 
+/** Primera pantalla: elige el tipo (si falta) y pasa a «Revisa los datos». */
+const siguiente = async (tipo = 'Con voz') => {
+  fireEvent.click(await screen.findByRole('radio', { name: tipo }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Siguiente' })).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+}
+
 async function buscar() {
   fireEvent.click(await screen.findByRole('radio', { name: 'Enlaces de YouTube' }))
   fireEvent.change(await screen.findByLabelText('Enlaces de YouTube'), {
     target: { value: URL_BUENA }
   })
   fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
+  await siguiente()
   await screen.findByLabelText(/^Título/)
 }
 
@@ -94,7 +102,10 @@ describe('F6-N8 · aviso de búsqueda automática', () => {
     cleanup()
     montar(true, true)
     expect(await screen.findByLabelText(/^Título/)).toHaveValue('Eco de Plata (en vivo)')
-    expect(screen.getByLabelText('Enlaces de YouTube')).toHaveValue(URL_BUENA)
+    fireEvent.click(screen.getByRole('button', { name: 'Atrás' }))
+    expect(screen.getByRole('radio', { name: 'Con voz' })).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar' }))
+    expect(await screen.findByLabelText('Enlaces de YouTube')).toHaveValue(URL_BUENA)
   })
 })
 
@@ -131,6 +142,7 @@ describe('F6-N8 · volver de Ajustes tras «Elegir archivos…»', () => {
     const { ir } = montar(true, false, fuente())
     fireEvent.click(await screen.findByRole('radio', { name: /Archivos de tu equipo/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Elegir archivos…' }))
+    await siguiente()
     fireEvent.change(await screen.findByLabelText(/^Título/), {
       target: { value: 'Eco (en vivo)' }
     })

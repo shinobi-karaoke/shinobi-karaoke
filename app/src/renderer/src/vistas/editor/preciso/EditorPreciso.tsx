@@ -111,6 +111,8 @@ export interface EditorPrecisoProps {
   cancionId: string
   /** Hay voz separada (sin ella la zona de onda avisa). */
   separada: boolean
+  /** Canción instrumental (ADR 0035). */
+  sinVoz?: boolean
   /** «Línea {n} de {total}» del título. */
   numeroLinea: number
   totalLineas: number
@@ -202,6 +204,7 @@ export function EditorPreciso(props: EditorPrecisoProps) {
     duracionMs,
     cancionId,
     separada,
+    sinVoz,
     numeroLinea,
     totalLineas,
     hayAnterior,
@@ -792,6 +795,7 @@ export function EditorPreciso(props: EditorPrecisoProps) {
                 <OndaLinea
                   cancionId={cancionId}
                   separada={separada}
+                  sinVoz={sinVoz}
                   vista={vista}
                   inicioLineaMs={actual.inicio_ms}
                   finLineaMs={actual.fin_ms}

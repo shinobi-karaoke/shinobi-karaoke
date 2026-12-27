@@ -11,6 +11,7 @@ export const S = {
   buscando: 'Buscando silencios…',
   falta: {
     titulo: 'Para ajustar los silencios falta:',
+    sinVoz: 'Esta canción no tiene la voz separada.',
     separacion: 'La forma de onda de la voz (disponible cuando termine la separación)',
     preparando: 'La forma de onda de la voz (se está preparando…)',
     error: 'La forma de onda de la voz (no se pudo preparar)',

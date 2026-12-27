@@ -242,8 +242,8 @@ export class ServicioLote {
         const m = metadatosEditablesSchema.parse(metadatos[fila])
         const resumen =
           entrada.tipo === 'archivo'
-            ? await this.crearDeArchivo(this.refs.get(entrada.ref)!, m)
-            : await this.youtubeActivo().crearDeLote(entrada.id, m)
+            ? await this.crearDeArchivo(this.refs.get(entrada.ref)!, m, peticion.instrumental)
+            : await this.youtubeActivo().crearDeLote(entrada.id, m, peticion.instrumental)
         creadas.push({ id: resumen.id })
       } catch (e) {
         const codigo = (e as { codigo?: unknown } | null)?.codigo
@@ -468,7 +468,8 @@ export class ServicioLote {
 
   private async crearDeArchivo(
     ref: RefArchivo,
-    m: { titulo: string; artista: string; album: string | null }
+    m: { titulo: string; artista: string; album: string | null },
+    instrumental?: boolean
   ): Promise<ResumenCancion> {
     const titulo = m.titulo.trim()
     const artista = m.artista.trim()
@@ -490,7 +491,8 @@ export class ServicioLote {
         mezcla: MEZCLA,
         miniatura: null,
         ganancia_db: 0,
-        ruta_pendiente: ref.ruta
+        ruta_pendiente: ref.ruta,
+        ...(instrumental ? { instrumental: true as const } : {})
       },
       pasos: {
         fuente: { estado: 'pendiente', actualizado: this.ahora().toISOString(), error: null }

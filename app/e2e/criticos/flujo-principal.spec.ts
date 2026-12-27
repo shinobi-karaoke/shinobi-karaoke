@@ -12,6 +12,7 @@ import {
   idDe,
   importar,
   irAAnadir,
+  pasarADatos,
   lanzar,
   leerCancion,
   preparar,
@@ -168,6 +169,7 @@ test.describe('flujo principal', { tag: '@critico' }, () => {
 
       await irAAnadir(v)
       await v.getByRole('button', { name: 'Elegir archivos…' }).click()
+      await pasarADatos(v)
       await expect(v.getByLabel('Título')).toBeVisible({ timeout: 30_000 })
       await v.getByLabel('Título').fill(TITULOS.conVoz)
       await v.getByLabel('Artista').fill('Artista inventado')

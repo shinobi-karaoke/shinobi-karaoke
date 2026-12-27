@@ -3,6 +3,7 @@ import { formatearTiempo } from '@shared/letras/tiempos'
 /** Microcopy de ux/06, fase 9 (claves `edi.preciso.*` y `edi.timeline.voz.*`). */
 export const T = {
   voz: {
+    sinVoz: 'Esta canción no tiene la voz separada.',
     pendiente: 'Disponible cuando termine la separación.',
     generando: 'Preparando forma de onda…',
     error: 'Forma de onda no disponible.',

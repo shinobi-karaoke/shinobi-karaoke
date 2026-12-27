@@ -6,6 +6,7 @@ import {
   resultadoImportarArchivoSchema,
   type CodigoError,
   type MetadatosEditables,
+  type OpcionesConfirmarFuente,
   type PropuestaDatos,
   type ResultadoImportarArchivo,
   type ValoresDatosIpc
@@ -201,7 +202,7 @@ export class ServicioImportacionArchivo {
   async confirmar(
     id: string,
     metadatos: MetadatosEditables,
-    opciones?: { cancionId: string }
+    opciones?: OpcionesConfirmarFuente
   ): Promise<ResumenCancion> {
     const imp = this.actual
     if (!imp || imp.id !== id || imp.estado !== 'lista' || !imp.resultado) throw desconocida(id)
@@ -218,14 +219,15 @@ export class ServicioImportacionArchivo {
           album
         })
       : undefined
-    if (opciones && this.deps.hayTrabajoVivo?.(opciones.cancionId)) {
+    const cancionId = opciones?.cancionId
+    if (cancionId && this.deps.hayTrabajoVivo?.(cancionId)) {
       throw new ErrorImportacion('ARGUMENTOS_NO_VALIDOS', 'La canción tiene un trabajo en marcha.')
     }
     imp.estado = 'confirmando'
     try {
-      if (opciones) {
+      if (cancionId) {
         // Sustitución de la fuente de la misma canción (preguntas/0014 §3): conserva id, estilo y letra.
-        const resumen = await this.deps.biblioteca.sustituirFuente(opciones.cancionId, {
+        const resumen = await this.deps.biblioteca.sustituirFuente(cancionId, {
           mezclaOrigen: join(imp.ruta, r.mezcla),
           metadatos: {
             titulo: m.data.titulo.trim(),
@@ -247,7 +249,7 @@ export class ServicioImportacionArchivo {
         this.actual = null
         await this.borrarCarpeta(id)
         // Una canción de lote con el archivo perdido sigue su camino con el archivo nuevo (ADR 0026 §2).
-        this.deps.alFuenteLista?.(opciones.cancionId)
+        this.deps.alFuenteLista?.(cancionId)
         return resumen
       }
       const resumen = await this.deps.biblioteca.materializar(id, {
@@ -265,7 +267,8 @@ export class ServicioImportacionArchivo {
           youtube_id: null,
           mezcla: r.mezcla,
           miniatura: null,
-          ganancia_db: r.ganancia_db
+          ganancia_db: r.ganancia_db,
+          ...(opciones?.instrumental ? { instrumental: true as const } : {})
         },
         pasos: {
           fuente: {
