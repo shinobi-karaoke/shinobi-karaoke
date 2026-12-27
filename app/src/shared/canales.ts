@@ -249,6 +249,8 @@ export const CANALES = {
     expulsar: 'sala:expulsar',
     mostrarQr: 'sala:mostrarQr'
   },
+  /** Listas de reproducción (ADR 0043). */
+  listas: { obtener: 'listas:obtener', cambiar: 'listas:cambiar' },
   /** Imagen o video de fondo (ADR 0036). */
   fondos: {
     elegir: 'fondos:elegir',
@@ -333,6 +335,7 @@ export const CANALES = {
     fondosProgreso: 'fondos:progreso',
     /** Estado de la sala, o `null` al cerrarla (ADR 0038). */
     salaCambio: 'sala:cambio',
+    listasCambio: 'listas:cambio',
     /** Progreso de la alineación y de la descarga de modelos (ADR 0028 §3.2). */
     alineacionProgreso: 'alineacion:progreso',
     /** Resultado de una alineación, en tiempo de audio (pregunta 0166). */
@@ -509,6 +512,8 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.copias.importar]: PRINCIPAL,
   [CANALES.copias.origenDesdeRuta]: PRINCIPAL,
   [CANALES.copias.cancelar]: PRINCIPAL,
+  [CANALES.listas.obtener]: PRINCIPAL,
+  [CANALES.listas.cambiar]: PRINCIPAL,
   [CANALES.sala.estado]: PRINCIPAL,
   [CANALES.sala.abrir]: PRINCIPAL,
   [CANALES.sala.cerrar]: PRINCIPAL,

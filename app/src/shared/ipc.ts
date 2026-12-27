@@ -1,3 +1,4 @@
+import { listasSchema, operacionListaSchema, type Lista, type OperacionLista } from './listas'
 import { z } from 'zod'
 import { MAX_BUSQUEDA_LETRA } from './busqueda'
 import { CANALES } from './canales'
@@ -2176,6 +2177,8 @@ export const CONTRATO = {
   [CANALES.almacenamiento.detener]: { args: vacio, res: z.void() },
   [CANALES.almacenamiento.uso]: { args: vacio, res: usoAlmacenamientoSchema },
   [CANALES.almacenamiento.vaciarCaches]: { args: vacio, res: usoAlmacenamientoSchema },
+  [CANALES.listas.obtener]: { args: vacio, res: listasSchema },
+  [CANALES.listas.cambiar]: { args: z.tuple([operacionListaSchema]), res: listasSchema },
   [CANALES.sala.estado]: { args: vacio, res: estadoSalaSchema.nullable() },
   [CANALES.fuente.descargarDirecta]: { args: z.tuple([idCancionSchema]), res: z.void() },
   [CANALES.sala.abrir]: { args: vacio, res: estadoSalaSchema },
@@ -2304,6 +2307,12 @@ export interface ApiShinobi {
     cancelarCierre(): Promise<void>
   }
   /** Sala para pedir canciones desde el celular (ADR 0038). */
+  /** Listas de reproducción; «Favoritos» siempre es la primera (ADR 0043). */
+  listas: {
+    obtener(): Promise<Lista[]>
+    cambiar(op: OperacionLista): Promise<Lista[]>
+    alCambiar(cb: (listas: Lista[]) => void): () => void
+  }
   sala: {
     /** `null`: no hay sala. */
     estado(): Promise<EstadoSala | null>

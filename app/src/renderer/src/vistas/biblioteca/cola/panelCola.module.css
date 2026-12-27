@@ -178,6 +178,3 @@
   display: grid;
   gap: var(--e-2);
 }
-.canta label {
-  font-weight: 600;
-}

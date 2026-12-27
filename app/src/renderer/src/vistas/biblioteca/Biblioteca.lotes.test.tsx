@@ -81,6 +81,7 @@ describe('barra de selección (F8-1, F8-2)', () => {
     const nombres = screen.getAllByRole('menuitem').map((m) => m.textContent)
     expect(nombres).toEqual([
       'A la cola (2 de 5)',
+      'Añadir a una lista…',
       'Exportar video… (2 de 5)',
       'Exportar paquete…',
       'Exportar la letra (.lrc)…',

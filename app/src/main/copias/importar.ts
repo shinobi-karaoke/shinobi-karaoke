@@ -529,6 +529,19 @@ export async function importarPaquete(
     )
   }
 
+  // Listas de reproducción: con las canciones importadas o que ya estaban aquí (ADR 0043 §7).
+  if (m.tipo === 'copia' && m.listas && p.listas) {
+    const ids = new Map(
+      m.canciones.flatMap((c) => {
+        const local = resultados.get(c.id)?.idLocal ?? c.id
+        return p.biblioteca.obtenerResumen(local) ? [[c.id, local] as const] : []
+      })
+    )
+    await p.listas.importar(m.listas, ids).catch((e: unknown) => {
+      p.registrar?.('aviso', `importar listas: ${String(e)}`)
+    })
+  }
+
   // 6. Ajustes: solo una copia, solo si el usuario lo pidió.
   let ajustes = false
   const extraAjustes = m.extras.find((e) => e.ruta === ENTRADA_AJUSTES)

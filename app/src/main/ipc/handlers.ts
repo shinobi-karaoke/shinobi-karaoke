@@ -75,6 +75,7 @@ import type { ServicioSesion } from '../sesion/servicio'
 import type { ServicioExportacion } from '../exportacion/servicio'
 import type { ServicioActualizaciones } from '../actualizaciones'
 import type { ExportadorLrc } from '../letras/exportarLrc'
+import type { ServicioListas } from '../listas/servicio'
 import type { ServicioSala } from '../sala/servicio'
 import type { ServicioAlmacenamiento } from '../almacenamiento/servicio'
 import type { ServicioFondos } from '../fondos/servicio'
@@ -358,6 +359,7 @@ export interface DependenciasIpc {
   lotes?: LotesIpc
   copias?: CopiasIpc
   /** «Liberar espacio» (ADR 0032). */
+  listas?: Pick<ServicioListas, 'obtener' | 'cambiar'>
   sala?: Pick<ServicioSala, 'estado' | 'abrir' | 'cerrar' | 'configurar' | 'resolver' | 'expulsar'>
   almacenamiento?: Pick<
     ServicioAlmacenamiento,
@@ -585,6 +587,10 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     if (!deps.sala) throw new Error('La sala no está disponible.')
     return deps.sala
   }
+  const listas = (): NonNullable<DependenciasIpc['listas']> => {
+    if (!deps.listas) throw new Error('Las listas no están disponibles.')
+    return deps.listas
+  }
   const almacenamiento = (): NonNullable<DependenciasIpc['almacenamiento']> => {
     if (!deps.almacenamiento) throw new Error('El almacenamiento no está disponible.')
     return deps.almacenamiento
@@ -785,6 +791,8 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     [CANALES.copias.origenDesdeRuta]: envolver(CANALES.copias.origenDesdeRuta, ({ ruta }) =>
       copias().origenDesdeRuta(ruta)
     ),
+    [CANALES.listas.obtener]: envolver(CANALES.listas.obtener, () => listas().obtener()),
+    [CANALES.listas.cambiar]: envolver(CANALES.listas.cambiar, (op) => listas().cambiar(op)),
     [CANALES.sala.estado]: envolver(CANALES.sala.estado, () => sala().estado()),
     [CANALES.sala.abrir]: envolver(CANALES.sala.abrir, () => sala().abrir()),
     [CANALES.sala.cerrar]: envolver(CANALES.sala.cerrar, () => sala().cerrar()),

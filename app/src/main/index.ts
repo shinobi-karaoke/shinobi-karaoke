@@ -26,6 +26,7 @@ import { ServicioBiblioteca, ServicioLotes } from './biblioteca'
 import { ServicioAlmacenamiento } from './almacenamiento/servicio'
 import { puertoDeSala } from './sala/puerto'
 import { youtubeDeSala } from './sala/youtube'
+import { ServicioListas } from './listas/servicio'
 import { ServicioSala } from './sala/servicio'
 import { fondosEnUso, ServicioFondos } from './fondos/servicio'
 import { ServicioCopias } from './copias'
@@ -154,6 +155,7 @@ function aPrincipal(canal: string, carga: unknown): void {
 /** Sesión en vivo y cola de reproducción (ADR 0017, 0181). */
 export let servicioSesion: ServicioSesion | null = null
 let servicioSala: ServicioSala | null = null
+let servicioListas: ServicioListas | null = null
 
 /** Importación de archivo local (0042). */
 export let importacionArchivo: ServicioImportacionArchivo | null = null
@@ -546,6 +548,11 @@ if (instanciaUnica)
       })
       biblioteca.conectarTemas(servicioTemas)
       servicioBiblioteca = biblioteca
+      servicioListas = await ServicioListas.abrir({
+        dirBiblioteca,
+        registro,
+        alCambiar: (listas) => aPrincipal(CANALES.eventos.listasCambio, listas)
+      })
       await biblioteca.arrancar()
     } catch (e) {
       registro.escribir('error', 'arranque', `no se pudo escanear la biblioteca: ${String(e)}`)
@@ -1203,6 +1210,7 @@ if (instanciaUnica)
           directorioDatos: rutaDatos(),
           biblioteca,
           ...(servicioTemas ? { temas: servicioTemas } : {}),
+          ...(servicioListas ? { listas: servicioListas } : {}),
           config: servicioConfig,
           libreBytes: async (carpeta) => {
             try {
@@ -1335,6 +1343,7 @@ if (instanciaUnica)
           ...(servicioCopias ? { copias: servicioCopias } : {}),
           almacenamiento,
           ...(servicioSala ? { sala: servicioSala } : {}),
+          ...(servicioListas ? { listas: servicioListas } : {}),
           fondos,
           ventanaExportacion: () => ventanaExportacionVigente,
           ...(servicioTemas ? { temas: servicioTemas } : {}),

@@ -173,6 +173,11 @@ const api: ApiShinobi = {
     vaciarCaches: () => invocar(CANALES.almacenamiento.vaciarCaches),
     alCambiar: (cb) => suscribir(CANALES.eventos.almacenamientoCambio, cb)
   },
+  listas: {
+    obtener: () => invocar(CANALES.listas.obtener),
+    cambiar: (op) => invocar(CANALES.listas.cambiar, op),
+    alCambiar: (cb) => suscribir(CANALES.eventos.listasCambio, cb)
+  },
   sala: {
     estado: () => invocar(CANALES.sala.estado),
     abrir: () => invocar(CANALES.sala.abrir),
