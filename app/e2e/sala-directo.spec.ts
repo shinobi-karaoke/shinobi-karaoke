@@ -140,6 +140,15 @@ test('un karaoke pedido se reproduce en directo, sin guardar nada, y se maneja d
       .poll(async () => Math.abs(((await desfase(escenario))?.t ?? 0) - 8), { timeout: 10_000 })
       .toBeLessThan(0.1)
     await expect(posicion).toHaveAttribute('aria-valuetext', /^8 segundos/)
+    // Y no se mueve: el video está detenido, no corriendo y volviendo atrás.
+    const enMarcha = () => escenario.evaluate(() => !document.querySelector('video')!.paused)
+    expect(await enMarcha()).toBe(false)
+    await v.waitForTimeout(1200)
+    expect(Math.abs((await desfase(escenario))!.t - 8)).toBeLessThan(0.1)
+    await v.getByRole('button', { name: 'Reanudar', exact: true }).click()
+    await expect.poll(enMarcha).toBe(true)
+    await v.getByRole('button', { name: 'Pausa', exact: true }).click()
+    await expect.poll(enMarcha).toBe(false)
 
     // El volumen de la otra pantalla y el ancho del panel se recuerdan.
     await v.getByRole('button', { name: 'Silenciar: Volumen' }).click()

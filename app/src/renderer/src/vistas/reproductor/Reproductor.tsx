@@ -669,6 +669,7 @@ export function Reproductor({
           videoDirecto={cancion.directa ? `shinobi-media://${cancion.id}/directo/video` : undefined}
           alAnunciarEspera={(segundos) => setAnuncio(R.espera.aria(segundos))}
           reproduciendo
+          enPausa={!sonando}
           avisoTitulo={esSesion ? undefined : (avisoSinIcono ?? undefined)}
           cargando={!listo && cargaLarga}
           textoCargando={R.cargando}

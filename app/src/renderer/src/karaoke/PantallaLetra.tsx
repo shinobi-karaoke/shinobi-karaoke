@@ -45,6 +45,8 @@ export interface PantallaLetraProps {
   titulo: string
   artista: string
   obtenerTiempoAudio?: () => number
+  /** La canción está en pausa: el video de fondo se detiene, aunque la letra siga el reloj. */
+  enPausa?: boolean
   idEstatico?: string | null
   reproduciendo: boolean
   cuentaAtras?: 3 | 2 | 1 | null
@@ -230,6 +232,7 @@ export function PantallaLetra({
   obtenerTiempoAudio,
   idEstatico = null,
   reproduciendo,
+  enPausa = false,
   cuentaAtras,
   etiqueta,
   avisoTitulo,
@@ -598,7 +601,7 @@ export function PantallaLetra({
         <CapaFondo
           medio={videoDirecto ? medioDirecto(duracionMs) : estilo.fondo_medio!}
           url={videoDirecto}
-          reproduciendo={reproduciendo}
+          reproduciendo={reproduciendo && !enPausa}
           obtenerTiempoAudio={obtenerTiempoAudio}
           tiempoFijoMs={tiempoFijoMs}
           estatico={fondoEstatico || reducido}
