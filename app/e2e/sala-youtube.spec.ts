@@ -1,8 +1,8 @@
-import { cpSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { sembrar } from '../src/main/biblioteca/semilla'
-import { idDe, lanzar, leerCancion, leerConfig, preparar } from './fixtures/separacion'
+import { lanzar, leerConfig, preparar } from './fixtures/separacion'
 import { salirSinConfirmar } from './salir'
 import { crearTemporal } from './temporales'
 
@@ -75,7 +75,16 @@ test('un invitado busca un karaoke en YouTube, lo pide y acaba en la cola con su
     await celular.screenshot({ path: test.info().outputPath('celular-descargando.png') })
     await v.screenshot({ path: test.info().outputPath('dialogo.png') })
     await expect(celular.getByText('Canta: Ana')).toBeVisible({ timeout: 60_000 })
-    expect(leerCancion(env.datos, idDe(env.datos, titulo))).toMatchObject({
+    // La semilla trae una canción con el archivo dañado: se salta.
+    const biblioteca = join(env.datos, 'biblioteca')
+    const canciones = readdirSync(biblioteca).flatMap((id) => {
+      try {
+        return [JSON.parse(readFileSync(join(biblioteca, id, 'cancion.json'), 'utf8'))]
+      } catch {
+        return []
+      }
+    })
+    expect(canciones.find((c) => c.metadatos.titulo === titulo)).toMatchObject({
       estado: 'lista',
       fuente: { instrumental: true, tal_cual: true }
     })

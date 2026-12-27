@@ -10,7 +10,7 @@ function montar(estados: Record<string, { estado: string; fuente?: string }>, yo
       ? { estado: estados[id].estado, pasos: { fuente: { estado: estados[id].fuente } } }
       : null
   const crearKaraoke = vi.fn(async () => ({ id: 'nueva' }))
-  const buscarParaSala = vi.fn(async (_: string) => [
+  const buscarParaSala = vi.fn<(texto: string) => Promise<object[]>>(async () => [
     { id: 'corto', titulo: 'a', canal: 'b', duracionS: 200, miniaturaDataUrl: null },
     { id: 'largo', titulo: 'a', canal: 'b', duracionS: 3600, miniaturaDataUrl: null }
   ])
