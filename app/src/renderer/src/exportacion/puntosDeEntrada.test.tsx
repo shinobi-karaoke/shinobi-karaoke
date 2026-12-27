@@ -60,10 +60,10 @@ describe('tarjeta de la Biblioteca (X1–X3)', () => {
   }
   const opciones = () => screen.getAllByRole('menuitem').map((i) => i.textContent)
 
-  it('una Lista ofrece «Exportar video…» tras «Editar datos» y antes de «Exportar paquete…» y abre el diálogo', () => {
+  it('una Lista ofrece «Exportar video…» tras los datos y la portada y antes de «Exportar paquete…» y abre el diálogo', () => {
     const valor = montar()
     const lista = opciones()
-    expect(lista.indexOf('Exportar video…')).toBe(lista.indexOf('Editar datos') + 1)
+    expect(lista.indexOf('Exportar video…')).toBe(lista.indexOf('Cambiar la portada…') + 1)
     expect(lista.indexOf('Exportar paquete…')).toBe(lista.indexOf('Exportar video…') + 1)
     expect(lista.findIndex((t) => t?.startsWith('Aplicar tema…'))).toBeGreaterThan(
       lista.indexOf('Exportar video…')
