@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
+import { pasarADatos } from './fixtures/separacion'
 import { crearTemporal } from './temporales'
 
 /**
@@ -85,6 +86,7 @@ test('añadir una canción con la configuración por defecto solo habla con el s
     const v = await app.firstWindow()
     await v.getByRole('button', { name: 'Añadir canción' }).first().click()
     await v.getByRole('button', { name: 'Elegir archivos…' }).click()
+    await pasarADatos(v)
     await expect(v.getByLabel('Título')).toHaveValue('Tema de vigilancia', { timeout: 30_000 })
     await v.getByRole('button', { name: 'Continuar' }).click()
     // La cola automática empieza en el acto: la búsqueda llega al sumidero.

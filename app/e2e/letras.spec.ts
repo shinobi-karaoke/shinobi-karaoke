@@ -19,6 +19,7 @@ import {
   idDe,
   lanzar as lanzarSeparacion,
   leerCancion,
+  pasarADatos,
   preparar,
   tarjeta
 } from './fixtures/separacion'
@@ -171,6 +172,7 @@ test.describe('letras con el doble local de LRCLIB', () => {
       // Importar con título y artista para que la búsqueda use `get` (y la duración del WAV).
       await v.getByRole('button', { name: 'Añadir canción' }).first().click()
       await v.getByRole('button', { name: 'Elegir archivos…' }).click()
+      await pasarADatos(v)
       await expect(v.getByRole('heading', { name: 'Revisa los datos de la canción' })).toBeVisible({
         timeout: 30_000
       })
