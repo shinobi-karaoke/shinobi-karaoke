@@ -17,7 +17,13 @@ import { CODIGOS_ERROR } from './errores'
 import { compilacionSchema } from './compilacion'
 import { portadaNuevaSchema, portadaSchema, type PortadaNueva } from './portada'
 import { camposExtraEditables, datosExtraSchema } from './datosExtra'
-import { ajustesSalaSchema, estadoSalaSchema, type AjustesSala, type EstadoSala } from './sala'
+import {
+  VIDEOS_SALA,
+  ajustesSalaSchema,
+  estadoSalaSchema,
+  type AjustesSala,
+  type EstadoSala
+} from './sala'
 import { estiloSchema } from './estilo'
 import {
   AUDIOS_EXPORTACION,
@@ -46,6 +52,7 @@ import { letraSchema } from './letra'
 import { nombreTemaSchema, type Procedencia } from './temas'
 import {
   AGRUPACIONES_BIBLIOTECA,
+  ANCHO_COLA,
   TRANSICION_S,
   configSchema,
   precisoParcialSchema,
@@ -82,6 +89,7 @@ import {
   solicitudCierreSchema,
   type SolicitudCierreIpc,
   siguienteSesionSchema,
+  buscarSesionSchema,
   transporteSesionSchema,
   vaciarColaSchema,
   type AbrirSesion,
@@ -570,6 +578,7 @@ export const resumenCancionSchema = z.object({
   sinVoz: z.literal(true).optional(),
   /** Karaoke en video que se ve tal cual, sin letra encima (ADR 0037). */
   talCual: z.literal(true).optional(),
+  directa: z.literal(true).optional(),
   danada: z.boolean(),
   motivo: z.enum(['json', 'pistas']).nullable(),
   /** Dañada por pistas y sin `fuente/mezcla.flac`: no se puede re-separar (0070). */
@@ -691,7 +700,15 @@ export const configParcialRendererSchema = z.strictObject({
   // cambian `aceptarYUsarRapido` y `volverACalidad` (0057).
   // `estilo_predeterminado` (0.1.0) ya no lo escribe el renderer: el predeterminado es un tema (0170).
   // «Agrupar por» de la Biblioteca (ADR 0016 §9): enum estricto, sin `.catch`.
-  biblioteca: z.strictObject({ agrupar: z.enum(AGRUPACIONES_BIBLIOTECA) }).optional(),
+  biblioteca: z
+    .strictObject({
+      agrupar: z.enum(AGRUPACIONES_BIBLIOTECA).optional(),
+      ancho_cola: z.number().int().min(ANCHO_COLA.min).max(ANCHO_COLA.max).nullable().optional()
+    })
+    .optional(),
+  sala: z
+    .strictObject({ youtube: z.boolean().optional(), videos: z.enum(VIDEOS_SALA).optional() })
+    .optional(),
   aviso_youtube_aceptado: z.iso.datetime().nullable().optional(),
   // Preferencias de paneles del editor (0155): estrictas y sin `.catch`; un valor inválido se rechaza.
   // 0.2.3 (ADR 0030 §5): la casilla «Incluir la voz en los coros» del diálogo de exportación.
@@ -1957,6 +1974,7 @@ export const CONTRATO = {
     args: z.tuple([transporteSesionSchema]),
     res: estadoSesionIpcSchema
   },
+  [CANALES.sesion.buscar]: { args: z.tuple([buscarSesionSchema]), res: z.void() },
   [CANALES.sesion.siguiente]: { args: z.tuple([siguienteSesionSchema]), res: estadoDelRolSchema },
   [CANALES.sesion.empezar]: { args: z.tuple([empezarSesionSchema]), res: estadoDelRolSchema },
   [CANALES.sesion.detenerTransicion]: {
@@ -2146,6 +2164,7 @@ export const CONTRATO = {
   [CANALES.almacenamiento.liberar]: { args: vacio, res: z.void() },
   [CANALES.almacenamiento.detener]: { args: vacio, res: z.void() },
   [CANALES.sala.estado]: { args: vacio, res: estadoSalaSchema.nullable() },
+  [CANALES.fuente.descargarDirecta]: { args: z.tuple([idCancionSchema]), res: z.void() },
   [CANALES.sala.abrir]: { args: vacio, res: estadoSalaSchema },
   [CANALES.sala.cerrar]: { args: vacio, res: z.void() },
   [CANALES.sala.configurar]: { args: z.tuple([ajustesSalaSchema]), res: z.void() },
@@ -2257,6 +2276,8 @@ export interface ApiShinobi {
       accion: 'pausar' | 'reanudar' | 'reiniciar',
       entradaId: string
     ): Promise<EstadoSesionIpc>
+    /** Mueve la canción que suena a `ms`. */
+    buscar(entradaId: string, ms: number): Promise<void>
     siguiente(desdeEntradaId: string): Promise<EstadoSesionIpc>
     empezar(candidataId: string): Promise<EstadoSesionIpc>
     detenerTransicion(transicionId: string): Promise<EstadoSesionIpc>
@@ -2492,6 +2513,8 @@ export interface ApiShinobi {
     /** Recorre una carpeta (3 niveles, 500 elementos); sin ruta abre el diálogo. */
     leerCarpeta(ruta?: string): Promise<LecturaLoteIpc | null>
     /** Busca videos en YouTube (exige el aviso legal); `cancelarInfo()` la cancela. */
+    /** Descarga un karaoke de YouTube que solo se reproducía (ADR 0042). */
+    descargarDirecta(cancionId: string): Promise<void>
     buscarYoutube(texto: string): Promise<ResultadoBusquedaIpc[]>
     /** Lee una lista o álbum de YouTube sin descargar nada (exige el aviso legal de listas). */
     infoLista(url: string): Promise<ListaYoutubeIpc>

@@ -72,6 +72,15 @@ export function interpretarUrlFondo(url: string): string | null {
   return /^shinobi-media:\/\/fondos\/([0-9a-f]{64}\.(?:jpg|webm))$/.exec(url)?.[1] ?? null
 }
 
+/** Canción sin descargar (ADR 0042): qué pista se pide, o `null`. El sonido usa la ruta de siempre. */
+export function interpretarUrlDirecta(
+  url: string
+): { id: string; pista: 'video' | 'audio' } | null {
+  const m =
+    /^shinobi-media:\/\/([a-z0-9][a-z0-9-]{0,63})\/(directo\/video|fuente\/mezcla\.flac)$/.exec(url)
+  return m && { id: m[1]!, pista: m[2] === 'directo/video' ? 'video' : 'audio' }
+}
+
 type Rango = { inicio: number; fin: number } | 'invalido' | null
 
 /** Interpreta `Range: bytes=a-b` (un solo rango; varios o sintaxis rara se ignoran como petición completa). */

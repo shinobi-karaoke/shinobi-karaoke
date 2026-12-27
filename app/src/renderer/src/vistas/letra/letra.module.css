@@ -291,8 +291,10 @@
 }
 
 /* La letra pegada se lee y se corrige aquí: ocupa casi toda la ventana. */
-.areaLetra {
-  min-height: max(20rem, 60vh);
+textarea.areaLetra {
+  /* Con `textarea` gana al alto base del campo. Lo que resta es el resto de la vista. */
+  height: max(20rem, calc(100vh - 31rem));
+  min-height: 12rem;
   font-size: 1.25rem;
   line-height: 2rem;
 }

@@ -164,6 +164,7 @@ export function Estilos({ temaId = null }: { temaId?: string | null }) {
       guardarEn: bd.guardarEn,
       descartar: bd.descartar,
       guardarNuevo,
+      guardarEnTema: nada,
       usarNuevo: nada,
       cerrarNuevoCreado: nada,
       renombrar: nada,

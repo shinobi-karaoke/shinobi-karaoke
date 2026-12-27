@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useId, useState } from 'react'
+import type { AjustesSala, EstadoSala } from '@shared/sala'
 import { AvisoEnLinea } from '../../../componentes/AvisoEnLinea'
 import { Boton } from '../../../componentes/Boton'
 import { Dialogo } from '../../../componentes/Dialogo'
@@ -6,6 +7,10 @@ import { CodigoQr } from '../../../sala/CodigoQr'
 import { ORG } from '../../../sala/textos'
 import type { useSala } from '../../../sala/useSala'
 import estilos from './dialogoSala.module.css'
+
+const sinError = (p: Promise<unknown>): void => void p.catch(() => undefined)
+
+type Peticion = Pick<EstadoSala, 'youtube' | 'videos'>
 
 interface Props {
   sala: ReturnType<typeof useSala>
@@ -19,6 +24,29 @@ export function DialogoSala({ sala, alCerrar }: Props) {
   const [error, setError] = useState(false)
   const [elegido, setElegido] = useState<string | null>(null)
   const enlace = estado && (estado.enlaces.find((e) => e === elegido) ?? estado.enlaces[0])
+  // Antes de abrir se elige sobre lo recordado de la última vez.
+  const [previa, setPrevia] = useState<Peticion | null>(null)
+  useEffect(() => {
+    let vivo = true
+    void window.shinobi.config.obtener().then(
+      (c) =>
+        vivo &&
+        setPrevia({
+          ...c.sala,
+          youtube: c.aviso_youtube_aceptado === null ? null : c.sala.youtube
+        }),
+      () => undefined
+    )
+    return () => {
+      vivo = false
+    }
+  }, [])
+  const elegir = (c: AjustesSala): void => {
+    const { youtube, videos } = c
+    const cambio = { ...(youtube !== undefined && { youtube }), ...(videos && { videos }) }
+    setPrevia((p) => p && { ...p, ...cambio })
+    sinError(window.shinobi.config.actualizar({ sala: cambio }))
+  }
   const abrir = async () => {
     setAbriendo(true)
     setError(false)
@@ -30,7 +58,6 @@ export function DialogoSala({ sala, alCerrar }: Props) {
     setAbriendo(false)
   }
   const visible = (e: string): string => new URL(e).host
-  const sinError = (p: Promise<unknown>) => void p.catch(() => undefined)
   return (
     <Dialogo
       abierto
@@ -65,6 +92,7 @@ export function DialogoSala({ sala, alCerrar }: Props) {
         {!estado && (
           <>
             <p>{ORG.intro}</p>
+            {previa && <OpcionesPeticion valor={previa} alCambiar={elegir} />}
             <p className={estilos.nota}>{ORG.permiso}</p>
             <p className={estilos.nota}>{ORG.privacidad}</p>
             {error && <AvisoEnLinea tipo="error">{ORG.error}</AvisoEnLinea>}
@@ -123,23 +151,10 @@ export function DialogoSala({ sala, alCerrar }: Props) {
               />
               {ORG.aprobar}
             </label>
-            {estado.youtube === null ? (
-              <p className={estilos.nota}>{ORG.youtubeSinAviso}</p>
-            ) : (
-              <>
-                <label className={estilos.casilla}>
-                  <input
-                    type="checkbox"
-                    checked={estado.youtube}
-                    onChange={(e) =>
-                      sinError(window.shinobi.sala.configurar({ youtube: e.target.checked }))
-                    }
-                  />
-                  {ORG.youtube}
-                </label>
-                <p className={estilos.nota}>{ORG.youtubeAyuda}</p>
-              </>
-            )}
+            <OpcionesPeticion
+              valor={estado}
+              alCambiar={(c) => sinError(window.shinobi.sala.configurar(c))}
+            />
             {estado.preparando.length > 0 && (
               <section>
                 <h3 className="t-pequeno">{ORG.preparando}</h3>
@@ -206,5 +221,71 @@ export function DialogoSala({ sala, alCerrar }: Props) {
         )}
       </div>
     </Dialogo>
+  )
+}
+
+/** Qué se puede pedir y qué se hace con los videos; igual antes y después de abrir la sala. */
+function OpcionesPeticion({
+  valor,
+  alCambiar
+}: {
+  valor: Peticion
+  alCambiar(cambio: AjustesSala): void
+}) {
+  if (valor.youtube === null) return <p className={estilos.nota}>{ORG.youtubeSinAviso}</p>
+  return (
+    <>
+      <Grupo
+        titulo={ORG.pedibles}
+        opciones={ORG.pediblesOpciones}
+        valor={valor.youtube ? 'youtube' : 'lista'}
+        alElegir={(v) => alCambiar({ youtube: v === 'youtube' })}
+      />
+      {valor.youtube && (
+        <Grupo
+          titulo={ORG.videos}
+          opciones={ORG.videosOpciones}
+          valor={valor.videos}
+          alElegir={(videos) => alCambiar({ videos })}
+        />
+      )}
+    </>
+  )
+}
+
+function Grupo<T extends string>({
+  titulo,
+  opciones,
+  valor,
+  alElegir
+}: {
+  titulo: string
+  opciones: Record<T, readonly [string, string]>
+  valor: T
+  alElegir(valor: T): void
+}) {
+  const id = useId()
+  return (
+    <fieldset className={estilos.grupo}>
+      <legend className="t-cuerpo-fuerte">{titulo}</legend>
+      {(Object.keys(opciones) as T[]).map((v) => (
+        <div key={v} className={estilos.opcion}>
+          <input
+            id={`${id}-${v}`}
+            type="radio"
+            name={id}
+            checked={valor === v}
+            aria-describedby={`${id}-${v}-ayuda`}
+            onChange={() => alElegir(v)}
+          />
+          <div>
+            <label htmlFor={`${id}-${v}`}>{opciones[v][0]}</label>
+            <p id={`${id}-${v}-ayuda`} className={estilos.nota}>
+              {opciones[v][1]}
+            </p>
+          </div>
+        </div>
+      ))}
+    </fieldset>
   )
 }

@@ -19,11 +19,13 @@ export const SALA = {
   buscarYa: 'Buscar',
   buscando: 'Buscando…',
   youtubeAyuda:
-    'Busca un karaoke en YouTube. Se descarga en el equipo de la fiesta y entra solo en la cola.',
+    'Busca un karaoke en YouTube. Se verá en la pantalla de la fiesta y entra solo en la cola.',
   sinVideos: 'No encontramos karaokes con ese texto.',
   preparandoVideo: (titulo: string) => `Descargando «${titulo}». Entrará en la cola al terminar.`,
+  abriendoVideo: (titulo: string) => `Preparando «${titulo}». Entrará en la cola en un momento.`,
   preparando: 'Descargando',
-  fallo: 'No se pudo descargar. Prueba con otro video.',
+  abriendo: 'Preparando',
+  fallo: 'No se pudo preparar. Prueba con otro video.',
   pedir: 'Pedir',
   pedirDe: (titulo: string) => `Pedir «${titulo}»`,
   pedida: (titulo: string) => `«${titulo}» está en la cola.`,
@@ -83,12 +85,22 @@ export const ORG = {
     '¿No abre en el celular? Comprueba que está en la misma wifi. Si el navegador pide permiso para conectarse a dispositivos cercanos, acéptalo. Algunas redes de invitados, hoteles o empresas no dejan que los equipos se vean.',
   aprobar: 'Aprobar cada canción antes de que entre en la cola',
   acepta: 'Aceptar canciones',
-  youtube: 'Dejar pedir karaokes de YouTube',
-  youtubeAyuda:
-    'Se descargan en este equipo, ocupan espacio y se quedan en tu biblioteca. Hasta 15 minutos por video.',
+  pedibles: 'Qué pueden pedir',
+  pediblesOpciones: {
+    lista: ['Solo mis canciones listas', 'Las de tu biblioteca marcadas como «Lista».'],
+    youtube: ['También karaokes de YouTube', 'Buscan desde el celular. Hasta 15 minutos por video.']
+  },
+  videos: 'Los karaokes de YouTube',
+  videosOpciones: {
+    reproducir: [
+      'Solo reproducirlos',
+      'No ocupan espacio y necesitan internet. Quedan en tu biblioteca como «Sin descargar», por si luego los quieres.'
+    ],
+    descargar: ['Descargarlos', 'Ocupan espacio en este equipo y se pueden ver sin internet.']
+  },
   youtubeSinAviso:
     'Para que puedan pedir karaokes de YouTube, acepta antes su aviso en «Añadir canción».',
-  preparando: 'Descargando de YouTube',
+  preparando: 'Preparando de YouTube',
   peticiones: 'Por aprobar',
   aceptarDe: (t: string, n: string) => `Aceptar «${t}» de ${n}`,
   rechazarDe: (t: string, n: string) => `Rechazar «${t}» de ${n}`,

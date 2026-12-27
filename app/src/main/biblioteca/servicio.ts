@@ -4,6 +4,7 @@ import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, normalize } from 'node:path'
 import {
   esInstrumental,
+  esDirecta,
   esVideoTalCual,
   esRutaDeAudio,
   NOMBRES_PASO,
@@ -826,6 +827,7 @@ export class ServicioBiblioteca {
     if ('letra' in cambio && cambio.letra !== undefined) c.letra = structuredClone(cambio.letra)
     if (cambio.estilo) c.estilo = structuredClone(cambio.estilo)
     if (cambio.video) this.aplicarVideo(c, cambio.video)
+    if (cambio.directo !== undefined) this.aplicarDirecto(c, cambio.directo)
     if (cambio.portada) c.portada = { ...cambio.portada }
     else if (cambio.portada === null) delete c.portada
     if ('preparacion' in cambio) {
@@ -870,6 +872,28 @@ export class ServicioBiblioteca {
     }
     c.pasos.letra = hecho
     c.pasos.edicion = { ...hecho }
+  }
+
+  private aplicarDirecto(c: Cancion, directo: boolean): void {
+    if (!directo) {
+      delete c.fuente.directo
+      c.fuente.video_pendiente = 'tal_cual'
+      c.estado = 'borrador'
+      return
+    }
+    const hecho = {
+      estado: 'completado' as const,
+      actualizado: this.ahora().toISOString(),
+      error: null
+    }
+    c.fuente.directo = true
+    c.fuente.instrumental = true
+    c.fuente.tal_cual = true
+    delete c.fuente.video_pendiente
+    c.estilo = { ...c.estilo, fondo: { tipo: 'solido', color: '#000000' } }
+    c.apariencia = { modo: 'propio' }
+    c.estado = 'lista'
+    for (const n of NOMBRES_PASO) c.pasos[n] = { ...hecho }
   }
 
   /** Escritura inmediata y confirmada (creación). */
@@ -1018,6 +1042,7 @@ export class ServicioBiblioteca {
   }
 
   private async detectarDanada(carpeta: string, cancion: Cancion): Promise<MotivoDanada | null> {
+    if (esDirecta(cancion)) return null
     if (esInstrumental(cancion)) {
       if (cancion.pasos.fuente.estado !== 'completado') return null
       const mezcla = rutaInterna(carpeta, cancion.fuente.mezcla)

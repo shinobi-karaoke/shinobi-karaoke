@@ -132,6 +132,12 @@ export function useTemaEditor({
       if (vista.tema) bd.entrar(vista.tema)
     },
     guardarEn: bd.guardarEn,
+    guardarEnTema(temaId) {
+      const tema = catalogo.catalogo?.temas.find((t) => t.id === temaId)
+      if (!tema) return
+      aplicar({ seleccion: { modo: 'tema', temaId }, estilo: apariencia.estilo }, 'tema')
+      bd.guardarSobre(tema, visible)
+    },
     descartar: bd.descartar,
     guardarNuevo: () => setNombre({ modo: 'nuevo' }),
     usarNuevo() {

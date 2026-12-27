@@ -1,4 +1,4 @@
-import type { VideoSala, YoutubeSala } from '../../shared/sala'
+import type { VideoSala, VideosSala, YoutubeSala } from '../../shared/sala'
 import type { ServicioBiblioteca } from '../biblioteca'
 import type { ServicioYoutube } from '../fuente/youtube'
 
@@ -11,7 +11,7 @@ const conKaraoke = (texto: string): string =>
 /** Pedir karaokes de YouTube desde la sala (ADR 0038, revisión 2026-12-27). */
 export function youtubeDeSala(
   biblioteca: Pick<ServicioBiblioteca, 'obtener' | 'suscribir' | 'indiceDuplicados'>,
-  youtube: Pick<ServicioYoutube, 'buscarParaSala' | 'crearKaraoke'>,
+  youtube: Pick<ServicioYoutube, 'buscarParaSala' | 'crearKaraoke' | 'descargarDirecta'>,
   avisoAceptado: () => boolean,
   registrar: (mensaje: string) => void = () => undefined
 ): YoutubeSala {
@@ -25,9 +25,9 @@ export function youtubeDeSala(
           miniatura: miniaturaDataUrl
         }))
         .filter((v) => v.duracionMs <= DURACION_MAXIMA_MS),
-    preparar: async (video: VideoSala) => {
+    preparar: async (video, videos) => {
       try {
-        return await preparar(video)
+        return await preparar(video, videos)
       } catch (e) {
         registrar(`no se pudo preparar ${video.id}: ${String(e)}`)
         throw e
@@ -35,12 +35,15 @@ export function youtubeDeSala(
     }
   }
 
-  async function preparar(video: VideoSala): Promise<string> {
+  async function preparar(video: VideoSala, videos: VideosSala): Promise<string> {
     const ya = biblioteca
       .indiceDuplicados()
       .find((c) => c.youtubeId === video.id && biblioteca.obtener(c.id)?.estado === 'lista')
-    if (ya) return ya.id
-    const { id } = await youtube.crearKaraoke(video)
+    // Estaba sin descargar y ahora se quiere en el equipo.
+    const bajar = ya && videos === 'descargar' && biblioteca.obtener(ya.id)?.fuente?.directo
+    if (ya && !bajar) return ya.id
+    if (bajar) await youtube.descargarDirecta(ya.id)
+    const { id } = bajar ? ya : await youtube.crearKaraoke(video, videos === 'reproducir')
     await new Promise<void>((ok, error) => {
       const mirar = (): boolean => {
         const c = biblioteca.obtener(id)

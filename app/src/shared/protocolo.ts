@@ -170,6 +170,20 @@ export const resultadoBuscarYoutubeSchema = z.object({
     .max(50)
 })
 
+const pistaDirectaSchema = z.object({
+  url: z.url().max(8192),
+  mime: z.enum(['video/mp4', 'video/webm', 'audio/mp4', 'audio/webm']),
+  agente: z.string().max(500).nullable(),
+  /** Segundos desde 1970. */
+  caduca_s: z.number().int().nonnegative()
+})
+/** `resolver-youtube` (ADR 0042): direcciones directas y temporales; nunca salen de main. */
+export const resultadoResolverYoutubeSchema = z.object({
+  video: pistaDirectaSchema,
+  audio: pistaDirectaSchema
+})
+export type ResultadoResolverYoutube = z.infer<typeof resultadoResolverYoutubeSchema>
+
 /** `descargar-youtube`: como `importar-archivo` más los bytes descargados. */
 export const resultadoDescargarYoutubeSchema = resultadoImportarArchivoSchema.extend({
   bytes_descargados: z.number().int().nonnegative(),

@@ -3,6 +3,7 @@ import { access } from 'node:fs/promises'
 import { dirname, basename, isAbsolute, join, relative, resolve } from 'node:path'
 import type { Writable } from 'node:stream'
 import {
+  esDirecta,
   esVideoTalCual,
   modalidadEfectiva,
   pistasParaCantar,
@@ -1087,6 +1088,7 @@ export class ServicioExportacion<V = unknown> {
       new ErrorExportacion('CANCION_NO_DISPONIBLE', mensaje)
     const cancion = this.deps.biblioteca.obtener(cancionId)
     if (!cancion) throw noDisponible('La canción no existe o su archivo está dañado.')
+    if (esDirecta(cancion)) throw noDisponible('Primero hay que descargar la canción.')
     const talCual = esVideoTalCual(cancion)
     const letra = cancion.letra ?? (talCual ? LETRA_VACIA : null)
     const pistas = pistasParaCantar(cancion)

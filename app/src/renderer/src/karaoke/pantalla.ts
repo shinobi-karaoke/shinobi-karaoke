@@ -190,18 +190,77 @@ export interface EntradaBloque {
 
 const mezclar = (a: number, b: number, t: number) => a + (b - a) * t
 
-/** «Estrofa quieta»: todas en su sitio; solo cambian la luz y, un poco, el tamaño. */
-function disponerPagina(
-  lineas: readonly LineaEnPantalla[],
-  o: {
-    tamano: number
-    region: Region
-    limites: readonly [number, number]
-    altura(id: string): number
-    suelos: Readonly<Record<number, number>>
-    aparicion: number
+interface OpcionesPagina {
+  tamano: number
+  region: Region
+  limites: readonly [number, number]
+  altura(id: string): number
+  suelos: Readonly<Record<number, number>>
+  aparicion: number
+}
+
+/** Una línea quieta: solo cambian la luz y, un poco, el tamaño. */
+function enSuSitio(
+  l: LineaEnPantalla,
+  centroY: number,
+  cabe: number,
+  o: OpcionesPagina
+): LineaDispuesta {
+  const luz = l.luz ?? 0
+  const cantada = l.progreso >= 1
+  const sinLuz = Math.max(OPACIDAD_SIN_LUZ, o.suelos[cantada ? -1 : 1] ?? 0)
+  const opacidad = mezclar(sinLuz, 1, luz) * l.retirada * o.aparicion
+  return {
+    id: l.id,
+    copias: [
+      {
+        rol: 'unica',
+        centroY,
+        escala: mezclar(ESCALA_PAGINA, 1, luz) * cabe,
+        opacidad,
+        mezclaGris: cantada ? 1 - luz : 0,
+        dibujar: opacidad > 0
+      }
+    ]
   }
-): BloqueDispuesto {
+}
+
+/** «Por mitades»: cada mitad crece desde el centro, así que renovar una no mueve la otra. */
+function disponerMitades(lineas: readonly LineaEnPantalla[], o: OpcionesPagina): BloqueDispuesto {
+  const centro = o.region.y0Px + CENTRO_PAGINA * o.region.altoPx
+  const separacion = SEPARACION_PAGINA * o.tamano
+  const sitios = new Map<string, LineaDispuesta>()
+  let arriba = centro
+  // Mientras una mitad se renueva hay tres grupos, pero nunca dos a la vez en el mismo lado.
+  for (const lado of [0, 1] as const) {
+    const suyas = lineas.filter((l) => l.pagina?.mitad === lado)
+    if (suyas.length === 0) continue
+    const altos = suyas.map((l) => o.altura(l.id) * ESCALA_PAGINA)
+    const total = altos.reduce((s, a) => s + a + separacion, 0) - separacion / 2
+    const cabe = Math.min(1, (ALTO_PAGINA * o.region.altoPx) / 2 / total)
+    let y = lado === 0 ? centro - total * cabe : centro + (separacion / 2) * cabe
+    if (lado === 0) arriba = y
+    suyas.forEach((l, i) => {
+      const alto = altos[i]! * cabe
+      sitios.set(l.id, enSuSitio(l, y + alto / 2, cabe, o))
+      y += alto + separacion * cabe
+    })
+  }
+  return {
+    ancla: centro,
+    tamano: o.tamano,
+    lineas: lineas.map((l) => sitios.get(l.id)!),
+    indicadores: {
+      barraY: arriba - 0.45 * o.tamano,
+      puntosY: arriba - 0.85 * o.tamano,
+      cuentaY: arriba - 1.6 * o.tamano
+    }
+  }
+}
+
+/** «Estrofa quieta»: todas en su sitio; solo cambian la luz y, un poco, el tamaño. */
+function disponerPagina(lineas: readonly LineaEnPantalla[], o: OpcionesPagina): BloqueDispuesto {
+  if (lineas.some((l) => l.pagina?.mitad !== undefined)) return disponerMitades(lineas, o)
   const altos = lineas.map((l) => o.altura(l.id) * ESCALA_PAGINA)
   const total =
     altos.reduce((s, a) => s + a, 0) + SEPARACION_PAGINA * o.tamano * (lineas.length - 1)
@@ -214,23 +273,7 @@ function disponerPagina(
     const alto = altos[i]! * cabe
     const centroY = y + alto / 2
     y += alto + SEPARACION_PAGINA * o.tamano * cabe
-    const luz = l.luz ?? 0
-    const cantada = l.progreso >= 1
-    const sinLuz = Math.max(cantada ? 0.55 : OPACIDAD_SIN_LUZ, o.suelos[cantada ? -1 : 1] ?? 0)
-    const opacidad = mezclar(sinLuz, 1, luz) * l.retirada * o.aparicion
-    return {
-      id: l.id,
-      copias: [
-        {
-          rol: 'unica',
-          centroY,
-          escala: mezclar(ESCALA_PAGINA, 1, luz) * cabe,
-          opacidad,
-          mezclaGris: cantada ? 1 - luz : 0,
-          dibujar: opacidad > 0
-        }
-      ]
-    }
+    return enSuSitio(l, centroY, cabe, o)
   })
   return {
     ancla: centro,

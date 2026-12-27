@@ -230,6 +230,8 @@ export const entradaCargarIpcSchema = z.strictObject({
   sinVoz: z.literal(true).optional(),
   /** Karaoke en video: solo se ve su video (ADR 0037). */
   talCual: z.literal(true).optional(),
+  /** Su video llega en directo de YouTube (ADR 0042). */
+  directa: z.literal(true).optional(),
   lineasSinSincronizar: z.int().min(0),
   silencioPrevio: z.boolean()
 })
@@ -255,6 +257,12 @@ export const comandoSecundariaIpcSchema = z.discriminatedUnion('tipo', [
   }),
   z.strictObject({ tipo: z.literal('reanudar'), ...baseComando, entradaId: uuidSchema }),
   z.strictObject({ tipo: z.literal('reiniciar'), ...baseComando, entradaId: uuidSchema }),
+  z.strictObject({
+    tipo: z.literal('buscar'),
+    ...baseComando,
+    entradaId: uuidSchema,
+    ms: posicionMsSchema
+  }),
   z.strictObject({
     tipo: z.literal('transicion'),
     ...baseComando,
@@ -353,6 +361,10 @@ export type AbrirSesion = z.infer<typeof abrirSesionSchema>
 export const transporteSesionSchema = z.strictObject({
   accion: z.enum(['pausar', 'reanudar', 'reiniciar']),
   entradaId: uuidSchema
+})
+export const buscarSesionSchema = z.strictObject({
+  entradaId: uuidSchema,
+  ms: z.int().min(0).max(POSICION_MS_MAX)
 })
 export const moverAPantallaSchema = z.strictObject({ pantallaId: z.int() })
 export const siguienteSesionSchema = z.strictObject({ desdeEntradaId: uuidSchema })

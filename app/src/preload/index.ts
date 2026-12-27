@@ -82,6 +82,7 @@ const api: ApiShinobi = {
     mostrar: () => invocar(CANALES.sesion.mostrar),
     moverAPantalla: (pantallaId) => invocar(CANALES.sesion.moverAPantalla, { pantallaId }),
     fijarPantallaCompleta: (activa) => invocar(CANALES.sesion.fijarPantallaCompleta, activa),
+    buscar: (entradaId, ms) => invocar(CANALES.sesion.buscar, { entradaId, ms }),
     transporte: (accion, entradaId) => invocar(CANALES.sesion.transporte, { accion, entradaId }),
     siguiente: (desdeEntradaId) => invocar(CANALES.sesion.siguiente, { desdeEntradaId }),
     empezar: (candidataId) => invocar(CANALES.sesion.empezar, { candidataId }),
@@ -261,6 +262,7 @@ const api: ApiShinobi = {
     leerArchivos: (rutas) =>
       invocar(CANALES.fuente.leerArchivos, rutas === undefined ? {} : { rutas }),
     leerCarpeta: (ruta) => invocar(CANALES.fuente.leerCarpeta, ruta === undefined ? {} : { ruta }),
+    descargarDirecta: (id) => invocar(CANALES.fuente.descargarDirecta, id),
     buscarYoutube: (texto) => invocar(CANALES.fuente.buscarYoutube, texto),
     infoLista: (url) => invocar(CANALES.fuente.infoLista, { url }),
     lote: (lote) => invocar(CANALES.fuente.lote, lote),

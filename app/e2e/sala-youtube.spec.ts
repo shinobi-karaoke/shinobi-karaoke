@@ -32,6 +32,7 @@ test('un invitado busca un karaoke en YouTube, lo pide y acaba en la cola con su
   )
   const config = leerConfig(env.datos)
   config.aviso_youtube_aceptado = new Date().toISOString()
+  config.sala = { youtube: true, videos: 'descargar' }
   writeFileSync(join(env.datos, 'config.json'), JSON.stringify(config))
   const app = await lanzar(env, {
     SHINOBI_YTDLP_FALSO: falsos,
@@ -45,7 +46,7 @@ test('un invitado busca un karaoke en YouTube, lo pide y acaba en la cola con su
     await v.getByRole('button', { name: 'Pedir desde el celular…' }).click()
     const dialogo = v.getByRole('dialog')
     await dialogo.getByRole('button', { name: 'Abrir la sala' }).click()
-    const permiso = dialogo.getByLabel('Dejar pedir karaokes de YouTube')
+    const permiso = dialogo.getByLabel('También karaokes de YouTube')
     await expect(permiso).toBeChecked()
     const enlace = (await dialogo.locator('[data-qr]').getAttribute('data-qr'))!
     const nueva = app.waitForEvent('window')
@@ -90,7 +91,7 @@ test('un invitado busca un karaoke en YouTube, lo pide y acaba en la cola con su
     })
 
     // Apagado, desaparece del celular.
-    await permiso.click()
+    await dialogo.getByLabel('Solo mis canciones listas').click()
     await expect(celular.getByRole('button', { name: 'YouTube' })).toHaveCount(0)
     // La cola de preparación no se queda esperando al karaoke en video.
     const tanda = await v.evaluate(() =>

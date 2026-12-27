@@ -17,6 +17,8 @@ import {
   ZONA_OPACIDAD_INACTIVA,
   pasadasEfectivas,
   type Pantalla,
+  esPorPaginas,
+  lineasPorMitad,
   type TransicionPantalla
 } from '@shared/pantalla'
 import { finEfectivo, palabrasVisibles, type ElementoLetra, type Letra } from '@shared/letra'
@@ -57,7 +59,7 @@ export interface LineaEnPantalla extends LineaRender {
    */
   luz?: number
   /** Solo en «Estrofa quieta»: su sitio fijo en la página. */
-  pagina?: { orden: number; total: number }
+  pagina?: { orden: number; total: number; mitad?: 0 | 1 }
   /** Solo en zonas: el nivel propio de la línea y el de su insignia. */
   enfasis?: EnfasisLinea
 }
@@ -289,11 +291,13 @@ function construirIndice(
   const finesMax: number[] = []
   fines.forEach((fin, i) => finesMax.push(Math.max(fin, finesMax[i - 1] ?? -Infinity)))
   // «Estrofa quieta»: páginas de N líneas que no cruzan un hueco largo.
+  // Por mitades, una página es la frase entera: dentro, cada mitad se renueva por su cuenta.
+  const maximo = pantalla.transicion === 'mitades' ? Infinity : pantalla.lineas
   const paginas: Pagina[] = []
   lineas.forEach((linea, i) => {
     const p = paginas.at(-1)
     const hueco = i > 0 ? linea.inicio_ms - finesMax[i - 1]! : Infinity
-    if (p && i - p.desde < pantalla.lineas && hueco <= RETIRADA_MS && !esperada(i)) {
+    if (p && i - p.desde < maximo && hueco <= RETIRADA_MS && !esperada(i)) {
       p.hasta = i + 1
       return
     }
@@ -449,19 +453,60 @@ function paginaEn(indice: Indice, t: number, luzDe: (j: number) => number): Line
   // La que suena o, en un hueco, la próxima.
   let actual = p.desde
   while (actual < p.hasta - 1 && t >= lineas[actual + 1]!.inicio_ms) actual++
-  return lineas.slice(p.desde, p.hasta).map((linea, orden) => {
+  const mitades = indice.pantalla.transicion === 'mitades' ? mitadesEn(indice, p, actual, t) : null
+  return lineas.slice(p.desde, p.hasta).flatMap((linea, orden): LineaEnPantalla[] => {
     const j = p.desde + orden
-    return {
-      ...enPantalla(linea, t, fines[j]!, {
-        desde: j - actual,
-        hacia: j - actual,
-        avance: 1,
-        retirada: visible
-      }),
-      luz: luzDe(j),
-      pagina: { orden, total: p.hasta - p.desde }
-    }
+    const mitad = mitades?.(orden)
+    if (mitad && mitad.visible <= 0) return []
+    return [
+      {
+        ...enPantalla(linea, t, fines[j]!, {
+          desde: j - actual,
+          hacia: j - actual,
+          avance: 1,
+          retirada: visible * (mitad?.visible ?? 1)
+        }),
+        luz: luzDe(j),
+        pagina: {
+          orden,
+          total: p.hasta - p.desde,
+          ...(mitad?.lado !== undefined && { mitad: mitad.lado })
+        }
+      }
+    ]
   })
+}
+
+/**
+ * «Por mitades»: se ve el grupo que se canta y, en la otra mitad, el que viene. El ya cantado se queda
+ * hasta que empieza el siguiente; entonces deja su sitio al que toca después.
+ */
+function mitadesEn(
+  indice: Indice,
+  p: Pagina,
+  actual: number,
+  t: number
+): (orden: number) => { visible: number; lado?: 0 | 1 } {
+  const { lineas, finesMax, pantalla, luzMs } = indice
+  const n = lineasPorMitad(pantalla)
+  const total = Math.ceil((p.hasta - p.desde) / n)
+  if (total === 1) return () => ({ visible: 1 })
+  const grupo = Math.floor((actual - p.desde) / n)
+  const inicio = p.desde + grupo * n
+  // La anterior puede acabar un poco después de que empiece esta.
+  const giro = grupo === 0 ? -Infinity : Math.max(lineas[inicio]!.inicio_ms, finesMax[inicio - 1]!)
+  const dur = luzMs === 0 ? 0 : DURACION_CAMBIO_MS.mitades
+  const x = dur === 0 ? (t >= giro ? 1 : 0) : Math.max(0, Math.min(1, (t - giro) / dur))
+  return (orden) => {
+    const g = Math.floor(orden / n)
+    const lado = (g % 2) as 0 | 1
+    if (g === grupo) return { visible: 1, lado }
+    // En la última, la ya cantada no tiene quien la releve: se queda.
+    if (g === grupo - 1)
+      return { visible: grupo === total - 1 ? 1 : 1 - curvaLuz(x / MITAD_GIRO), lado }
+    if (g === grupo + 1) return { visible: curvaLuz((x - MITAD_GIRO) / (1 - MITAD_GIRO)), lado }
+    return { visible: 0, lado }
+  }
 }
 
 export function fotogramaEn(
@@ -507,7 +552,7 @@ export function fotogramaEn(
       indice.luzMs === 0 ? (t >= desde ? 1 : 0) : curvaLuz((t - desde) / indice.luzMs)
     return Math.min(rampa(enciende), 1 - rampa(apaga))
   }
-  const enEstrofa = transicion === 'estrofa' && !ctx.subidaAlSalir
+  const enEstrofa = esPorPaginas(transicion) && !ctx.subidaAlSalir
 
   const corte = destino.a >= 0 ? indice.cortes[destino.a]! : 0
   const retiroDe = (e: number) => {
@@ -712,8 +757,24 @@ export function fotogramaEstatico(
   const mitad = (actual ? (palabrasVisibles(actual)?.length ?? 0) : 0) * medio
   const pasadas = pasadasEfectivas(pantalla)
   const futuras = pantalla.lineas - 1 - pasadas
+  const porMitad = pantalla.transicion === 'mitades' ? lineasPorMitad(pantalla) : null
+  const frase =
+    esPorPaginas(pantalla.transicion) && !zona
+      ? paginaDe(todas, indice, porMitad ? Infinity : pantalla.lineas)
+      : null
+  // Por mitades: el grupo de la línea y el siguiente (o el anterior, si es el último).
+  const grupos = frase && porMitad ? Math.ceil((frase.hasta - frase.desde) / porMitad) : 1
+  const primero =
+    frase && porMitad
+      ? Math.max(0, Math.min(Math.floor((indice - frase.desde) / porMitad), grupos - 2))
+      : 0
   const pagina =
-    pantalla.transicion === 'estrofa' && !zona ? paginaDe(todas, indice, pantalla.lineas) : null
+    frase && porMitad
+      ? {
+          desde: frase.desde + primero * porMitad,
+          hasta: Math.min(frase.hasta, frase.desde + (primero + 2) * porMitad)
+        }
+      : frase
   const visibles: LineaEnPantalla[] = []
   for (
     let j = pagina ? pagina.desde : Math.max(0, indice - pasadas);
@@ -736,7 +797,14 @@ export function fotogramaEstatico(
       retirada: 1,
       ...(pagina && {
         luz: puesto === 0 ? 1 : 0,
-        pagina: { orden: j - pagina.desde, total: pagina.hasta - pagina.desde }
+        pagina: {
+          orden: j - pagina.desde,
+          total: pagina.hasta - pagina.desde,
+          ...(porMitad &&
+            grupos > 1 && {
+              mitad: ((primero + Math.floor((j - pagina.desde) / porMitad)) % 2) as 0 | 1
+            })
+        }
       }),
       ...(zona && {
         enfasis: zona.activa && puesto === 0 ? { opacidad: 1, insignia: 1, relleno: 1 } : EN_ESPERA

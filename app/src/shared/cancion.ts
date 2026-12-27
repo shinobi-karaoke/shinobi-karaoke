@@ -55,6 +55,8 @@ export const fuenteSchema = z.object({
   instrumental: z.literal(true).optional().catch(undefined),
   /** Karaoke que ya viene en video (ADR 0037): se ve `estilo.fondo_medio` tal cual, sin letra encima. */
   tal_cual: z.literal(true).optional().catch(undefined),
+  /** Karaoke de YouTube sin descargar (ADR 0042): su imagen y su sonido llegan en directo por `url`. */
+  directo: z.literal(true).optional().catch(undefined),
   /** Falta preparar su video, y para qué se quiere (ADR 0037); se borra al completar la fuente. */
   video_pendiente: z.enum(USOS_VIDEO).optional().catch(undefined),
   /**
@@ -246,7 +248,11 @@ export const esInstrumental = (cancion: Pick<Cancion, 'fuente'>): boolean =>
 export const esVideoTalCual = (cancion: Pick<Cancion, 'fuente' | 'estilo'>): boolean =>
   esInstrumental(cancion) &&
   cancion.fuente.tal_cual === true &&
-  cancion.estilo.fondo_medio?.tipo === 'video'
+  (esDirecta(cancion) || cancion.estilo.fondo_medio?.tipo === 'video')
+
+/** Se reproduce de YouTube sin tener nada en disco (ADR 0042). */
+export const esDirecta = (cancion: Pick<Cancion, 'fuente'>): boolean =>
+  cancion.fuente.directo === true && cancion.fuente.url !== null
 
 /** Rutas relativas de lo que suena al cantar; `null` si falta separar. `voz` es `null` sin voz separada. */
 export function pistasParaCantar(

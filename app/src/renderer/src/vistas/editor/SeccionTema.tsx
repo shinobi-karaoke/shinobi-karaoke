@@ -26,6 +26,8 @@ export interface AccionesTema {
   pasarADefinidos(): void
   editar(): void
   guardarEn(): void
+  /** Con estilo propio: escribe este aspecto en un tema que ya existe y se lo asigna a la canción. */
+  guardarEnTema(temaId: string): void
   descartar(): void
   guardarNuevo(): void
   usarNuevo(): void
@@ -300,6 +302,24 @@ export function SeccionTema({ control, inactivo }: { control: ControlTema; inact
           >
             {E.tema.guardarNuevo}
           </Boton>
+          {!vista.soloLectura && control.ofrecibles.length > 0 && (
+            <label className={estilos.guardarEnTema}>
+              {E.tema.guardarEnTema}
+              <select
+                value=""
+                onChange={(e) => {
+                  if (e.target.value) acciones.guardarEnTema(e.target.value)
+                }}
+              >
+                <option value="">{E.tema.elegirTema}</option>
+                {control.ofrecibles.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
       </>
     )

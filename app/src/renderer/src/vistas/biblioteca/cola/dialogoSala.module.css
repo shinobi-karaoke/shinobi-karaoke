@@ -63,3 +63,33 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.grupo {
+  display: grid;
+  gap: var(--e-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.grupo legend {
+  margin-bottom: var(--e-2);
+}
+
+.opcion {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--e-3);
+}
+
+.opcion input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 3px 0 0;
+  accent-color: var(--acento);
+}
+
+.opcion label {
+  display: block;
+}

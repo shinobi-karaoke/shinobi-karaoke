@@ -127,10 +127,12 @@ export function AppSecundaria({ api = window.shinobiReproductor, crearMotor }: P
         case 'pausar':
         case 'reanudar':
         case 'reiniciar':
+        case 'buscar':
           // El transporte de otra entrada no actúa.
           if (actual?.entrada.entradaId !== c.entradaId) return
           if (c.tipo === 'pausar') control.current?.pausar()
           else if (c.tipo === 'reanudar') control.current?.reanudar()
+          else if (c.tipo === 'buscar') control.current?.buscar(c.ms)
           else control.current?.reiniciar()
           break
         case 'transicion':
@@ -235,6 +237,7 @@ export function AppSecundaria({ api = window.shinobiReproductor, crearMotor }: P
             modalidad: activa.entrada.modalidad,
             sinVoz: activa.entrada.sinVoz,
             talCual: activa.entrada.talCual,
+            directa: activa.entrada.directa,
             lineasSinSincronizar: activa.entrada.lineasSinSincronizar
           }}
           origen="sesion"

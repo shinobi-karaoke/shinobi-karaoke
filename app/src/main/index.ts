@@ -59,7 +59,10 @@ import { ServicioTemas } from './temas'
 import { registrarIpc } from './ipc'
 import { IDS_ZOOM, plantillaMenu } from './menu'
 import { ESQUEMA_APP, ORIGEN_APP, servirRenderer } from './appProtocolo'
-import { ESQUEMA_MEDIOS, servirMedio } from './medios'
+import { ESQUEMA_MEDIOS, interpretarUrlDirecta, servirMedio } from './medios'
+import { ServicioDirecto } from './fuente/directo'
+import { esDirecta } from '../shared/cancion'
+import { resultadoResolverYoutubeSchema } from '../shared/protocolo'
 import { flush } from './persistencia'
 import {
   crearRegistroErroresRenderer,
@@ -160,6 +163,7 @@ export let servicioLote: ServicioLote | null = null
 
 /** Servicio de YouTube (0049); `null` con el módulo desactivado. */
 export let servicioYoutube: ServicioYoutube | null = null
+let servicioDirecto: ServicioDirecto | null = null
 
 /** Runtime de audio (0034/0036): gestor de instalación y fachada de la IPC. `null` si falla el arranque. */
 export let runtime: RuntimeReal | null = null
@@ -671,6 +675,22 @@ if (instanciaUnica)
             servicioBiblioteca?.indiceDuplicados().some((c) => c.youtubeId === id) ?? false,
           registrar: (nivel, mensaje) => registro.escribir(nivel, 'youtube', mensaje)
         })
+        servicioDirecto = new ServicioDirecto({
+          // Las pruebas sirven los videos desde este equipo; se ignora empaquetada.
+          ...(!app.isPackaged && process.env.SHINOBI_YTDLP_FALSO
+            ? { permitida: (u) => u.hostname === '127.0.0.1' }
+            : {}),
+          resolver: async (url) => {
+            try {
+              return resultadoResolverYoutubeSchema.parse(
+                await ejecutarYtdlp('resolver-youtube', { url })
+              )
+            } catch (e) {
+              registro.escribir('aviso', 'youtube', `no se pudo abrir en directo: ${String(e)}`)
+              throw e
+            }
+          }
+        })
       }
       // Reparación pendiente y comprobación semanal; la reparación toma el cerrojo antes que nadie.
       await iniciarMantenimientoYtdlp({
@@ -845,12 +865,26 @@ if (instanciaUnica)
       biblioteca.suscribir((e) => servicioAvisos?.alCambiarCancion(e))
     }
     const dirBiblioteca = join(rutaDatos(), 'biblioteca')
-    protocol.handle(ESQUEMA_MEDIOS, (peticion) =>
-      servirMedio(dirBiblioteca, peticion.url, peticion.method, peticion.headers.get('range'), {
+    protocol.handle(ESQUEMA_MEDIOS, (peticion) => {
+      const cors = {
         origenRenderer: origenRenderer(),
         origenPeticion: origenDePeticion(peticion.headers.get('origin'), peticion.referrer)
-      })
-    )
+      }
+      const rango = peticion.headers.get('range')
+      // Karaokes de YouTube sin descargar (ADR 0042): mismas rutas, leídas en directo.
+      const directa = interpretarUrlDirecta(peticion.url)
+      const cancion = directa && servicioBiblioteca?.obtener(directa.id)
+      if (directa && cancion && esDirecta(cancion) && servicioDirecto) {
+        const ajeno = cors.origenPeticion !== null && cors.origenPeticion !== cors.origenRenderer
+        return ajeno || !['GET', 'HEAD'].includes(peticion.method)
+          ? new Response(null, { status: 404 })
+          : servicioDirecto.servir(cancion.fuente.url!, directa.pista, peticion.method, rango, {
+              'Access-Control-Allow-Origin': cors.origenRenderer,
+              Vary: 'Origin'
+            })
+      }
+      return servirMedio(dirBiblioteca, peticion.url, peticion.method, rango, cors)
+    })
     // El renderer compilado (en empaquetado, dentro del asar: `getAppPath()`).
     const dirRenderer = join(app.getAppPath(), 'out', 'renderer')
     protocol.handle(ESQUEMA_APP, (peticion) =>
@@ -1032,6 +1066,13 @@ if (instanciaUnica)
         registrar: (nivel, mensaje) => registro.escribir(nivel, 'sesion', mensaje)
       })
       const sesionDeSala = servicioSesion
+      // Las dos siguientes de la cola se resuelven con antelación (ADR 0042).
+      sesionDeSala.suscribirCola((ids) => {
+        for (const id of ids.slice(0, 2)) {
+          const c = biblioteca.obtener(id)
+          if (c && esDirecta(c)) servicioDirecto?.preparar(c.fuente.url!)
+        }
+      })
       servicioSala = new ServicioSala({
         dirPagina: join(__dirname, '../renderer'),
         // Las pruebas no abren un puerto en la red (ni el aviso del cortafuegos); se ignora empaquetada.
@@ -1042,6 +1083,8 @@ if (instanciaUnica)
           aPrincipal(CANALES.eventos.salaCambio, e)
           sesionDeSala.salaCambiada()
         },
+        preferencias: () => config.obtener().sala,
+        recordar: (sala) => void config.actualizar({ sala }).catch(() => undefined),
         puerto: puertoDeSala(
           biblioteca,
           sesionDeSala,

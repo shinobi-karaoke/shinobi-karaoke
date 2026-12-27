@@ -28,7 +28,7 @@ import { InsigniaEstado } from '../../componentes/InsigniaEstado'
 import { MenuContextual, type ItemMenu } from '../../componentes/MenuContextual'
 import { mostrarToast } from '../../componentes/gestorToasts'
 import { useSesion } from '../../sesion/ProveedorSesion'
-import { BIB_COLA, BIB_VIDEO, EDI_BLOQUEO, SES } from '../../sesion/textos'
+import { BIB_COLA, BIB_VIDEO, EDI_BLOQUEO, SES, MANDO } from '../../sesion/textos'
 import { useAccionBloqueable } from '../../sesion/useAccionBloqueable'
 import { useCuentaAtras } from '../../trabajos/useCuentaAtras'
 import { abrirExportarPaquete } from './paquete/almacen'
@@ -60,6 +60,7 @@ export interface AccionesTarjeta {
   editarDatos(id: string): void
   cambiarPortada(id: string): void
   volverABorrador(id: string): void
+  descargarDirecta(id: string): void
   /** Relanza el paso con error o interrumpido sin salir de la Biblioteca (0070). */
   reintentar(id: string): void
   /** Cancela el trabajo vivo: en cola sin diálogo, en curso con el diálogo del paso. */
@@ -284,7 +285,14 @@ export function TarjetaCancion({
       etiqueta: BIB_COLA.menu.final,
       alSeleccionar: () => acciones.agregarAlFinal(id)
     })
-    if (resumen.talCual) {
+    if (resumen.directa) {
+      items.push({
+        id: 'descargarDirecta',
+        etiqueta: MANDO.descargar,
+        noDisponible: esActiva ? BIB_COLA.activaBloqueada : undefined,
+        alSeleccionar: () => acciones.descargarDirecta(id)
+      })
+    } else if (resumen.talCual) {
       items.push({
         id: 'ponerLetra',
         etiqueta: BIB_VIDEO.ponerLetra,
@@ -559,6 +567,11 @@ export function TarjetaCancion({
           <p className={`t-pequeno ${estilos.tema}`} title={tema.texto} data-linea-tema>
             <Icono icono={TriangleAlert} tamano={14} />
             <span>{tema.texto}</span>
+          </p>
+        )}
+        {resumen.directa && (
+          <p className={`t-pequeno ${estilos.lineaCola}`} data-sin-descargar>
+            {MANDO.sinDescargar}
           </p>
         )}
         {lineaCola && (

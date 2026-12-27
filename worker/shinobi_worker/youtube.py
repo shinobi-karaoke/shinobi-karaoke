@@ -183,6 +183,9 @@ class FuenteYoutube(Protocol):
     def info(self, url: str) -> dict[str, Any]:
         """Metadatos del vídeo sin descargar el audio (forma de `extract_info`)."""
 
+    def info_completa(self, url: str) -> dict[str, Any]:
+        """Como `info`, con las direcciones de todos los formatos."""
+
     def info_lista(self, url: str, max_entradas: int) -> dict[str, Any]:
         """Lista en modo plano (sin descargar ni consultar cada vídeo), forma de `extract_info`."""
 
@@ -260,6 +263,9 @@ class FuenteYoutubeReal:
             return self._info(url, extractor_args=_SOLO_DATOS)
         except ErrorWorker as e:
             protocolo.log("debug", f"Consulta rápida sin resultado: {e.codigo}")
+        return self._info(url)
+
+    def info_completa(self, url: str) -> dict[str, Any]:
         return self._info(url)
 
     def _info(self, url: str, **extra: Any) -> dict[str, Any]:
@@ -395,6 +401,9 @@ class FuenteYoutubeFalsa:
         id_video = self._id(url)
         self._contar(id_video)
         return self._leer(id_video)
+
+    def info_completa(self, url: str) -> dict[str, Any]:
+        return self.info(url)
 
     def _contar(self, id_video: str) -> None:
         """Si la prueba creó `llamadas-info.log`, apunta cada consulta de `info` (contador)."""

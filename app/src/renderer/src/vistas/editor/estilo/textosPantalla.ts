@@ -1,9 +1,16 @@
-import { zonasEfectivas, type Pantalla, type TransicionPantalla } from '@shared/pantalla'
+import {
+  esPorPaginas,
+  lineasPorMitad,
+  zonasEfectivas,
+  type Pantalla,
+  type TransicionPantalla
+} from '@shared/pantalla'
 
 /** Textos de «Letra en pantalla» (spec 06 · Feature 1, claves `edi.pantalla.*`). */
 const CAMBIO: Record<TransicionPantalla, string> = {
   desplazamiento: 'deslizar suave',
   estrofa: 'estrofa quieta',
+  mitades: 'estrofa por mitades',
   cascada: 'cascada',
   corriente: 'corriente'
 }
@@ -27,13 +34,22 @@ export const T_PANTALLA = {
       'Estrofa quieta',
       'Las líneas no se mueven: avanza el color y, al acabar, cambia la página.'
     ],
+    mitades: [
+      'Estrofa por mitades',
+      'Las líneas no se mueven: mientras cantas una mitad, la otra ya enseña lo que sigue.'
+    ],
     cascada: ['Cascada', 'Como «Deslizar suave», pero cada línea sigue a la de arriba.'],
     corriente: ['Corriente', 'La letra sube todo el tiempo y la luz pasa de una línea a otra.']
   } as Record<TransicionPantalla, [string, string]>,
-  pasadasEstrofa: 'Con «Estrofa quieta» se ve la página entera: «Líneas ya cantadas» no se aplica.',
+  pasadasEstrofa:
+    'Las líneas tienen un sitio fijo y lo cantado se queda a la vista: «Líneas ya cantadas» no se aplica.',
   /** `p` = ya cantadas que se ven de verdad. */
   resumen: (p: Pantalla, pasadas: number): string => {
     if (p.transicion === 'estrofa') return `Se ven páginas de hasta ${p.lineas} líneas.`
+    if (p.transicion === 'mitades') {
+      const n = lineasPorMitad(p)
+      return n === 1 ? 'Se ven dos líneas, de una en una.' : `Se ven dos grupos de ${n} líneas.`
+    }
     const futuras = p.lineas - 1 - pasadas
     const cantadas = pasadas === 0 ? '' : pasadas === 1 ? ', 1 ya cantada' : ', 2 ya cantadas'
     const siguientes = futuras === 1 ? 'la siguiente' : `las ${futuras} siguientes`
@@ -42,7 +58,7 @@ export const T_PANTALLA = {
   /** `voces`: la canción tiene reparto; el resumen añade « · en zonas» o « · en un bloque». */
   resumenCorto: (p: Pantalla, pasadas: number, voces = false): string => {
     const cantadas =
-      pasadas === 0 || p.transicion === 'estrofa'
+      pasadas === 0 || esPorPaginas(p.transicion)
         ? ''
         : pasadas === 1
           ? ' · 1 ya cantada'

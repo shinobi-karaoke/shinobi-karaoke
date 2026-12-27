@@ -250,6 +250,8 @@ export const E = {
     editandoCuerpo: (n: number): string =>
       `${TEMA.usos(n)} Los cambios se ven en esta vista previa y no se aplican hasta que los guardes.`,
     guardarEn: 'Guardar en el tema…',
+    guardarEnTema: 'Guardar en un tema que ya tienes',
+    elegirTema: 'Elige un tema…',
     descartar: 'Descartar cambios',
     guardarNuevo: 'Guardar como tema nuevo…',
     renombrar: 'Renombrar tema…',

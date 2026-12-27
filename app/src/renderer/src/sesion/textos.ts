@@ -266,6 +266,22 @@ export const COLA = {
 // --- Biblioteca: tarjetas y menús durante la sesión -------------------------
 
 /** Karaoke que ya viene en video (ADR 0037). */
+/** Panel de control de la fiesta (spec 12, 2026-12-27). */
+export const MANDO = {
+  posicion: (titulo: string) => `Posición de «${titulo}»`,
+  atras: 'Retroceder 10 segundos',
+  adelante: 'Avanzar 10 segundos',
+  volumen: 'Volumen',
+  voz: 'Voz guía',
+  silenciar: (que: string) => `Silenciar: ${que}`,
+  activar: (que: string) => `Activar el sonido: ${que}`,
+  ancho: 'Ancho del panel de la cola',
+  anchoAyuda: 'Arrastra para cambiar el ancho. Doble clic: ancho inicial.',
+  sinDescargar: 'Sin descargar',
+  descargar: 'Descargar',
+  descargando: 'Descargando el karaoke. Podrás cantarlo cuando termine.'
+} as const
+
 export const BIB_VIDEO = {
   ponerLetra: 'Ponerle mi letra…',
   dialogo: '¿Ponerle tu letra?',
