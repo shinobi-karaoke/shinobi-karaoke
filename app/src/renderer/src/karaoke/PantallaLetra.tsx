@@ -26,7 +26,7 @@ import { suelosDeOpacidad, sueloDeContraste, textoSobre } from './contraste'
 import { CapaFondo } from './CapaFondo'
 import { colorDeLinea, colorDeTextoListo, fondoCss, fondoCssEn, variablesEstilo } from './estiloCss'
 import { disponerBloque } from './pantalla'
-import { type FotogramaLetra, type LineaEnPantalla, type LineaRender } from './render'
+import type { FotogramaLetra, LineaRender } from './render'
 import { useMovimientoReducido } from './useMovimientoReducido'
 import {
   fotogramasDeZonas,
@@ -88,9 +88,8 @@ type MedicionBarrido = { capa: HTMLElement; cajas: DOMRectReadOnly[]; margen: nu
 
 /** Separación (0,12) y grosor (0,07) del subrayado, en em: lo que el recorte debe dejar por debajo. */
 const MARGEN_SUBRAYADO_EM = 0.19
-type Rol = 'unica' | 'saliente' | 'entrante'
 
-const claveNodo = (zona: string, id: string, rol: Rol): string => `${zona}:${id}:${rol}`
+const claveNodo = (zona: string, id: string): string => `${zona}:${id}`
 const claveIndicador = (zona: string, cual: 'barra' | 'cuenta' | 'puntos' | 'fila'): string =>
   `${zona}#${cual}`
 
@@ -206,9 +205,6 @@ function Insignia({ valor }: { valor: InicialParte }) {
   )
 }
 
-const copiasDe = (f: FotogramaLetra, l: LineaEnPantalla): Rol[] =>
-  f.cambio?.tipo === 'fundido' && l.desde !== l.hacia ? ['saliente', 'entrante'] : ['unica']
-
 /**
  * Lo que obliga a React a volver a renderizar: el conjunto de nodos y los indicadores. Todo lo
  * demás (posición, escala, opacidad, barrido) se escribe por fotograma sin pasar por React.
@@ -217,12 +213,8 @@ function claveDe(fotogramas: readonly FotogramaLetra[]): string {
   return fotogramas
     .map((f) => {
       if (f.titulo) return 'titulo'
-      const copias = f.lineas
-        .filter((l) => copiasDe(f, l).length > 1)
-        .map((l) => l.id)
-        .join(',')
       const e = f.espera
-      return `${f.claveLineas}~${copias}|${e ? `${e.clave}:${e.puntos}:${e.cuenta}:${e.barra}` : ''}`
+      return `${f.claveLineas}|${e ? `${e.clave}:${e.puntos}:${e.cuenta}:${e.barra}` : ''}`
     })
     .join('/')
 }
@@ -380,7 +372,7 @@ export function PantallaLetra({
         const porId = new Map(f.lineas.map((l) => [l.id, l]))
         for (const disp of bloque.lineas) {
           for (const copia of disp.copias) {
-            const nodo = escribir(claveNodo(zona.id, disp.id, copia.rol), {
+            const nodo = escribir(claveNodo(zona.id, disp.id), {
               '--k-y': `${copia.centroY}px`,
               '--k-escala': String(copia.escala),
               '--k-opacidad': String(copia.dibujar ? copia.opacidad : 0),
@@ -702,60 +694,55 @@ export function PantallaLetra({
           return (
             <Fragment key={zona.id}>
               {indicadores}
-              {f.lineas.flatMap((linea) =>
-                copiasDe(f, linea).map((rol) => {
-                  const clave = claveNodo(zona.id, linea.id, rol)
-                  const original = lineasPorId.get(linea.id)
-                  const marca = reparto?.insignias.get(linea.id)
-                  const colorParte = colorDeLinea(linea, estilo, reparto?.partes)
-                  const colorTexto = barrido
-                    ? undefined
-                    : colorDeTextoListo(linea, estilo, reparto?.partes, variosCant)
-                  const texto = (
-                    <TextoLinea
-                      texto={linea.texto}
-                      palabras={
-                        (original && palabrasVisibles(original)?.map((p) => p.texto)) || null
-                      }
-                      barrido={barrido}
-                      parentesis={reparto?.parentesis.has(linea.id)}
-                    />
-                  )
-                  const contenido = estilo.letra.lectura ? (
-                    <span className={estilos.caja}>{texto}</span>
-                  ) : (
-                    texto
-                  )
-                  return (
-                    <div
-                      key={clave}
-                      ref={registrar(clave)}
-                      data-linea={linea.id}
-                      data-zona={zona.id}
-                      data-copia={rol}
-                      className={marca ? `${estilos.linea} ${estilos.conInsignia}` : estilos.linea}
-                      style={
-                        {
-                          '--k-resaltado-linea': colorParte,
-                          ...(marca && { '--k-sobre-insignia': textoSobre(colorParte) }),
-                          ...(colorTexto && { '--k-color-linea': colorTexto })
-                        } as CSSProperties
-                      }
-                    >
-                      {marca ? (
-                        <>
-                          <Insignia valor={marca} />
-                          <span className={estilos.textoLinea} data-texto="">
-                            {contenido}
-                          </span>
-                        </>
-                      ) : (
-                        contenido
-                      )}
-                    </div>
-                  )
-                })
-              )}
+              {f.lineas.map((linea) => {
+                const clave = claveNodo(zona.id, linea.id)
+                const original = lineasPorId.get(linea.id)
+                const marca = reparto?.insignias.get(linea.id)
+                const colorParte = colorDeLinea(linea, estilo, reparto?.partes)
+                const colorTexto = barrido
+                  ? undefined
+                  : colorDeTextoListo(linea, estilo, reparto?.partes, variosCant)
+                const texto = (
+                  <TextoLinea
+                    texto={linea.texto}
+                    palabras={(original && palabrasVisibles(original)?.map((p) => p.texto)) || null}
+                    barrido={barrido}
+                    parentesis={reparto?.parentesis.has(linea.id)}
+                  />
+                )
+                const contenido = estilo.letra.lectura ? (
+                  <span className={estilos.caja}>{texto}</span>
+                ) : (
+                  texto
+                )
+                return (
+                  <div
+                    key={clave}
+                    ref={registrar(clave)}
+                    data-linea={linea.id}
+                    data-zona={zona.id}
+                    className={marca ? `${estilos.linea} ${estilos.conInsignia}` : estilos.linea}
+                    style={
+                      {
+                        '--k-resaltado-linea': colorParte,
+                        ...(marca && { '--k-sobre-insignia': textoSobre(colorParte) }),
+                        ...(colorTexto && { '--k-color-linea': colorTexto })
+                      } as CSSProperties
+                    }
+                  >
+                    {marca ? (
+                      <>
+                        <Insignia valor={marca} />
+                        <span className={estilos.textoLinea} data-texto="">
+                          {contenido}
+                        </span>
+                      </>
+                    ) : (
+                      contenido
+                    )}
+                  </div>
+                )
+              })}
             </Fragment>
           )
         })

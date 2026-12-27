@@ -7,8 +7,8 @@ import type { AparienciaEditor } from '../estado'
 import { pantallaVisible } from './pantallaEfectiva'
 import { useControlPantalla } from './usePantalla'
 
-const propia: Pantalla = { lineas: 3, pasadas: 0, transicion: 'fundido' }
-const delTema: Pantalla = { lineas: 7, pasadas: 2, transicion: 'ninguna' }
+const propia: Pantalla = { lineas: 3, pasadas: 0, transicion: 'cascada' }
+const delTema: Pantalla = { lineas: 7, pasadas: 2, transicion: 'estrofa' }
 const vista = (estado: VistaTema['estado']): VistaTema =>
   ({ estado, procedencia: 'cancion', temaNombre: 'Neón' }) as VistaTema
 const ap = (modo: 'propio' | 'tema', reemplazo?: Pantalla): AparienciaEditor => ({

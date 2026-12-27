@@ -244,19 +244,20 @@ describe('modelo de puestos por tiempo (ADR 0022 §2)', () => {
       )
     )
 
-  it('relevo de 100 ms: un solo movimiento que empieza en el inicio de la segunda (R12)', () => {
+  it('relevo de 100 ms: un solo movimiento que se adelanta, pisando 120 ms de la anterior (R12)', () => {
     const l = cadena(3, 2100, 2000)
-    expect(puestos(fotogramaEn(l, 12_050, ctx()))).toMatchObject({ l0: [0, 0], l1: [1, 1] })
-    expect(fotogramaEn(l, 12_099, ctx()).cambio).toBeNull()
-    const medio = fotogramaEn(l, 12_100 + 175, ctx())
+    expect(puestos(fotogramaEn(l, 11_870, ctx()))).toMatchObject({ l0: [0, 0], l1: [1, 1] })
+    expect(fotogramaEn(l, 11_879, ctx()).cambio).toBeNull()
+    const medio = fotogramaEn(l, 11_880 + 325, ctx())
     expect(medio.cambio).toMatchObject({
       tipo: 'desplazamiento',
-      inicioMs: 12_100,
-      duracionMs: 350
+      inicioMs: 11_880,
+      duracionMs: 650
     })
-    expect(medio.cambio!.avance).toBeCloseTo(0.875)
+    // Arranca y frena despacio: a mitad de tiempo, a mitad de camino.
+    expect(medio.cambio!.avance).toBeCloseTo(0.5)
     expect(puestos(medio)).toMatchObject({ l0: [0, -1], l1: [1, 0], l2: [2, 1] })
-    expect(puestos(fotogramaEn(l, 12_100 + 350, ctx()))).toMatchObject({ l0: [-1, -1], l1: [0, 0] })
+    expect(puestos(fotogramaEn(l, 11_880 + 650, ctx()))).toMatchObject({ l0: [-1, -1], l1: [0, 0] })
   })
 
   it('hueco de 1,3 s: sale en su fin, deja libre el puesto 0 y la siguiente entra en su inicio (R12)', () => {
@@ -282,7 +283,7 @@ describe('modelo de puestos por tiempo (ADR 0022 §2)', () => {
       linea('a', 'Uno', 1000, { fin_ms: 3000 }),
       linea('b', 'Dos', 3500, { fin_ms: 5000 }),
       linea('c', 'Tres', 13_000, { fin_ms: 15_000 }),
-      linea('d', 'Cuatro', 15_500, { fin_ms: 17_000 })
+      linea('d', 'Cuatro', 16_500, { fin_ms: 18_000 })
     ])
     const c = ctx({ lineas: 6, pasadas: 2 })
     const en = (ms: number) => fotogramaEn(l, ms, c)
@@ -291,28 +292,27 @@ describe('modelo de puestos por tiempo (ADR 0022 §2)', () => {
     expect(en(5000 + 2400).lineas.map((x) => x.id)).toEqual(['c', 'd'])
     expect(en(13_000 + 1000).lineas.map((x) => x.id)).toEqual(['c', 'd'])
     // c sale: es la única ya cantada aunque P = 2.
-    const tras = puestos(en(15_000 + 400))
+    const tras = puestos(en(15_000 + 700))
     expect(tras).toMatchObject({ c: [-1, -1], d: [1, 1] })
     expect(Object.keys(tras)).not.toContain('b')
-    expect(en(17_000 + 2400).lineas).toEqual([])
+    expect(en(18_000 + 2400).lineas).toEqual([])
   })
 
-  it('duraciones: 0,27 s entra en 162 ms; 0,15 s y 15 ms cambian al instante (R13)', () => {
+  it('duraciones: a una línea corta le ayuda el anticipo; con la cuenta en pantalla no lo hay (R13)', () => {
     const l = letra([
       linea('a', 'Uno', 1000, { fin_ms: 3000 }),
       linea('b', 'Dos', 5000, { fin_ms: 5270 }),
       linea('c', 'Tres', 8000, { fin_ms: 8150 }),
       linea('d', 'Cuatro', 11_000, { fin_ms: 11_015 })
     ])
-    expect(fotogramaEn(l, 5100, ctx()).cambio?.duracionMs).toBe(162)
-    expect(fotogramaEn(l, 8000, ctx()).cambio).toBeNull()
-    expect(puestos(fotogramaEn(l, 8000, ctx()))).toMatchObject({ c: [0, 0] })
-    expect(fotogramaEn(l, 11_000, ctx()).cambio).toBeNull()
-    expect(fotogramaEn(l, 5100, ctx({ transicion: 'fundido' })).cambio).toMatchObject({
-      tipo: 'fundido',
-      duracionMs: 162
-    })
-    expect(fotogramaEn(l, 5100, ctx({ transicion: 'ninguna' })).cambio).toBeNull()
+    expect(fotogramaEn(l, 5100, ctx()).cambio?.duracionMs).toBe(450 + 162)
+    expect(fotogramaEn(l, 8000, ctx()).cambio?.duracionMs).toBe(450 + 90)
+    const conCuenta = { ...ctx(), espera: { ...ESPERA_LEGADA, cuenta: true, umbral_ms: 1000 } }
+    expect(fotogramaEn(l, 4900, conCuenta).cambio).toBeNull()
+    expect(fotogramaEn(l, 5100, conCuenta).cambio?.duracionMs).toBe(162)
+    // 90 ms no se ven: cambia al instante.
+    expect(fotogramaEn(l, 8000, conCuenta).cambio).toBeNull()
+    expect(puestos(fotogramaEn(l, 8000, conCuenta))).toMatchObject({ c: [0, 0] })
   })
 
   it('diez líneas de 0,3 s a 60 FPS no dan saltos mayores que la curva (R13)', () => {
@@ -363,9 +363,9 @@ describe('modelo de puestos por tiempo (ADR 0022 §2)', () => {
     }
   })
 
-  it('con 2 líneas y «Sin animación» coincide con 0.2.1 (R2) y respeta las pasadas efectivas (R7)', () => {
+  it('con 2 líneas y movimiento reducido coincide con 0.2.1 (R2) y respeta las pasadas efectivas (R7)', () => {
     const l = cadena(6, 3000, 2800)
-    const dos = fotogramaEn(l, 14_000, ctx({ lineas: 2, transicion: 'ninguna' }))
+    const dos = fotogramaEn(l, 14_000, ctx({ lineas: 2 }, 'reducido'))
     expect(puestos(dos)).toEqual({ l1: [0, 0], l2: [1, 1] })
     expect(dos.actual?.id).toBe('l1')
     expect(dos.siguiente?.id).toBe('l2')
@@ -409,19 +409,71 @@ describe('modelo de puestos por tiempo (ADR 0022 §2)', () => {
     ])
   })
 
+  it('«Cascada»: las de abajo van detrás de las de arriba, y todas llegan', () => {
+    const l = cadena(5, 2100, 2000)
+    const en = (ms: number) => fotogramaEn(l, ms, ctx({ transicion: 'cascada' })).lineas
+    const avances = en(11_880 + 300).map((x) => x.avance)
+    expect(avances).toEqual([...avances].sort((a, b) => b - a))
+    expect(new Set(avances).size).toBeGreaterThan(2)
+    expect(en(11_880 + 800).every((x) => x.avance === 1)).toBe(true)
+  })
+
+  it('«Corriente»: sube sin parar en un relevo y la luz solo la tiene la que suena', () => {
+    const l = cadena(4, 2100, 2000)
+    const en = (ms: number) => {
+      const x = fotogramaEn(l, ms, ctx({ transicion: 'corriente' })).lineas.find(
+        (y) => y.id === 'l1'
+      )!
+      return { sitio: x.desde + (x.hacia - x.desde) * x.avance, luz: x.luz }
+    }
+    let previo = en(12_100).sitio
+    for (let ms = 12_150; ms < 16_000; ms += 50) {
+      const { sitio } = en(ms)
+      expect(previo - sitio, `t=${ms}`).toBeGreaterThan(0)
+      expect(previo - sitio, `t=${ms}`).toBeLessThan(0.05)
+      previo = sitio
+    }
+    expect(en(13_000).luz).toBe(1)
+    expect(en(15_000).luz).toBe(0)
+  })
+
+  it('«Estrofa quieta»: páginas de N que no se mezclan ni cruzan un hueco largo', () => {
+    const l = letra([
+      linea('a', 'Uno', 1000, { fin_ms: 3000 }),
+      linea('b', 'Dos', 3100, { fin_ms: 5000 }),
+      linea('c', 'Tres', 5100, { fin_ms: 7000 }),
+      linea('d', 'Cuatro', 7100, { fin_ms: 9000 }),
+      linea('e', 'Cinco', 15_000, { fin_ms: 17_000 })
+    ])
+    const c = ctx({ transicion: 'estrofa', lineas: 3 })
+    const ids = (ms: number) => fotogramaEn(l, ms, c).lineas.map((x) => x.id)
+    expect(ids(2000)).toEqual(['a', 'b', 'c'])
+    expect(ids(6800)).toEqual(['a', 'b', 'c'])
+    expect(ids(7300)).toEqual(['d'])
+    expect(ids(12_000)).toEqual(['e'])
+    for (let ms = 0; ms < 22_000; ms += 20) {
+      const lineas = fotogramaEn(l, ms, c).lineas
+      expect(new Set(lineas.map((x) => x.pagina!.total)).size).toBeLessThanOrEqual(1)
+      expect(lineas.length, `t=${ms}`).toBe(lineas[0]?.pagina?.total ?? 0)
+    }
+    expect(
+      fotogramaEstatico(l, 'd', { lineas: 3, pasadas: 1, transicion: 'estrofa' }).claveLineas
+    ).toBe('d')
+  })
+
   it('las líneas sin inicio no ocupan puesto y la espera aparece con la salida (R20)', () => {
     const l = letra([
       linea('a', 'Uno', 1000, { fin_ms: 3000 }),
       linea('x', 'Sin marcar', null),
       linea('b', 'Dos', 9000, { fin_ms: 11_000 })
     ])
-    const f = fotogramaEn(l, 3000 + 175, {
+    const f = fotogramaEn(l, 3000 + 325, {
       ...ctx(),
       espera: { ...ESPERA_LEGADA, barra: true, umbral_ms: 1000 }
     })
     expect(f.lineas.map((x) => x.id)).toEqual(['a', 'b'])
     expect(f.espera).not.toBeNull()
-    expect(f.esperaAparicion).toBeCloseTo(0.875)
+    expect(f.esperaAparicion).toBeCloseTo(0.5)
   })
 
   it('fotogramaEstatico pone la seleccionada en el puesto 0 a medio barrer', () => {

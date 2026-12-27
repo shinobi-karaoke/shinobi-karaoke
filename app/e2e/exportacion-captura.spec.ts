@@ -99,6 +99,7 @@ for (const [ancho, alto] of [
     const app = await electron.launch({ args: ['.'], cwd: process.cwd(), env })
     const estilo = estiloPredeterminado()
     estilo.fondo = { tipo: 'solido', color: '#FF0000' }
+    estilo.oscurecer = 0
     const instantanea = instantaneaDePrueba({ estilo })
     try {
       const principal = await app.firstWindow()

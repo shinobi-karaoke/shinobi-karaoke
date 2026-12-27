@@ -178,7 +178,7 @@ describe('zonas por parte', () => {
 
   it('cada línea se dibuja en su zona: el coro arriba y cada cantante debajo, sin moverse de sitio', () => {
     // clientHeight 720: coro y cantantes dentro del 12 %–86 %.
-    const a = dibujar(5600)
+    const a = dibujar(5700)
     const b = dibujar(9000)
     const c1 = zona(a, 'c1', 'd3')
     const c2 = zona(a, 'c2', 'd2')

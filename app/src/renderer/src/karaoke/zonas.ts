@@ -138,7 +138,13 @@ export function zonasDeLetra(
 /** La pantalla que ven las zonas por parte: `N = lineas visibles` y `P = 0` («Líneas a la vez» y «ya cantadas» no se aplican). */
 export function pantallaDeZona(pantalla: Pantalla, zona: ZonaLetra): Pantalla {
   if (zona.modo === 'bloque') return pantalla
-  return { ...pantalla, lineas: zona.lineasVisibles, pasadas: 0 }
+  return {
+    ...pantalla,
+    lineas: zona.lineasVisibles,
+    pasadas: 0,
+    // En una zona solo caben la línea en curso y la siguiente: sin página ni corriente.
+    transicion: pantalla.transicion === 'cascada' ? 'cascada' : 'desplazamiento'
+  }
 }
 
 /**

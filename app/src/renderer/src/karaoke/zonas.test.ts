@@ -158,7 +158,7 @@ describe('fotogramas por zona', () => {
   }
 
   it('C1-R3: mientras canta Luis su zona está al 100 % y la de Ana espera su próxima atenuada', () => {
-    const f = en(5600)
+    const f = en(5700)
     expect(f.c2!.opacidadZona).toBe(1)
     expect(f.c1!.opacidadZona).toBe(ZONA_OPACIDAD_INACTIVA)
     expect(f.c2!.lineas.find((l) => l.desde === 0)!.id).toBe('d2')
