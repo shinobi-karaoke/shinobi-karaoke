@@ -141,6 +141,24 @@ export function vaciar(cola: EstadoCola, args: { contexto: boolean }): EstadoCol
   return { ...cola, pendientes: [], contexto: args.contexto ? null : cola.contexto }
 }
 
+/** Quién canta una pendiente o la que suena; vacío lo quita. */
+export function ponerCanta(cola: EstadoCola, entradaId: string, canta: string): EstadoCola {
+  const poner = (e: EntradaIpc): EntradaIpc => {
+    if (e.entradaId !== entradaId) return e
+    const copia = { ...e }
+    delete copia.canta
+    return canta ? { ...copia, canta } : copia
+  }
+  if (![cola.activa, ...cola.pendientes].some((e) => e?.entradaId === entradaId)) {
+    throw new ErrorCola('ENTRADA_NO_ENCONTRADA', 'La entrada no está en la cola.')
+  }
+  return {
+    ...cola,
+    activa: cola.activa && poner(cola.activa),
+    pendientes: cola.pendientes.map(poner)
+  }
+}
+
 /** Marca la disponibilidad de las pendientes de una canción (`ok` la restablece). */
 export function marcarDisponibilidad(
   cola: EstadoCola,

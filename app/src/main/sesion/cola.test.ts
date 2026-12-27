@@ -222,3 +222,18 @@ describe('cola: biblioteca', () => {
     expect(soloAct.activa?.titulo).toBe('N')
   })
 })
+
+describe('ponerCanta', () => {
+  it('cambia y quita el nombre de una pendiente y de la que suena', () => {
+    const cola = conPendientes(1, 2)
+    const id = cola.pendientes[1]!.entradaId
+    const con = Cola.ponerCanta(cola, id, 'Ana')
+    expect(con.pendientes.map((p) => p.canta)).toEqual([undefined, 'Ana'])
+    expect(Cola.ponerCanta(con, id, '').pendientes[1]).toEqual(cola.pendientes[1])
+    const sonando: EstadoCola = { ...con, activa: con.pendientes[1]!, pendientes: [] }
+    expect(Cola.ponerCanta(sonando, id, 'Luis').activa?.canta).toBe('Luis')
+  })
+  it('una entrada que ya no está se rechaza', () => {
+    expect(() => Cola.ponerCanta(conPendientes(1), 'otra', 'Ana')).toThrow(ErrorCola)
+  })
+})

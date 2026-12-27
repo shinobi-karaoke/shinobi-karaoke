@@ -150,6 +150,35 @@ test('un karaoke pedido se reproduce en directo, sin guardar nada, y se maneja d
     await v.getByRole('button', { name: 'Pausa', exact: true }).click()
     await expect.poll(enMarcha).toBe(false)
 
+    // Quién canta se cambia desde el panel y sale en la otra pantalla; el QR, unos segundos.
+    await v
+      .getByRole('button', { name: `Más acciones de «${titulo}»` })
+      .last()
+      .click()
+    await v.getByRole('menuitem', { name: 'Quién canta…' }).click()
+    await v.getByLabel('Nombre', { exact: true }).fill('Ana y Luis')
+    await v.getByRole('button', { name: 'Guardar', exact: true }).click()
+    await expect(escenario.getByTestId('rotulo-canta')).toHaveText('Canta: Ana y Luis')
+    await v.getByRole('button', { name: 'Mostrar el QR en pantalla' }).click()
+    await expect(escenario.getByTestId('tarjeta-sala')).toBeVisible()
+    await escenario.waitForTimeout(700)
+    // Encima de todo, no solo presentes: `toBeVisible` no ve lo que los tapa.
+    const tapados = await escenario.evaluate(() =>
+      ['rotulo-canta', 'tarjeta-sala'].filter((id) => {
+        const e = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!
+        const capa = e.parentElement!
+        capa.style.pointerEvents = 'auto'
+        const c = e.getBoundingClientRect()
+        const arriba = document.elementFromPoint(c.x + c.width / 2, c.y + c.height / 2)
+        capa.style.pointerEvents = ''
+        return !e.contains(arriba)
+      })
+    )
+    expect(tapados).toEqual([])
+    await escenario.screenshot({ path: test.info().outputPath('sobre.png') })
+    await v.getByRole('button', { name: 'Quitar el QR' }).click()
+    await expect(escenario.getByTestId('tarjeta-sala')).toHaveCount(0)
+
     // El volumen de la otra pantalla y el ancho del panel se recuerdan.
     await v.getByRole('button', { name: 'Silenciar: Volumen' }).click()
     const panel = v.locator('#panel-cola')

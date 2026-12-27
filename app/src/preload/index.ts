@@ -96,7 +96,9 @@ const api: ApiShinobi = {
     cancelarCierre: () => invocar(CANALES.sesion.cancelarCierre)
   },
   cola: {
-    agregar: (cancionId, donde) => invocar(CANALES.cola.agregar, { cancionId, donde }),
+    agregar: (cancionId, donde, canta) =>
+      invocar(CANALES.cola.agregar, { cancionId, donde, ...(canta ? { canta } : {}) }),
+    canta: (entradaId, canta) => invocar(CANALES.cola.canta, { entradaId, canta }),
     mover: (entradaId, antesDe) => invocar(CANALES.cola.mover, { entradaId, antesDe }),
     quitar: (entradaId) => invocar(CANALES.cola.quitar, { entradaId }),
     agregarVarias: (ids) => invocar(CANALES.cola.agregarVarias, { ids }),
@@ -178,6 +180,7 @@ const api: ApiShinobi = {
     configurar: (ajustes) => invocar(CANALES.sala.configurar, ajustes),
     resolver: (id, aprobar) => invocar(CANALES.sala.resolver, { id, aprobar }),
     expulsar: (id) => invocar(CANALES.sala.expulsar, id),
+    mostrarQr: (ver) => invocar(CANALES.sala.mostrarQr, ver),
     alCambiar: (cb) => suscribir(CANALES.eventos.salaCambio, cb)
   },
   fondos: {

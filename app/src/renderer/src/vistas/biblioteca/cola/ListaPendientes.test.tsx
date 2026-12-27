@@ -172,6 +172,7 @@ describe('ListaPendientes · reordenar (S5)', () => {
     expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
       'Bajar',
       'Mover al final',
+      'Quién canta…',
       'Agregar otra vez al final',
       'Quitar de la cola'
     ])
@@ -180,12 +181,13 @@ describe('ListaPendientes · reordenar (S5)', () => {
     expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
       'Reproducir a continuación',
       'Subir',
+      'Quién canta…',
       'Agregar otra vez al final',
       'Quitar de la cola'
     ])
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
     abrir(3)
-    expect(screen.getAllByRole('menuitem')).toHaveLength(6)
+    expect(screen.getAllByRole('menuitem')).toHaveLength(7)
   })
 
   it('el ⋯ da la misma llamada que el teclado', async () => {
@@ -430,5 +432,27 @@ describe('ListaPendientes · vaciar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Vaciar las pendientes…' }))
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
     expect(api.llamadas.filter((l) => l[0] === 'cola.vaciar')).toEqual([])
+  })
+})
+
+describe('ListaPendientes · quién canta', () => {
+  it('se escribe desde el menú y luego se ofrece como nombre reciente', async () => {
+    const api = await montar(inicial())
+    const abrir = async (n: number) => {
+      fireEvent.click(within(fila(n)).getByRole('button', { name: /^Más acciones/ }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Quién canta…' }))
+    }
+    await abrir(2)
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: '  Ana ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await abrir(3)
+    fireEvent.click(screen.getByRole('button', { name: 'Ana' }))
+    await waitFor(() =>
+      expect(api.llamadas.filter((l) => l[0] === 'cola.canta')).toEqual([
+        ['cola.canta', id(2), 'Ana'],
+        ['cola.canta', id(3), 'Ana']
+      ])
+    )
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

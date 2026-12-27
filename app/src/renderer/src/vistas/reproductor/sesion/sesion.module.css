@@ -224,3 +224,40 @@
   font-weight: 700;
   letter-spacing: 0.1em;
 }
+
+/* Sobre la canción: no recibe el ratón, que es de los controles. */
+.sobre {
+  position: fixed;
+  z-index: 46;
+  inset: 0;
+  container-type: size;
+  pointer-events: none;
+}
+.rotulo {
+  position: absolute;
+  top: max(56px, 8cqh);
+  left: max(24px, 3cqw);
+  max-width: 45cqw;
+  padding: 1.2cqh 2cqh;
+  overflow: hidden;
+  border-radius: 12px;
+  color: #fff;
+  background: rgb(0 0 0 / 70%);
+  font-size: max(20px, 3.6cqh);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: rotulo 8s both;
+}
+@keyframes rotulo {
+  0%,
+  100% {
+    visibility: hidden;
+    opacity: 0;
+  }
+  6%,
+  92% {
+    visibility: visible;
+    opacity: 1;
+  }
+}

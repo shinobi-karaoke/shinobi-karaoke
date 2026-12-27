@@ -210,6 +210,7 @@ export const COLA = {
     bajar: 'Bajar',
     alFinal: 'Mover al final',
     otraVez: 'Agregar otra vez al final',
+    canta: 'Quién canta…',
     quitar: 'Quitar de la cola'
   },
   vaciar: 'Vaciar…',
@@ -299,4 +300,15 @@ export const BIB_COLA = {
   dialogoEliminar: 'También se quitará de la cola.',
   dialogoBorrador:
     'Está en la cola: no se podrá reproducir hasta que la marques como lista otra vez.'
+} as const
+
+/** «¿Quién canta?» (docs/ux/12). */
+export const CANTA = {
+  titulo: (t: string): string => `¿Quién canta «${t}»?`,
+  nombre: 'Nombre',
+  ayuda: 'Sale en la otra pantalla antes de la canción y al empezar.',
+  sugerencias: 'Nombres recientes',
+  quitar: 'Quitar el nombre',
+  cancelar: 'Cancelar',
+  guardar: 'Guardar'
 } as const

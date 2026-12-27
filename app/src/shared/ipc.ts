@@ -71,6 +71,7 @@ import {
   abrirSesionSchema,
   agregarColaResSchema,
   agregarColaSchema,
+  cantaColaSchema,
   confirmarCierreSesionSchema,
   detenerTransicionSchema,
   empezarSesionSchema,
@@ -2011,6 +2012,7 @@ export const CONTRATO = {
   [CANALES.cola.agregar]: { args: z.tuple([agregarColaSchema]), res: agregarColaResSchema },
   [CANALES.cola.mover]: { args: z.tuple([moverColaSchema]), res: estadoSesionIpcSchema },
   [CANALES.cola.quitar]: { args: z.tuple([quitarColaSchema]), res: quitarColaResSchema },
+  [CANALES.cola.canta]: { args: z.tuple([cantaColaSchema]), res: estadoSesionIpcSchema },
   [CANALES.cola.vaciar]: { args: z.tuple([vaciarColaSchema]), res: estadoSesionIpcSchema },
   // --- Fase 6 (ADR 0019 §10) ---
   [CANALES.exportacion.perfiles]: { args: vacio, res: perfilesIpcSchema },
@@ -2183,6 +2185,7 @@ export const CONTRATO = {
     args: z.tuple([z.strictObject({ id: z.uuid(), aprobar: z.boolean() })]),
     res: z.void()
   },
+  [CANALES.sala.mostrarQr]: { args: z.tuple([z.boolean()]), res: z.void() },
   [CANALES.sala.expulsar]: { args: z.tuple([z.uuid()]), res: z.void() },
   [CANALES.fondos.elegir]: { args: vacio, res: medioElegidoSchema.nullable() },
   [CANALES.fondos.cancelar]: { args: vacio, res: z.void() },
@@ -2309,14 +2312,19 @@ export interface ApiShinobi {
     configurar(ajustes: AjustesSala): Promise<void>
     resolver(peticionId: string, aprobar: boolean): Promise<void>
     expulsar(invitadoId: string): Promise<void>
+    /** Enseña unos segundos (o quita) el QR sobre la canción, en la otra pantalla. */
+    mostrarQr(ver: boolean): Promise<void>
     alCambiar(cb: (estado: EstadoSala | null) => void): () => void
   }
   /** Cola de reproducción; las entradas se refieren por id (ADR 0017 §6). */
   cola: {
     agregar(
       cancionId: string,
-      donde: DondeAgregar
+      donde: DondeAgregar,
+      canta?: string
     ): Promise<{ estado: EstadoSesionIpc; entradaId: string }>
+    /** Quién canta una pendiente o la que suena; vacío, nadie en concreto. */
+    canta(entradaId: string, canta: string): Promise<EstadoSesionIpc>
     mover(entradaId: string, antesDe: string | null): Promise<EstadoSesionIpc>
     quitar(entradaId: string): Promise<{ estado: EstadoSesionIpc; antesDe: string | null }>
     vaciar(contexto: boolean): Promise<EstadoSesionIpc>

@@ -8,6 +8,7 @@ import {
   SkipForward,
   TriangleAlert
 } from 'lucide-react'
+import { useState } from 'react'
 import type { ResumenCancionIpc } from '@shared/ipc'
 import { AvisoEnLinea } from '../../../componentes/AvisoEnLinea'
 import { Boton } from '../../../componentes/Boton'
@@ -20,6 +21,7 @@ import { textoSincronia } from '../tarjeta'
 import { useAgregarACola } from '../useAgregarACola'
 import { SALA } from '../../../sala/textos'
 import estilos from './panelCola.module.css'
+import { DialogoCanta } from './DialogoCanta'
 import { BarraPosicion, MandoSonido } from './Mando'
 import { segundosRestantes, useAhora } from './tiempo'
 import { copiarDetalles } from '../../../soporte/detalles'
@@ -45,6 +47,7 @@ export function BloqueActiva({ canciones }: { canciones: readonly ResumenCancion
   const sesion = estado?.sesion ?? null
   const transicion = sesion?.transicion ?? null
   const ahora = useAhora(transicion !== null && !transicion.congelada)
+  const [deCanta, setDeCanta] = useState(false)
   if (!estado || !sesion) return null
 
   const pendientes = estado.pendientes
@@ -189,6 +192,11 @@ export function BloqueActiva({ canciones }: { canciones: readonly ResumenCancion
           etiqueta={`Más acciones de «${activa.titulo}»`}
           items={[
             {
+              id: 'canta',
+              etiqueta: COLA.menu.canta,
+              alSeleccionar: () => setDeCanta(true)
+            },
+            {
               id: 'otraVez',
               etiqueta: COLA.otraVez,
               alSeleccionar: () => void agregar(activa.cancionId, activa.titulo, 'final')
@@ -253,6 +261,7 @@ export function BloqueActiva({ canciones }: { canciones: readonly ResumenCancion
           />
         ))}
       </div>
+      {deCanta && <DialogoCanta entrada={activa} alCerrar={() => setDeCanta(false)} />}
       <MandoSonido sinVoz={cancion?.sinVoz === true} />
     </div>
   )

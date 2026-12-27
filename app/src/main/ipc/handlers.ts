@@ -245,6 +245,8 @@ export type SesionIpc = Pick<
   | 'agregar'
   | 'mover'
   | 'quitar'
+  | 'canta'
+  | 'mostrarSala'
   | 'vaciar'
 >
 
@@ -792,6 +794,7 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     [CANALES.sala.resolver]: envolver(CANALES.sala.resolver, ({ id, aprobar }) =>
       sala().resolver(id, aprobar)
     ),
+    [CANALES.sala.mostrarQr]: envolver(CANALES.sala.mostrarQr, (ver) => sesion().mostrarSala(ver)),
     [CANALES.sala.expulsar]: envolver(CANALES.sala.expulsar, (id) => sala().expulsar(id)),
     [CANALES.almacenamiento.estado]: envolver(CANALES.almacenamiento.estado, () =>
       almacenamiento().estado()
@@ -1143,12 +1146,13 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
       }
     ),
     [CANALES.cola.agregar]: envolver(CANALES.cola.agregar, (p) =>
-      sesion().agregar(p.cancionId, p.donde)
+      sesion().agregar(p.cancionId, p.donde, p.canta)
     ),
     [CANALES.cola.mover]: envolver(CANALES.cola.mover, (p) =>
       sesion().mover(p.entradaId, p.antesDe)
     ),
     [CANALES.cola.quitar]: envolver(CANALES.cola.quitar, (p) => sesion().quitar(p.entradaId)),
+    [CANALES.cola.canta]: envolver(CANALES.cola.canta, (p) => sesion().canta(p.entradaId, p.canta)),
     [CANALES.cola.vaciar]: envolver(CANALES.cola.vaciar, (p) => sesion().vaciar(p.contexto)),
     [CANALES.exportacion.perfiles]: envolverCtx(CANALES.exportacion.perfiles, (ctx) => {
       exigirRol(ctx, 'principal')

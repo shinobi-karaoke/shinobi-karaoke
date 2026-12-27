@@ -75,7 +75,8 @@ export const CANALES = {
     /** 0.2.2 (ADR 0026 §4): «A la cola» de varias canciones y su deshacer. */
     agregarVarias: 'cola:agregarVarias',
     quitarVarias: 'cola:quitarVarias',
-    vaciar: 'cola:vaciar'
+    vaciar: 'cola:vaciar',
+    canta: 'cola:canta'
   },
   /** Exportación de video (ADR 0019 §10). `inicial` y `listo` son solo de la ventana de exportación. */
   exportacion: {
@@ -245,7 +246,8 @@ export const CANALES = {
     cerrar: 'sala:cerrar',
     configurar: 'sala:configurar',
     resolver: 'sala:resolver',
-    expulsar: 'sala:expulsar'
+    expulsar: 'sala:expulsar',
+    mostrarQr: 'sala:mostrarQr'
   },
   /** Imagen o video de fondo (ADR 0036). */
   fondos: {
@@ -462,6 +464,7 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.cola.mover]: PRINCIPAL,
   [CANALES.cola.quitar]: PRINCIPAL,
   [CANALES.cola.vaciar]: PRINCIPAL,
+  [CANALES.cola.canta]: PRINCIPAL,
   [CANALES.biblioteca.valoresDatos]: PRINCIPAL,
   [CANALES.biblioteca.buscarEnLetra]: PRINCIPAL,
   [CANALES.biblioteca.guardarPortada]: PRINCIPAL,
@@ -512,6 +515,7 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.sala.configurar]: PRINCIPAL,
   [CANALES.sala.resolver]: PRINCIPAL,
   [CANALES.sala.expulsar]: PRINCIPAL,
+  [CANALES.sala.mostrarQr]: PRINCIPAL,
   [CANALES.almacenamiento.estado]: PRINCIPAL,
   [CANALES.almacenamiento.liberar]: PRINCIPAL,
   [CANALES.almacenamiento.detener]: PRINCIPAL,
