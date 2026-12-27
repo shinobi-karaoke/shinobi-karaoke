@@ -65,7 +65,7 @@ export function Marco({ bibliotecaVacia, children }: MarcoProps) {
       {conBarra && (
         <header className={estilos.barra} role="banner">
           <button type="button" className={estilos.logo} onClick={() => ir({ tipo: 'biblioteca' })}>
-            <Logo />
+            <Logo entrada />
           </button>
           <div ref={setCentro} className={estilos.contexto} />
           <div className={estilos.acciones}>

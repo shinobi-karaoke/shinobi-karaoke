@@ -1,10 +1,11 @@
 import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
-import { Check, Circle, LoaderCircle, X } from 'lucide-react'
+import { Check, Circle, X } from 'lucide-react'
 import { FORMATOS } from '@shared/exportacion'
 import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
 import { BarraProgreso } from '../../componentes/BarraProgreso'
 import { Boton } from '../../componentes/Boton'
 import { Dialogo } from '../../componentes/Dialogo'
+import { Shuriken } from '../../componentes/Shuriken'
 import { Icono } from '../../componentes/Icono'
 import { mostrarToast } from '../../componentes/gestorToasts'
 import estilosComponentes from '../../componentes/componentes.module.css'
@@ -37,7 +38,7 @@ interface Props {
 
 type EstadoSubpaso = 'pendiente' | 'curso' | 'hecho' | 'fallo'
 
-const ICONOS = { pendiente: Circle, curso: LoaderCircle, hecho: Check, fallo: X }
+const ICONOS = { pendiente: Circle, curso: Shuriken, hecho: Check, fallo: X }
 const CLASES = {
   pendiente: estilos.pendiente,
   curso: estilos.enCurso,

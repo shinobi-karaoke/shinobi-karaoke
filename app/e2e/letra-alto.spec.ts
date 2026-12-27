@@ -18,7 +18,10 @@ test('los botones de debajo de la letra siempre caben en la ventana', async () =
   try {
     const v = await app.firstWindow()
     await v.getByRole('button', { name: 'Editar «Canción lista»' }).click()
-    await v.getByRole('navigation').getByRole('button', { name: /^Paso \d, Letra/ }).click()
+    await v
+      .getByRole('navigation')
+      .getByRole('button', { name: /^Paso \d, Letra/ })
+      .click()
     const area = v.locator('textarea')
     await expect(area).toBeVisible()
     const altos: number[] = []

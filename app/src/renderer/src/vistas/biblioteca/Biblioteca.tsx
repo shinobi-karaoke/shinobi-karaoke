@@ -10,11 +10,12 @@ import {
   type ReactNode
 } from 'react'
 import { createPortal } from 'react-dom'
-import { ListMusic, Mic, MonitorUp, SquareCheck } from 'lucide-react'
+import { ListMusic, MonitorUp, SquareCheck } from 'lucide-react'
 import { vistaAlContinuar } from '@shared/derivados'
 import { extraDe } from '@shared/datosExtra'
 import type { ResumenCancionIpc } from '@shared/ipc'
 import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
+import { Shuriken } from '../../componentes/Shuriken'
 import { Boton } from '../../componentes/Boton'
 import { ControlSegmentado } from '../../componentes/ControlSegmentado'
 import { Icono } from '../../componentes/Icono'
@@ -119,7 +120,7 @@ function EstadoVacio() {
   const { ir } = useNavegacion()
   return (
     <div className={estilos.vacio}>
-      <Icono icono={Mic} tamano={64} className={estilos.vacioIcono} />
+      <Shuriken size={88} className={estilos.vacioIcono} />
       <h1 id="titulo-vista" className="t-display" tabIndex={-1} data-foco-inicial>
         Tu biblioteca está vacía
       </h1>

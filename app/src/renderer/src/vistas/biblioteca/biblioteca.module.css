@@ -81,6 +81,7 @@
 
 .portada {
   position: relative;
+  overflow: hidden;
   aspect-ratio: 21 / 9;
   background-size: cover;
   background-position: center;
@@ -322,7 +323,16 @@
   color: var(--texto-2);
 }
 .vacioIcono {
-  color: var(--texto-3);
+  color: var(--logo-rojo);
+}
+.marcaPortada {
+  position: absolute;
+  right: -8%;
+  bottom: -46%;
+  width: 40%;
+  height: auto;
+  opacity: 0.1;
+  pointer-events: none;
 }
 .vacio .formatos {
   color: var(--texto-3);
@@ -630,7 +640,7 @@
   width: 24px;
   height: 24px;
   margin: 0;
-  accent-color: var(--acento);
+  accent-color: var(--control);
   cursor: pointer;
 }
 
@@ -644,7 +654,7 @@
   width: 20px;
   height: 20px;
   margin: 0;
-  accent-color: var(--acento);
+  accent-color: var(--control);
   cursor: pointer;
 }
 

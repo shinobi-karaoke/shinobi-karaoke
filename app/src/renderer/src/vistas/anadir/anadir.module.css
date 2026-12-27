@@ -551,7 +551,7 @@
   width: 18px;
   height: 18px;
   margin: 2px 0 0;
-  accent-color: var(--acento);
+  accent-color: var(--control);
 }
 
 .tarjetaTipo > span {
@@ -572,7 +572,7 @@
   width: 18px;
   height: 18px;
   margin: 2px 0 0;
-  accent-color: var(--acento);
+  accent-color: var(--control);
 }
 
 .casillaTrato > span {
