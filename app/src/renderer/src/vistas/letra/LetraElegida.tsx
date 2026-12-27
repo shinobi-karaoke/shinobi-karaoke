@@ -39,6 +39,7 @@ import { usePicosBase } from './usePicosLetra'
 import { escribirDesfaseGuardado } from './escribirDesfase'
 import { copiarDetalles } from '../../soporte/detalles'
 import estilosComponentes from '../../componentes/componentes.module.css'
+import { useAltoLibre } from './useAltoLibre'
 import estilos from './letra.module.css'
 
 const URL_LRCLIB = 'https://lrclib.net'
@@ -120,6 +121,7 @@ export function LetraElegida({
   const [demasiadoLarga, setDemasiadoLarga] = useState(false)
   const limite = useRef(false)
   const refArea = useRef<HTMLTextAreaElement>(null)
+  useAltoLibre(refArea)
   const refTexto = useRef(texto)
   // Último texto que el main ya tiene (o está recibiendo); `refTexto` ≠ esto = cambios pendientes.
   const guardado = useRef(texto)
@@ -269,7 +271,7 @@ export function LetraElegida({
   const n = contarLineas(letra)
   const vacia = n === 0
   return (
-    <div className={estilos.elegida}>
+    <div className={estilos.elegida} data-vista-letra="">
       {vacia ? (
         <p>{T.vacia}</p>
       ) : (
