@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ActionDispatch 
 import { ESPERA_LEGADA, type Espera } from '@shared/espera'
 import type { Estilo } from '@shared/estilo'
 import type { Letra } from '@shared/letra'
-import type { ResumenCancionIpc } from '@shared/ipc'
 import type { VistaTema } from '../aparienciaVista'
 import { esperaEfectiva } from '../esperaEfectiva'
 import type { AccionEditor, AparienciaEditor } from '../estado'
@@ -12,7 +11,6 @@ import { T_ESPERA as T } from './textosEspera'
 
 interface OpcionesControl {
   vista: VistaTema
-  resumen: ResumenCancionIpc
   apariencia: AparienciaEditor
   /** Estilo visible: el propio (D2), el borrador (D3) o el del tema (D1, D4). */
   estilo: Estilo

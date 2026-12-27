@@ -52,6 +52,8 @@ export type Vista =
       /** Con `paso: 'editor'`: abre con la revisión guiada ya empezada (0.2.2 · feature 11). */
       revisar?: true
     }
+  /** Temas con letra de ejemplo (spec 11); `temaId`: el que se abre. */
+  | { tipo: 'estilos'; temaId?: string }
   /** `origen`: vista a la que regresa «Volver» y Esc; `seccion`: sección a la que se baja al abrir. */
   | { tipo: 'ajustes'; origen?: OrigenAjustes; seccion?: SeccionAjustes }
 
@@ -99,14 +101,15 @@ export function esVistaDeEdicion(vista: Vista): boolean {
 export const VISTAS_SIN_BARRA: readonly TipoVista[] = ['primer-arranque']
 
 /** Vistas desde las que Esc devuelve a la Biblioteca. */
-export const VISTAS_CON_ESC: readonly TipoVista[] = ['anadir', 'cancion', 'ajustes']
+export const VISTAS_CON_ESC: readonly TipoVista[] = ['anadir', 'cancion', 'ajustes', 'estilos']
 
 export const TITULOS_VISTA: Record<TipoVista, string> = {
   'primer-arranque': 'Primer arranque',
   biblioteca: 'Biblioteca',
   anadir: 'Añadir canción',
   cancion: 'Canción',
-  ajustes: 'Ajustes'
+  ajustes: 'Ajustes',
+  estilos: 'Estilos'
 }
 
 /** Clave estable de la vista (cambia al cambiar de vista, de canción o de paso). */

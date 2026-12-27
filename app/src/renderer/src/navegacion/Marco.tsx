@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Plus, Settings } from 'lucide-react'
+import { Palette, Plus, Settings } from 'lucide-react'
 import { Boton } from '../componentes/Boton'
 import { BotonIcono } from '../componentes/BotonIcono'
 import { Icono } from '../componentes/Icono'
@@ -72,6 +72,11 @@ export function Marco({ bibliotecaVacia, children }: MarcoProps) {
             <div ref={setHuecoAcciones} className={estilos.huecoAcciones} />
             <IndicadorSesion />
             <IndicadorActividad />
+            <BotonIcono
+              icono={Palette}
+              etiqueta="Estilos"
+              onClick={() => ir({ tipo: 'estilos' })}
+            />
             <span className={estilos.envoltorioAjustes}>
               <BotonIcono
                 icono={Settings}

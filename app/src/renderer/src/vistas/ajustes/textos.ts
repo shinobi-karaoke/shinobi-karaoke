@@ -84,6 +84,7 @@ export const AJT = {
   menu: {
     etiqueta: (tema: string): string => `Más acciones de «${tema}»`,
     usar: 'Usar como predeterminado',
+    aspecto: 'Editar aspecto',
     renombrar: 'Renombrar…',
     duplicar: 'Duplicar…',
     eliminar: 'Eliminar…'
@@ -92,11 +93,11 @@ export const AJT = {
   ariaFila: (tema: string, predet: boolean, usos: string, grupos: string | null): string =>
     [tema + (predet ? ', predeterminado' : ''), usos, grupos].filter(Boolean).join(', '),
   editarNota:
-    'Para cambiar el aspecto de un tema, abre una canción que lo use: Editor › Estilo › Editar tema.',
+    'El aspecto de tus temas se cambia en Estilos, con una letra de ejemplo, o desde el editor de una canción.',
+  abrirEstilos: 'Abrir Estilos',
   vacioPredet:
     'Las canciones nuevas usan el estilo incluido de Shinobi Karaoke hasta que crees un tema.',
-  vacioLista:
-    'Aún no tienes temas. Crea uno desde el editor de una canción: Estilo › Tema personalizado › Guardar como tema nuevo…',
+  vacioLista: 'Aún no tienes temas. Crea el primero en Estilos o desde el editor de una canción.',
   apartado:
     'No se pudieron leer tus temas y se empezó una lista nueva. El archivo dañado se guardó como «temas.json.danado» en la carpeta de datos. Las canciones que los usaban se ven con el aspecto guardado en cada una.',
   apartadoCarpeta: 'Abrir carpeta de datos',

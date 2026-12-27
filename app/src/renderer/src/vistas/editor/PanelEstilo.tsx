@@ -56,6 +56,8 @@ export interface PanelEstiloProps {
   subrayadoDelEquipo?: boolean
   /** Letra de la canción (reparto): «Colores de los cantantes» y sus avisos. Sin ella, no se muestran. */
   letra?: Pick<Letra, 'partes' | 'lineas'>
+  /** Vista Estilos: sin la sección «Tema» y con el pie apagado (y su motivo) si no hay cambios. */
+  sinCancion?: { sinCambios: string }
 }
 
 type OrigenColor = 'hex' | 'nativo' | 'sugerido'
@@ -183,17 +185,21 @@ function ResumenSoloLectura({
 }
 
 /** El pie de D3 es fijo mientras el panel mida >= 200 px de alto; por debajo, va al final. */
-function usePieEstatico(raiz: React.RefObject<HTMLDivElement | null>, activo: boolean): boolean {
+function usePieEstatico(
+  raiz: React.RefObject<HTMLDivElement | null>,
+  activo: boolean,
+  altoMinimo: number
+): boolean {
   const [estatico, setEstatico] = useState(false)
   useEffect(() => {
     const zona = raiz.current?.parentElement
     if (!activo || !zona || typeof ResizeObserver === 'undefined') return
-    const medir = () => setEstatico(zona.clientHeight > 0 && zona.clientHeight < 200)
+    const medir = () => setEstatico(zona.clientHeight > 0 && zona.clientHeight < altoMinimo)
     const o = new ResizeObserver(medir)
     o.observe(zona)
     medir()
     return () => o.disconnect()
-  }, [raiz, activo])
+  }, [raiz, activo, altoMinimo])
   return activo && estatico
 }
 
@@ -211,7 +217,8 @@ function PanelEstiloActivo({
   espera,
   pantalla,
   subrayadoDelEquipo = false,
-  letra: cancion
+  letra: cancion,
+  sinCancion
 }: PanelEstiloProps) {
   const id = useId()
   const idSubrayado = useId()
@@ -221,10 +228,11 @@ function PanelEstiloActivo({
   const raiz = useRef<HTMLDivElement>(null)
   const { vista } = tema
   const editable = vista.estado === 'd2' || vista.estado === 'd3'
-  const pieEstatico = usePieEstatico(raiz, vista.estado === 'd3')
+  const pieEstatico = usePieEstatico(raiz, vista.estado === 'd3', sinCancion ? 360 : 200)
   const puedeEditar = puedeEditarTema(vista)
   const ofreceEditar = ofreceEditarTema(vista)
   const { fondo, letra } = estilo
+  const sinCambios = tema.borradorModificado ? undefined : sinCancion?.sinCambios
   const [desplegado, setDesplegado] = useState(false)
   const visibles = useMemo(
     () => (cancion ? partesVisibles(cancion, desplegado).visibles : []),
@@ -311,7 +319,7 @@ function PanelEstiloActivo({
       inert={inactivo}
       aria-disabled={inactivo || undefined}
     >
-      <SeccionTema control={tema} inactivo={inactivo} />
+      {!sinCancion && <SeccionTema control={tema} inactivo={inactivo} />}
       {!editable && <ResumenSoloLectura estilo={estilo} cancion={cancion} />}
       {editable && (
         <>
@@ -605,10 +613,12 @@ function PanelEstiloActivo({
       </div>
       {vista.estado === 'd3' && (
         <div className={estilos.pie}>
-          <Boton variante="primario" onClick={tema.acciones.guardarEn}>
+          <Boton variante="primario" noDisponible={sinCambios} onClick={tema.acciones.guardarEn}>
             {E.tema.guardarEn}
           </Boton>
-          <Boton onClick={tema.acciones.descartar}>{E.tema.descartar}</Boton>
+          <Boton noDisponible={sinCambios} onClick={tema.acciones.descartar}>
+            {E.tema.descartar}
+          </Boton>
           <Boton className={estilos.pieAncho} onClick={tema.acciones.guardarNuevo}>
             {E.tema.guardarNuevo}
           </Boton>

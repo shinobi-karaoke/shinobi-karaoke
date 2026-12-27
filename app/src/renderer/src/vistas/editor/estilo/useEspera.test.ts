@@ -2,7 +2,6 @@ import { renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ESPERA_LEGADA, type Espera } from '@shared/espera'
 import { ESTILO_PREDETERMINADO } from '@shared/estilo'
-import type { ResumenCancionIpc } from '@shared/ipc'
 import type { VistaTema } from '../aparienciaVista'
 import type { AparienciaEditor } from '../estado'
 import { esperaVisible, useControlEspera } from './useEspera'
@@ -25,7 +24,6 @@ function montar(estado: VistaTema['estado'], apariencia: AparienciaEditor) {
   const { result } = renderHook(() =>
     useControlEspera({
       vista: vista(estado),
-      resumen: {} as ResumenCancionIpc,
       apariencia,
       estilo: estado === 'd1' ? estiloTema : ESTILO_PREDETERMINADO,
       despachar,
