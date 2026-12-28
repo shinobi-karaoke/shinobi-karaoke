@@ -59,6 +59,8 @@ jobs:
       - run: npm run calidad:referencia
         if: runner.os == 'Linux'
       - run: npm audit --omit=dev --audit-level=high
+      # El empaquetado la exige: que falle aquí, en el PR que cambia una dependencia.
+      - run: npm run licencias:comprobar
       - run: npm test -- --reporter=verbose
 
       # Windows y Mac son los sistemas que se publican, así que recorren el flujo principal. La suite E2E
