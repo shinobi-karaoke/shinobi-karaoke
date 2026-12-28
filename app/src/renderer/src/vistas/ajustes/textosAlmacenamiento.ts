@@ -10,6 +10,13 @@ export const AJALM = {
   ahorro: (n: number, x: string) =>
     `${n === 1 ? 'Una canción guarda' : `${String(n)} canciones guardan`} el audio sin comprimir. Si lo comprimes, liberas unos ${x} sin diferencia apreciable al escucharlas.`,
   nada: 'Todo el audio ya está comprimido.',
+  partes: (motor: string, modelos: string, fondos: string, caches: string) =>
+    `La app ocupa además: motor ${motor}, modelos ${modelos}, fondos ${fondos} y cachés ${caches}.`,
+  midiendo: 'Midiendo lo que ocupa la app…',
+  vaciar: 'Vaciar las cachés',
+  vaciando: 'Vaciando…',
+  vaciado: 'Cachés vaciadas. Se vuelven a crear solas cuando hacen falta.',
+  vaciarError: 'No se pudieron vaciar las cachés. Inténtalo cuando no haya canciones preparándose.',
   boton: 'Liberar espacio…',
   dialogoTitulo: (n: number) =>
     `¿Comprimir el audio de ${n === 1 ? 'una canción' : `${String(n)} canciones`}?`,

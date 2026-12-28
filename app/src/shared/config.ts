@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { VIDEOS_SALA } from './sala'
 import { estiloPredeterminado, estiloSchema } from './estilo'
 import {
   AUDIOS_EXPORTACION,
@@ -73,7 +74,17 @@ const separacionSchema = z
     rapido_aceptado: z.iso.datetime().nullable().default(null),
     modelos_descargados: z.array(modeloSeparacion).default([]),
     /** Minutos de proceso por minuto de audio (media móvil). */
-    factores_medidos: z.partialRecord(modeloSeparacion, z.number().positive()).default({})
+    factores_medidos: z.partialRecord(modeloSeparacion, z.number().positive()).default({}),
+    /** Lo que se usó de verdad en la última separación. */
+    ultima: z
+      .object({
+        fecha: z.iso.datetime(),
+        dispositivo: z.enum(['cuda', 'cpu', 'mps']),
+        segundos: z.number().nonnegative()
+      })
+      .nullable()
+      .default(null)
+      .catch(null)
   })
   .prefault({})
 
@@ -211,12 +222,32 @@ const editorSchema = objetoTolerante({
   carriles_juntos: z.boolean().catch(false)
 })
 
-export const AGRUPACIONES_BIBLIOTECA = ['ninguno', 'artista', 'album', 'fecha'] as const
+export const AGRUPACIONES_BIBLIOTECA = ['ninguno', 'artista', 'album', 'genero', 'fecha'] as const
 export type AgruparBiblioteca = (typeof AGRUPACIONES_BIBLIOTECA)[number]
+
+/** Límites guardados del panel de control; en pantalla, nunca más de media ventana. */
+export const ANCHO_COLA = { min: 320, max: 4000, defecto: 360 } as const
 
 /** Preferencias de la Biblioteca (ADR 0016 §9): lectura tolerante, como `editor.paneles`. */
 const bibliotecaSchema = objetoTolerante({
-  agrupar: z.enum(AGRUPACIONES_BIBLIOTECA).catch('ninguno')
+  agrupar: z.enum(AGRUPACIONES_BIBLIOTECA).catch('ninguno'),
+  /** Ancho del panel de control, en px; `null`, el inicial. */
+  ancho_cola: enteroEnRango(ANCHO_COLA.min, ANCHO_COLA.max).nullable().catch(null)
+})
+
+export const TIPOS_MUSICA = ['nada', 'lista', 'cancion'] as const
+
+/** Música entre canciones (ADR 0045): `id` es el de la lista o el de la canción. */
+const musicaSchema = objetoTolerante({
+  tipo: z.enum(TIPOS_MUSICA).catch('nada'),
+  id: z.string().min(1).max(200).nullable().catch(null),
+  volumen: z.number().min(0).max(1).catch(0.4)
+})
+
+/** Lo elegido para la última sala (spec 12). */
+const salaSchema = objetoTolerante({
+  youtube: z.boolean().catch(true),
+  videos: z.enum(VIDEOS_SALA).catch('reproducir')
 })
 
 /**
@@ -314,6 +345,8 @@ export const configSchema = z.object({
   reproductor: reproductorSchema,
   editor: editorSchema,
   biblioteca: bibliotecaSchema,
+  sala: salaSchema,
+  musica: musicaSchema,
   exportacion: exportacionSchema,
   aviso_youtube_aceptado: z.iso.datetime().nullable().default(null),
   /** Aviso legal propio de las listas de YouTube (ADR 0026 §3, 0.2.2). */

@@ -38,6 +38,7 @@ export interface DatosEntrada {
   cancionId: string
   titulo: string
   artista: string
+  canta?: string
 }
 
 export type DondeCola = 'siguiente' | 'final' | { antesDe: string | null; siRevision: number }
@@ -72,6 +73,7 @@ export function agregar(
     cancionId: datos.cancionId,
     titulo: datos.titulo,
     artista: datos.artista,
+    ...(datos.canta ? { canta: datos.canta } : {}),
     disponibilidad: 'ok'
   }
   let indice = cola.pendientes.length
@@ -137,6 +139,24 @@ export function vaciar(cola: EstadoCola, args: { contexto: boolean }): EstadoCol
   const quitarContexto = args.contexto && cola.contexto !== null
   if (cola.pendientes.length === 0 && !quitarContexto) return cola
   return { ...cola, pendientes: [], contexto: args.contexto ? null : cola.contexto }
+}
+
+/** Quién canta una pendiente o la que suena; vacío lo quita. */
+export function ponerCanta(cola: EstadoCola, entradaId: string, canta: string): EstadoCola {
+  const poner = (e: EntradaIpc): EntradaIpc => {
+    if (e.entradaId !== entradaId) return e
+    const copia = { ...e }
+    delete copia.canta
+    return canta ? { ...copia, canta } : copia
+  }
+  if (![cola.activa, ...cola.pendientes].some((e) => e?.entradaId === entradaId)) {
+    throw new ErrorCola('ENTRADA_NO_ENCONTRADA', 'La entrada no está en la cola.')
+  }
+  return {
+    ...cola,
+    activa: cola.activa && poner(cola.activa),
+    pendientes: cola.pendientes.map(poner)
+  }
 }
 
 /** Marca la disponibilidad de las pendientes de una canción (`ok` la restablece). */

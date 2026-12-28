@@ -210,6 +210,7 @@ export const COLA = {
     bajar: 'Bajar',
     alFinal: 'Mover al final',
     otraVez: 'Agregar otra vez al final',
+    canta: 'Quién canta…',
     quitar: 'Quitar de la cola'
   },
   vaciar: 'Vaciar…',
@@ -265,6 +266,30 @@ export const COLA = {
 
 // --- Biblioteca: tarjetas y menús durante la sesión -------------------------
 
+/** Karaoke que ya viene en video (ADR 0037). */
+/** Panel de control de la fiesta (spec 12, 2026-12-27). */
+export const MANDO = {
+  posicion: (titulo: string) => `Posición de «${titulo}»`,
+  atras: 'Retroceder 10 segundos',
+  adelante: 'Avanzar 10 segundos',
+  volumen: 'Volumen',
+  voz: 'Voz guía',
+  silenciar: (que: string) => `Silenciar: ${que}`,
+  activar: (que: string) => `Activar el sonido: ${que}`,
+  ancho: 'Ancho del panel de la cola',
+  anchoAyuda: 'Arrastra para cambiar el ancho. Doble clic: ancho inicial.',
+  sinDescargar: 'Sin descargar',
+  descargar: 'Descargar',
+  descargando: 'Descargando el karaoke. Podrás cantarlo cuando termine.'
+} as const
+
+export const BIB_VIDEO = {
+  ponerLetra: 'Ponerle mi letra…',
+  dialogo: '¿Ponerle tu letra?',
+  cuerpo: 'El video quedará de fondo y la letra de la app irá encima. ',
+  confirmar: 'Ponerle mi letra'
+} as const
+
 export const BIB_COLA = {
   boton: 'A la cola',
   botonAria: (titulo: string): string => `Agregar «${titulo}» al final de la cola`,
@@ -275,4 +300,44 @@ export const BIB_COLA = {
   dialogoEliminar: 'También se quitará de la cola.',
   dialogoBorrador:
     'Está en la cola: no se podrá reproducir hasta que la marques como lista otra vez.'
+} as const
+
+/** «¿Quién canta?» (docs/ux/12). */
+export const CANTA = {
+  titulo: (t: string): string => `¿Quién canta «${t}»?`,
+  nombre: 'Nombre',
+  ayuda: 'Sale en la otra pantalla antes de la canción y al empezar.',
+  sugerencias: 'Nombres recientes',
+  quitar: 'Quitar el nombre',
+  cancelar: 'Cancelar',
+  guardar: 'Guardar'
+} as const
+
+/** Música entre canciones (docs/ux/02). */
+export const MUSICA = {
+  boton: (n: string | null): string => (n ? `Entre canciones: ${n}` : 'Música entre canciones…'),
+  titulo: 'Música entre canciones',
+  ayuda:
+    'Suena en la otra pantalla mientras nadie canta, con la grabación original y al azar si es una lista.',
+  opciones: 'Qué suena',
+  nada: 'Sin música',
+  vacia: 'Esta lista está vacía.',
+  cancion: 'O una sola canción',
+  resultados: 'Canciones encontradas',
+  sinResultados: 'Ninguna canción coincide.',
+  volumen: 'Volumen',
+  volumenAria: 'Volumen de la música entre canciones',
+  cerrar: 'Cerrar'
+} as const
+
+/** Cola de la vez anterior (docs/ux/02). */
+export const COLA_GUARDADA = {
+  texto: (n: number): string =>
+    n === 1
+      ? 'La última vez dejaste 1 canción en la cola.'
+      : `La última vez dejaste ${n} canciones en la cola.`,
+  recuperar: 'Recuperar la cola',
+  descartar: 'Descartar',
+  parcial: (r: number, n: number): string =>
+    `Se recuperaron ${r} de ${n}. Las demás ya no se pueden cantar.`
 } as const

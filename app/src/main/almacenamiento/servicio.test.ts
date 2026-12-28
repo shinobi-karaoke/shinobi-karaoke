@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { readFile, readdir, writeFile } from 'node:fs/promises'
+import { link, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProcesoAlmacenamientoIpc } from '../../shared'
@@ -41,6 +41,9 @@ function crear(extra: Partial<DependenciasAlmacenamiento> = {}): ServicioAlmacen
     alCambiarVoz: async (id) => void voces.push(id),
     libreBytes: () => Promise.resolve(10_000_000_000),
     emitir: (p) => eventos.push(p),
+    dirDatos: join(e.biblio, '..'),
+    vaciarCacheVentana: () => Promise.resolve(),
+    sinActualizaciones: (fn) => fn(),
     ...extra
   })
 }
@@ -68,6 +71,27 @@ beforeEach(async () => {
 afterEach(() => e.limpiar())
 
 describe('ServicioAlmacenamiento', () => {
+  it('mide cada parte y vacía solo las cachés; lo compartido por enlace no cuenta', async () => {
+    const datos = join(e.biblio, '..')
+    const poner = async (ruta: string, n: number): Promise<string> => {
+      const f = join(datos, ruta)
+      await mkdir(join(f, '..'), { recursive: true })
+      await writeFile(f, Buffer.alloc(n))
+      return f
+    }
+    const motor = await poner('runtime/venv/Lib/a.dll', 1000)
+    await poner('modelos/m.ckpt', 300)
+    await poner('runtime/cache-uv/archive-v0/solo.bin', 50)
+    await link(motor, join(datos, 'runtime/cache-uv/archive-v0/a.dll'))
+    await poner('electron/Cache/x', 7)
+    const s = crear()
+    expect(await s.uso()).toEqual({ motor: 1000, modelos: 300, fondos: 0, caches: 57 })
+    // La de la ventana la vacía Electron.
+    expect(await s.vaciarCaches()).toMatchObject({ motor: 1000, modelos: 300, caches: 7 })
+    expect(existsSync(motor)).toBe(true)
+    expect(existsSync(join(datos, 'runtime/cache-uv'))).toBe(false)
+  })
+
   it('convierte toda la biblioteca, conserva la letra y borra los FLAC', async () => {
     const letra = (await leerCancionDeDisco(e.biblio, ID_A)).letra
     const s = crear()

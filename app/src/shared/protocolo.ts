@@ -125,7 +125,17 @@ export const resultadoImportarArchivoSchema = z.object({
   lufs: z.number().nullable(),
   nombre_original: z.string(),
   /** Ruta de la mezcla escrita, relativa al directorio de la canción. */
-  mezcla: z.string().min(1)
+  mezcla: z.string().min(1),
+  /** El original tiene imagen en movimiento. Ausente en workers anteriores. */
+  con_video: z.boolean().optional(),
+  /** Solo si se pidió: `fuente/video.webm`, con la duración del audio (ADR 0037). */
+  video: z
+    .object({
+      id: z.string().regex(/^[0-9a-f]{64}$/),
+      fps: z.number().positive(),
+      duracion_ms: z.number().int().positive()
+    })
+    .optional()
 })
 
 export type ResultadoImportarArchivo = z.infer<typeof resultadoImportarArchivoSchema>
@@ -144,6 +154,35 @@ export const resultadoInfoYoutubeSchema = z.object({
 })
 
 export type ResultadoInfoYoutube = z.infer<typeof resultadoInfoYoutubeSchema>
+
+/** `buscar-youtube`: primeros resultados, sin directos, canales ni listas. */
+export const resultadoBuscarYoutubeSchema = z.object({
+  resultados: z
+    .array(
+      z.object({
+        id: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
+        titulo: z.string(),
+        canal: z.string(),
+        duracion_s: z.number().nonnegative(),
+        miniatura_jpeg_base64: z.string().nullable()
+      })
+    )
+    .max(50)
+})
+
+const pistaDirectaSchema = z.object({
+  url: z.url().max(8192),
+  mime: z.enum(['video/mp4', 'video/webm', 'audio/mp4', 'audio/webm']),
+  agente: z.string().max(500).nullable(),
+  /** Segundos desde 1970. */
+  caduca_s: z.number().int().nonnegative()
+})
+/** `resolver-youtube` (ADR 0042): direcciones directas y temporales; nunca salen de main. */
+export const resultadoResolverYoutubeSchema = z.object({
+  video: pistaDirectaSchema,
+  audio: pistaDirectaSchema
+})
+export type ResultadoResolverYoutube = z.infer<typeof resultadoResolverYoutubeSchema>
 
 /** `descargar-youtube`: como `importar-archivo` más los bytes descargados. */
 export const resultadoDescargarYoutubeSchema = resultadoImportarArchivoSchema.extend({

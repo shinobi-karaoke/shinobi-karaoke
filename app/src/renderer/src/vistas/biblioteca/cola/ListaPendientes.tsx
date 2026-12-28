@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowDown, ArrowUp, ChevronsDown, ListEnd, ListPlus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronsDown, ListEnd, ListPlus, Mic, Trash2 } from 'lucide-react'
 import type { EntradaIpc } from '@shared/sesion'
 import { Boton } from '../../../componentes/Boton'
 import { Dialogo } from '../../../componentes/Dialogo'
@@ -8,6 +8,10 @@ import type { ItemMenu } from '../../../componentes/MenuContextual'
 import { useSesion } from '../../../sesion/ProveedorSesion'
 import { COLA } from '../../../sesion/textos'
 import { formatearDuracion } from '../tarjeta'
+import { DialogoLista } from '../../../listas/DialogoLista'
+import { LIS } from '../../../listas/textos'
+import { useListas } from '../../../listas/useListas'
+import { DialogoCanta } from './DialogoCanta'
 import { FilaPendiente } from './FilaPendiente'
 import estilos from './listaPendientes.module.css'
 import {
@@ -69,6 +73,9 @@ export function ListaPendientes({
   const [activaId, setActivaId] = useState<string | null>(null)
   const [anuncio, setAnuncio] = useState('')
   const [vaciando, setVaciando] = useState(false)
+  const [guardando, setGuardando] = useState(false)
+  const datosListas = useListas()
+  const [deCanta, setDeCanta] = useState<EntradaIpc | null>(null)
   const [foco] = useState(() => new SeguimientoFoco())
   const idsPrevios = useRef<string[]>([])
   const pendientesRef = useRef(pendientes)
@@ -161,10 +168,11 @@ export function ListaPendientes({
               // Con lo que devolvió `quitar`: si la cola cambió entretanto, main la pone al final.
               alAccionar: () =>
                 intentar(
-                  acciones.cola.agregar(entrada.cancionId, {
-                    antesDe: r.antesDe,
-                    siRevision: r.estado.revision
-                  })
+                  acciones.cola.agregar(
+                    entrada.cancionId,
+                    { antesDe: r.antesDe, siRevision: r.estado.revision },
+                    entrada.canta
+                  )
                 )
             }
           })
@@ -239,6 +247,12 @@ export function ListaPendientes({
               icono: ChevronsDown,
               alSeleccionar: () => mover(e.entradaId, 'fin')
             },
+        {
+          id: 'canta',
+          etiqueta: COLA.menu.canta,
+          icono: Mic,
+          alSeleccionar: () => setDeCanta(e)
+        },
         {
           id: 'otra-vez',
           etiqueta: COLA.menu.otraVez,
@@ -319,6 +333,11 @@ export function ListaPendientes({
         >
           {COLA.pendientes(total)}
         </h3>
+        {total > 0 && (
+          <Boton variante="fantasma" onClick={() => setGuardando(true)}>
+            {LIS.guardarCola}
+          </Boton>
+        )}
         {total >= 2 && (
           <Boton variante="fantasma" aria-label={COLA.vaciarAria} onClick={() => setVaciando(true)}>
             {COLA.vaciar}
@@ -382,6 +401,14 @@ export function ListaPendientes({
         {anuncio}
       </div>
 
+      {guardando && (
+        <DialogoLista
+          pedido={{ tipo: 'crear', canciones: [...new Set(pendientes.map((e) => e.cancionId))] }}
+          datos={datosListas}
+          alCerrar={() => setGuardando(false)}
+        />
+      )}
+      {deCanta && <DialogoCanta entrada={deCanta} alCerrar={() => setDeCanta(null)} />}
       <Dialogo
         abierto={vaciando}
         titulo={COLA.dialogoVaciar.titulo(total)}

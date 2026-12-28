@@ -32,6 +32,7 @@ import { abrirEditor, idSemilla, lanzar } from './fixtures/editor'
 import {
   cerrar as cerrarFalso,
   irAAnadir,
+  pasarADatos,
   lanzar as lanzarFalso,
   leerCancion,
   preparar as prepararFalso,
@@ -1315,6 +1316,7 @@ suite('capturas de revisión de 0.2.2 · feature 6', F6, '0.2.2-feature-6', ({ i
   async function revisarArchivo(v: Page): Promise<void> {
     await v.getByRole('button', { name: 'Añadir canción' }).first().click()
     await v.getByRole('button', { name: 'Elegir archivos…' }).click()
+    await pasarADatos(v)
     await expect(v.getByRole('heading', { name: 'Revisa los datos de la canción' })).toBeVisible({
       timeout: 40_000
     })
@@ -1353,10 +1355,11 @@ suite('capturas de revisión de 0.2.2 · feature 6', F6, '0.2.2-feature-6', ({ i
         await v.getByRole('radio', { name: 'Enlaces de YouTube' }).click()
         await v.getByLabel('Enlaces de YouTube').fill(`https://www.youtube.com/watch?v=${ID_YT}`)
         await v.getByRole('button', { name: 'Buscar' }).click()
+        await pasarADatos(v)
         await expect(
           v.getByRole('heading', { name: 'Revisa los datos de la canción' })
         ).toBeVisible({ timeout: 40_000 })
-        await expect(v.getByLabel('Artista')).toHaveValue('Quimera')
+        await expect(v.getByLabel('Artista', { exact: true })).toHaveValue('Quimera')
         await expect(v.getByText('Del nombre del canal: compruébalo')).toBeVisible()
         await v.getByRole('button', { name: 'Descargar y continuar' }).scrollIntoViewIfNeeded()
         await foto(v, nombre('dato-dudoso'))
@@ -1379,7 +1382,7 @@ suite('capturas de revisión de 0.2.2 · feature 6', F6, '0.2.2-feature-6', ({ i
     await intentar('autocompletado', () =>
       conAnadir('cap022-f6-auto', { wav }, async (v) => {
         await revisarArchivo(v)
-        const artista = v.getByRole('combobox', { name: 'Artista' })
+        const artista = v.getByRole('combobox', { name: 'Artista', exact: true })
         await artista.fill('')
         await artista.pressSequentially('que')
         await expect(v.getByRole('option')).toHaveCount(3)
@@ -1412,7 +1415,7 @@ suite('capturas de revisión de 0.2.2 · feature 6', F6, '0.2.2-feature-6', ({ i
         await t.getByRole('button', { name: 'Más acciones de «Canción lista»' }).click()
         await v.getByRole('menuitem', { name: 'Editar datos' }).click()
         const d = v.getByRole('dialog', { name: 'Editar datos' })
-        const artista = d.getByRole('combobox', { name: 'Artista' })
+        const artista = d.getByRole('combobox', { name: 'Artista', exact: true })
         await artista.fill('')
         await artista.pressSequentially('que')
         await expect(v.getByRole('option', { name: 'Queen, 3 canciones' })).toBeVisible()
@@ -1581,9 +1584,10 @@ suite('capturas de revisión de 0.2.2 · feature 5', F5, '0.2.2-feature-5', ({ i
       await ponerTamano(app, 1280, 800, v)
       await irAAnadir(v)
       await v.getByRole('button', { name: 'Elegir archivos…' }).click()
+      await pasarADatos(v)
       await expect(v.getByLabel('Título')).toBeVisible({ timeout: 30_000 })
       await v.getByLabel('Título').fill(titulo)
-      if (artista) await v.getByLabel('Artista').fill(artista)
+      if (artista) await v.getByLabel('Artista', { exact: true }).fill(artista)
       await v.getByRole('button', { name: 'Continuar' }).click()
       await expect(v.getByRole('heading', { level: 1 })).toBeVisible()
       await prueba(v, app)

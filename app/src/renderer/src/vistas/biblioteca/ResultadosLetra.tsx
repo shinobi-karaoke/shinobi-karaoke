@@ -1,7 +1,8 @@
 import { useId, useState } from 'react'
-import { estiloPredeterminado } from '@shared/estilo'
+import { estiloPredeterminado, fondoVisible } from '@shared/estilo'
 import type { CoincidenciaLetraIpc, ResumenCancionIpc } from '@shared/ipc'
 import { Boton } from '../../componentes/Boton'
+import { MiniaturaFondo } from '../../karaoke/CapaFondo'
 import { fondoCss } from '../../karaoke/estiloCss'
 import { useSesion } from '../../sesion/ProveedorSesion'
 import { BIB_COLA, EDI_BLOQUEO } from '../../sesion/textos'
@@ -63,10 +64,12 @@ function Fila({ resultado, acciones }: { resultado: ResultadoLetra; acciones: Ac
         <span
           className={estilos.miniLetra}
           style={{
-            background: fondoCss((r.estilo ?? estiloPredeterminado()).fondo),
+            background: fondoCss(fondoVisible(r.estilo ?? estiloPredeterminado())),
             ...(usaMiniatura(r) ? { backgroundImage: `url("${r.miniatura}")` } : null)
           }}
-        />
+        >
+          {!usaMiniatura(r) && <MiniaturaFondo medio={r.estilo?.fondo_medio} />}
+        </span>
         <span className={estilos.datosLetra}>
           <span className={estilos.tituloLetra}>{titulo}</span>
           <span className={`t-pequeno ${estilos.artistaLetra}`}>{r.artista}</span>

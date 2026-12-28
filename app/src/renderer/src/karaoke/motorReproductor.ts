@@ -8,6 +8,8 @@ export type ErrorPista = 'no_encontrada' | 'lectura' | 'decodificacion'
 export interface OpcionesMotorReproductor {
   cancionId: string
   modo: ModoAudio
+  /** Canción instrumental: suena su mezcla y no se busca la pista de voz (ADR 0035). */
+  sinVoz?: boolean
   gananciaDb: number
   volumen: number
   silenciado: boolean
@@ -86,7 +88,8 @@ export class MotorReproductor {
   }
 
   constructor(private readonly opciones: OpcionesMotorReproductor) {
-    this.pistaPrincipal = opciones.modo === 'karaoke' ? 'instrumental' : 'original'
+    this.pistaPrincipal =
+      opciones.modo === 'karaoke' && !opciones.sinVoz ? 'instrumental' : 'original'
     this.ahoraPerf = opciones.ahoraPerf ?? (() => performance.now())
     this.cargarArchivo = opciones.fetch ?? globalThis.fetch.bind(globalThis)
     this.gananciaGeneral = opciones.silenciado

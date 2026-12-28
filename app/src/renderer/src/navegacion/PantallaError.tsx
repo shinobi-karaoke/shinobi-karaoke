@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleCheck, Clock, LoaderCircle, TriangleAlert } from 'lucide-react'
+import { CircleCheck, Clock, TriangleAlert } from 'lucide-react'
 import { Boton } from '../componentes/Boton'
+import { Shuriken } from '../componentes/Shuriken'
 import { Icono } from '../componentes/Icono'
+import { Logo } from '../componentes/Logo'
 import estilosComponentes from '../componentes/componentes.module.css'
 import { mostrarToast } from '../componentes/gestorToasts'
 import { copiarDetalles } from '../soporte/detalles'
@@ -64,7 +66,7 @@ function LineaGuardado() {
           <p className={estilos.guardado} data-estado={estado} data-guardado-error="">
             {guardando ? (
               <Icono
-                icono={reducido ? Clock : LoaderCircle}
+                icono={reducido ? Clock : Shuriken}
                 tamano={14}
                 className={reducido ? undefined : estilosComponentes.girando}
               />
@@ -102,6 +104,7 @@ export function PantallaError({
   const titulo = useRef<HTMLHeadingElement>(null)
   const [cargando, setCargando] = useState(false)
   const [copiado, setCopiado] = useState(false)
+  const [falloCarpeta, setFalloCarpeta] = useState(false)
   const [abierto, setAbierto] = useState(detallesAbiertos)
 
   useEffect(() => {
@@ -181,7 +184,7 @@ export function PantallaError({
       data-pantalla-error={variante}
       data-vista-error={detalles.vista}
     >
-      {variante === 'global' && <span className={estilos.marcaG}>Shinobi Karaoke</span>}
+      {variante === 'global' && <Logo className={estilos.marcaG} />}
       <div className={estilos.columna}>
         <div className={estilos.alerta} role="alert">
           <Icono icono={TriangleAlert} tamano={40} className={estilos.icono} />
@@ -217,7 +220,22 @@ export function PantallaError({
             <p className={estilos.mensaje} data-mensaje-error="">
               {detalles.mensaje}
             </p>
-            <div className={estilos.acciones}>{botonCopiar}</div>
+            <div className={estilos.acciones}>
+              {botonCopiar}
+              <Boton
+                onClick={() => {
+                  setFalloCarpeta(false)
+                  window.shinobi.sistema.abrirRegistros().catch(() => setFalloCarpeta(true))
+                }}
+              >
+                {ERR.registros}
+              </Boton>
+            </div>
+            {falloCarpeta && (
+              <p className={estilos.aviso} role="alert">
+                {ERR.registrosError}
+              </p>
+            )}
             {copiado && (
               <p className={estilos.aviso} role="status">
                 {ERR.copiado}

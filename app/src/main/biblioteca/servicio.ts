@@ -1,9 +1,14 @@
+import { extraDe } from '../../shared/datosExtra'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, normalize } from 'node:path'
 import {
+  esInstrumental,
+  esDirecta,
+  esVideoTalCual,
   esRutaDeAudio,
   NOMBRES_PASO,
+  OSCURECER_PREDETERMINADO,
   claveTexto,
   crearIndiceCatalogo,
   nombreVisibleGrupo,
@@ -47,6 +52,18 @@ import {
 
 const MODULO = 'biblioteca'
 const CONCURRENCIA = 32
+/**
+ * Una canción instrumental no debe nada a la separación: sin intento en marcha ni fallo que contar, el paso
+ * consta como hecho (al añadirla, y al cancelar «Tiene voz: separarla…»). Modifica y devuelve la canción.
+ */
+function separacionDeInstrumental(cancion: Cancion): Cancion {
+  const paso = cancion.pasos.separacion
+  if (esInstrumental(cancion) && (paso.estado === 'pendiente' || paso.estado === 'interrumpido')) {
+    cancion.pasos.separacion = { estado: 'completado', actualizado: paso.actualizado, error: null }
+  }
+  return cancion
+}
+
 const PISTAS_POR_DEFECTO = ['pistas/voz.flac', 'pistas/instrumental.flac']
 
 export interface OpcionesServicioBiblioteca {
@@ -178,6 +195,8 @@ export class ServicioBiblioteca {
       leer: (id) => this.obtener(id),
       actualizar: async (id, mutador) => {
         const previa = this.exigirCancion(id)
+        // Un tema quitaría el video, que es la canción entera (ADR 0037).
+        if (esVideoTalCual(previa)) return
         const candidata = this.validar(mutador(structuredClone(previa)))
         await this.guardar(id, candidata, 0)
       }
@@ -242,10 +261,15 @@ export class ServicioBiblioteca {
     }
     const artistas = new Map<string, Grupo>()
     const albumes = new Map<string, Grupo>()
+    const generos = new Map<string, Grupo>()
+    const etiquetas = new Map<string, Grupo>()
     for (const { cancion } of this.indice.values()) {
       if (!cancion) continue
       const { artista, album } = cancion.metadatos
       agrupar(artistas, artista, cancion, null)
+      for (const i of cancion.metadatos.invitados ?? []) agrupar(artistas, i, cancion, null)
+      agrupar(generos, cancion.metadatos.genero, cancion, null)
+      for (const e of cancion.metadatos.etiquetas ?? []) agrupar(etiquetas, e, cancion, null)
       agrupar(albumes, album, cancion, claveTexto(artista))
     }
     const lista = (grupos: Map<string, Grupo>, conArtistas: boolean): ValoresDatosIpc['artistas'] =>
@@ -257,7 +281,12 @@ export class ServicioBiblioteca {
           ...(conArtistas ? { artistas: [...g.artistas] } : {})
         }))
         .sort((a, b) => b.canciones - a.canciones || a.valor.localeCompare(b.valor))
-    return { artistas: lista(artistas, false), albumes: lista(albumes, true) }
+    return {
+      artistas: lista(artistas, false),
+      albumes: lista(albumes, true),
+      generos: lista(generos, false),
+      etiquetas: lista(etiquetas, false)
+    }
   }
 
   /**
@@ -265,6 +294,7 @@ export class ServicioBiblioteca {
    * memoria y sin copiar nada. Las canciones dañadas por JSON no están.
    */
   indiceDuplicados(): {
+    id: string
     youtubeId: string | null
     nombreOriginal: string | null
     titulo: string
@@ -275,6 +305,7 @@ export class ServicioBiblioteca {
       cancion
         ? [
             {
+              id: cancion.id,
               youtubeId: cancion.fuente.youtube_id,
               nombreOriginal: cancion.fuente.nombre_original,
               titulo: cancion.metadatos.titulo,
@@ -296,6 +327,7 @@ export class ServicioBiblioteca {
   rutaVozSeparada(id: string): string | null {
     const cancion = this.indice.get(id)?.cancion
     if (!cancion) return null
+    if (esInstrumental(cancion)) return null
     if (cancion.pistas) {
       return esRutaDeAudio('voz', cancion.pistas.voz) ? cancion.pistas.voz : null
     }
@@ -415,7 +447,9 @@ export class ServicioBiblioteca {
       }
       const candidata = structuredClone(previa) as Cancion
       candidata.fuente = structuredClone(datos.fuente)
-      candidata.metadatos = structuredClone(datos.metadatos)
+      if (esInstrumental(previa)) candidata.fuente.instrumental = true
+      // Cambiar el audio no borra invitados, género ni etiquetas.
+      candidata.metadatos = { ...extraDe(previa.metadatos), ...structuredClone(datos.metadatos) }
       candidata.pasos.fuente = {
         estado: 'completado',
         actualizado: this.ahora().toISOString(),
@@ -609,6 +643,17 @@ export class ServicioBiblioteca {
     const candidata = structuredClone(this.exigirCancion(id))
     candidata.estado = 'borrador'
     delete candidata.modalidad
+    if (candidata.fuente.tal_cual) {
+      // El video pasa a ser el fondo de una instrumental a la que se le puede poner letra (ADR 0037).
+      delete candidata.fuente.tal_cual
+      if (candidata.estilo.fondo_medio) {
+        candidata.estilo.fondo_medio.oscurecer = OSCURECER_PREDETERMINADO
+      }
+      if (!candidata.letra) {
+        candidata.pasos.letra = { estado: 'pendiente', actualizado: null, error: null }
+        candidata.pasos.edicion = { estado: 'pendiente', actualizado: null, error: null }
+      }
+    }
     return this.guardar(id, candidata, 0)
   }
 
@@ -733,7 +778,7 @@ export class ServicioBiblioteca {
   /** Valida la canción completa; lanza ErrorBiblioteca si no es válida. */
   private validar(candidata: unknown): Cancion {
     try {
-      return migrarCancion(candidata)
+      return separacionDeInstrumental(migrarCancion(candidata))
     } catch (e) {
       throw new ErrorBiblioteca(
         'ARGUMENTOS_NO_VALIDOS',
@@ -781,6 +826,10 @@ export class ServicioBiblioteca {
     if ('pistas' in cambio && cambio.pistas !== undefined) c.pistas = structuredClone(cambio.pistas)
     if ('letra' in cambio && cambio.letra !== undefined) c.letra = structuredClone(cambio.letra)
     if (cambio.estilo) c.estilo = structuredClone(cambio.estilo)
+    if (cambio.video) this.aplicarVideo(c, cambio.video)
+    if (cambio.directo !== undefined) this.aplicarDirecto(c, cambio.directo)
+    if (cambio.portada) c.portada = { ...cambio.portada }
+    else if (cambio.portada === null) delete c.portada
     if ('preparacion' in cambio) {
       if (cambio.preparacion) c.preparacion = structuredClone(cambio.preparacion)
       else delete c.preparacion
@@ -793,6 +842,58 @@ export class ServicioBiblioteca {
     }
     c.modificada = this.ahora().toISOString()
     return this.validar(c)
+  }
+
+  /** El video entra en el estilo propio de la canción; tal cual, ya no le falta nada (ADR 0037). */
+  private aplicarVideo(c: Cancion, { medio, uso }: NonNullable<CambioCancion['video']>): void {
+    const talCual = uso === 'tal_cual'
+    c.estilo = {
+      ...structuredClone(this.resolver(c).estilo),
+      // Tal cual, las franjas de los lados son negras, como en cualquier reproductor.
+      ...(talCual ? { fondo: { tipo: 'solido' as const, color: '#000000' } } : {}),
+      fondo_medio: {
+        ...medio,
+        ajuste: talCual ? 'ajustar' : 'llenar',
+        x: 0.5,
+        y: 0.5,
+        zoom: 1,
+        oscurecer: talCual ? 0 : OSCURECER_PREDETERMINADO
+      }
+    }
+    c.apariencia = { modo: 'propio' }
+    delete c.fuente.video_pendiente
+    if (!talCual) return
+    c.fuente.tal_cual = true
+    c.estado = 'lista'
+    const hecho = {
+      estado: 'completado' as const,
+      actualizado: this.ahora().toISOString(),
+      error: null
+    }
+    c.pasos.letra = hecho
+    c.pasos.edicion = { ...hecho }
+  }
+
+  private aplicarDirecto(c: Cancion, directo: boolean): void {
+    if (!directo) {
+      delete c.fuente.directo
+      c.fuente.video_pendiente = 'tal_cual'
+      c.estado = 'borrador'
+      return
+    }
+    const hecho = {
+      estado: 'completado' as const,
+      actualizado: this.ahora().toISOString(),
+      error: null
+    }
+    c.fuente.directo = true
+    c.fuente.instrumental = true
+    c.fuente.tal_cual = true
+    delete c.fuente.video_pendiente
+    c.estilo = { ...c.estilo, fondo: { tipo: 'solido', color: '#000000' } }
+    c.apariencia = { modo: 'propio' }
+    c.estado = 'lista'
+    for (const n of NOMBRES_PASO) c.pasos[n] = { ...hecho }
   }
 
   /** Escritura inmediata y confirmada (creación). */
@@ -925,6 +1026,7 @@ export class ServicioBiblioteca {
         p.actualizado = marca
       }
     }
+    separacionDeInstrumental(copia)
     const ruta = join(carpeta, 'cancion.json')
     try {
       await escribirJsonAtomico(ruta, copia)
@@ -940,6 +1042,12 @@ export class ServicioBiblioteca {
   }
 
   private async detectarDanada(carpeta: string, cancion: Cancion): Promise<MotivoDanada | null> {
+    if (esDirecta(cancion)) return null
+    if (esInstrumental(cancion)) {
+      if (cancion.pasos.fuente.estado !== 'completado') return null
+      const mezcla = rutaInterna(carpeta, cancion.fuente.mezcla)
+      return mezcla && (await existe(mezcla)) ? null : 'pistas'
+    }
     if (cancion.pasos.separacion.estado !== 'completado') return null
     const relativas = cancion.pistas
       ? [cancion.pistas.voz, cancion.pistas.instrumental]

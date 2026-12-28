@@ -1,7 +1,8 @@
 """Comando `capacidades-exportacion`: qué formatos puede codificar este equipo (ADR 0019 §4).
 
 Para cada formato comprueba que existan el codificador de video y `libopus` y que el contexto del
-codificador abra con la resolución máxima de cada proporción. No codifica nada.
+codificador abra con la resolución máxima de cada proporción. Para MP4 codifica un fotograma con
+cada codificador del equipo (ADR 0041).
 """
 
 from __future__ import annotations
@@ -9,7 +10,7 @@ from __future__ import annotations
 from fractions import Fraction
 from typing import Any
 
-from . import protocolo
+from . import h264_sistema, protocolo
 from .errores import ErrorWorker
 from .exportar import FORMATOS, codificador_disponible
 
@@ -31,7 +32,19 @@ def _abre(codec: str, ancho: int, alto: int) -> bool:
     return True
 
 
-def _formato(codec: str) -> dict[str, Any]:
+def _formato(codec: str | None) -> dict[str, Any]:
+    if codec is None:
+        audio = h264_sistema.hay_audio()
+        maximas = {
+            clave: audio and h264_sistema.codificador_de_video(*medida) is not None
+            for clave, medida in MAXIMAS.items()
+        }
+        disponible = any(maximas.values())
+        return {
+            "disponible": disponible,
+            **maximas,
+            "motivo": None if disponible else "codificador",
+        }
     if not codificador_disponible(codec) or not codificador_disponible("libopus"):
         return {"disponible": False, "max_16_9": False, "max_4_3": False, "motivo": "codificador"}
     maximas = {clave: _abre(codec, *medida) for clave, medida in MAXIMAS.items()}

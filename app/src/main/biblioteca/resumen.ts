@@ -1,3 +1,4 @@
+import { CLAVES_EXTRA, extraDe, type DatosExtra } from '../../shared/datosExtra'
 import type {
   AparienciaResumenIpc,
   Cancion,
@@ -18,6 +19,9 @@ import {
   claveAlbumTexto,
   claveArtista,
   esAparienciaNeutra,
+  esInstrumental,
+  esDirecta,
+  esVideoTalCual,
   estaIncompleta,
   modalidadEfectiva,
   estadoPreparacion,
@@ -47,6 +51,12 @@ export interface ResumenCancion {
   estado: EstadoCancion
   /** Modalidad efectiva (ADR 0018 §5). */
   modalidad: Modalidad
+  /** Canción instrumental: no tiene la voz separada (ADR 0035). */
+  sinVoz?: true
+  /** Karaoke en video que se ve tal cual (ADR 0037). */
+  talCual?: true
+  /** Karaoke de YouTube sin descargar (ADR 0042). */
+  directa?: true
   modificada: string
   /** Fecha de añadido (ISO); `null` si falta, es ilegible o es `CREADA_POR_DEFECTO`. */
   creada: string | null
@@ -56,6 +66,9 @@ export interface ResumenCancion {
   album: string | null
   /** Claves de identidad para agrupar (ADR 0016 §4). */
   claves: { artista: string | null; album: string | null }
+  /** Invitados, año, género y etiquetas, si los tiene. */
+  extra?: DatosExtra | undefined
+  portada?: Cancion['portada']
   apariencia: AparienciaResumenIpc
   /** Ruta absoluta de la miniatura si existe en disco. */
   miniatura: string | null
@@ -205,6 +218,10 @@ export function resumirCancion(
       // Clave del álbum dentro de su artista (`claveAlbumTexto`): distingue homónimos de artistas distintos.
       album: ((c) => (c ? claveAlbumTexto(c) : null))(claveAlbum(cancion.metadatos))
     },
+    ...(CLAVES_EXTRA.some((k) => cancion.metadatos[k] !== undefined) && {
+      extra: extraDe(cancion.metadatos)
+    }),
+    ...(cancion.portada && { portada: cancion.portada }),
     apariencia: aparienciaDeResolucion(cancion, resolucion),
     miniatura,
     pasos,
@@ -213,6 +230,9 @@ export function resumirCancion(
     lineasConTiempo:
       cancion.letra?.lineas.filter((l) => l.tipo === 'linea' && l.inicio_ms !== null).length ?? 0,
     fuenteTipo: cancion.fuente.tipo,
+    ...(esInstrumental(cancion) ? { sinVoz: true as const } : {}),
+    ...(esVideoTalCual(cancion) ? { talCual: true as const } : {}),
+    ...(esDirecta(cancion) ? { directa: true as const } : {}),
     danada: danada !== null,
     motivo: danada,
     ...(danada === 'pistas' && sinMezcla ? { sinMezcla: true } : {}),

@@ -177,7 +177,7 @@
 .posicion {
   flex: 1;
   min-width: 8rem;
-  accent-color: var(--acento, currentColor);
+  accent-color: var(--control);
 }
 
 .reloj {

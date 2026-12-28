@@ -69,7 +69,8 @@ export function instalarApiSesion(
       quitarVarias: registrar('cola.quitarVarias', () => ({ estado: actual, antesDe: null })),
       mover: registrar('cola.mover'),
       quitar: registrar('cola.quitar', () => ({ estado: actual, antesDe: null })),
-      vaciar: registrar('cola.vaciar')
+      vaciar: registrar('cola.vaciar'),
+      canta: registrar('cola.canta')
     },
     pantallas: { listar: registrar('pantallas.listar', () => pantallas) },
     alCambiarSesion: suscribir(estados),

@@ -42,7 +42,7 @@ it('espera las fuentes, pinta el fotograma pedido con marca de agua y confirma c
   expect(document.fonts.load).toHaveBeenCalledWith(expect.stringContaining('Atkinson'))
   pedir(0)
   await waitFor(() => expect(api.listo).toHaveBeenCalledWith(inicial.trabajoId, 0))
-  expect(container.querySelector('[data-marca-agua]')).toHaveTextContent('Shinobi Karaoke')
+  expect(container.querySelector('[data-marca-agua] svg')).not.toBeNull()
   // Antes de la primera línea: pantalla de título.
   expect(container).toHaveTextContent(inicial.instantanea.titulo)
   // 60 s a 30 fps: el fotograma 1500 es el segundo 50.

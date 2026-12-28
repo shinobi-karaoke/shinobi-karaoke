@@ -92,6 +92,18 @@ def info_lista_youtube(args: dict[str, Any]) -> None:
     comando(args)
 
 
+def buscar_youtube(args: dict[str, Any]) -> None:
+    from .buscar_youtube import buscar_youtube as comando
+
+    comando(args)
+
+
+def resolver_youtube(args: dict[str, Any]) -> None:
+    from .resolver_youtube import resolver_youtube as comando
+
+    comando(args)
+
+
 def leer_etiquetas(args: dict[str, Any]) -> None:
     from .leer_etiquetas import leer_etiquetas as comando
 
@@ -129,6 +141,12 @@ def comprimir_audio(args: dict[str, Any]) -> None:
     comando(args)
 
 
+def importar_fondo(args: dict[str, Any]) -> None:
+    from .fondo import importar_fondo as comando
+
+    comando(args)
+
+
 def exportar(args: dict[str, Any]) -> None:
     from .exportar import exportar as comando
 
@@ -148,12 +166,15 @@ COMANDOS: dict[str, Callable[[dict[str, Any]], None]] = {
     "diagnostico": diagnostico,
     "info-youtube": info_youtube,
     "info-lista-youtube": info_lista_youtube,
+    "buscar-youtube": buscar_youtube,
+    "resolver-youtube": resolver_youtube,
     "leer-etiquetas": leer_etiquetas,
     "importar-archivo-cola": importar_archivo_cola,
     "descargar-youtube": descargar_youtube,
     "separar": separar,
     "generar-picos": generar_picos,
     "comprimir-audio": comprimir_audio,
+    "importar-fondo": importar_fondo,
     "exportar": exportar,
     "capacidades-exportacion": capacidades_exportacion,
 }

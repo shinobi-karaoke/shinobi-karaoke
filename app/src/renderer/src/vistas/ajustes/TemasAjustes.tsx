@@ -6,6 +6,7 @@ import { Boton } from '../../componentes/Boton'
 import { BotonIcono } from '../../componentes/BotonIcono'
 import { mostrarToast } from '../../componentes/gestorToasts'
 import comunes from '../../componentes/componentes.module.css'
+import { useNavegacion } from '../../navegacion/estado'
 import { DialogoEliminarTema } from '../../temas/DialogoEliminarTema'
 import { DialogoImpactoTema, type VarianteImpacto } from '../../temas/DialogoImpactoTema'
 import { DialogoNombreTema } from '../../temas/DialogoNombreTema'
@@ -45,6 +46,7 @@ const codigoDe = (e: unknown): string | null =>
 /** Sección «Temas» de Ajustes (`ux/08`, fase 3): predeterminado, lista del catálogo y avisos. */
 export function TemasAjustes({ enfocarAlAbrir = false }: Props) {
   const { catalogo, cargando, soloLectura, ofrecibles, recargar } = useCatalogoTemas()
+  const { ir } = useNavegacion()
   const idAyuda = useId()
   const idUsos = useId()
   const titulo = useRef<HTMLHeadingElement>(null)
@@ -259,16 +261,23 @@ export function TemasAjustes({ enfocarAlAbrir = false }: Props) {
               alUsarPredeterminado={(t) => void cambiarPredeterminado(t.id)}
               alRenombrar={(t) => setDialogo({ tipo: 'nombre', modo: 'renombrar', tema: t })}
               alDuplicar={(t) => setDialogo({ tipo: 'nombre', modo: 'duplicar', tema: t })}
+              alEditarAspecto={(t) => ir({ tipo: 'estilos', temaId: t.id })}
               alEliminar={(t) => abrirEliminar(t, false)}
               alTerminarBorrado={(t) => abrirEliminar(t, true)}
               alCancelarBorrado={(t) => void cancelarBorrado(t)}
             />
             {faltantes > 0 && <AvisoEnLinea tipo="aviso">{AJT.faltan(faltantes)}</AvisoEnLinea>}
             <p className={estilos.nota3}>{AJT.editarNota}</p>
+            <div>
+              <Boton onClick={() => ir({ tipo: 'estilos' })}>{AJT.abrirEstilos}</Boton>
+            </div>
           </>
         ) : (
           <>
             <p className={estilos.suave}>{AJT.vacioLista}</p>
+            <div>
+              <Boton onClick={() => ir({ tipo: 'estilos' })}>{AJT.abrirEstilos}</Boton>
+            </div>
             {faltantes > 0 && <AvisoEnLinea tipo="aviso">{AJT.faltan(faltantes)}</AvisoEnLinea>}
           </>
         )}

@@ -68,6 +68,9 @@ function indicadorDe(estado: EstadoPersistido): IndicadorPaso {
   }
 }
 
+/** `add.tipo.paso`: el paso 2 de una canción instrumental. */
+const NO_HACE_FALTA = 'No hace falta'
+
 const porcentaje = (v: number): string => `${Math.round(Math.min(1, Math.max(0, v)) * 100)} %`
 
 /** Un paso: indicador de lo persistido, con prioridad para el trabajo vivo (ya refleja el progreso). */
@@ -116,9 +119,18 @@ export function pasosDeCancion(
   const descargando = fuente?.estado === 'en_curso' || !!vivos.fuente
   const sinFuente = MOTIVOS[descargando ? 'paso.motivo.descargando' : 'paso.motivo.sinFuente']
 
+  const sinSeparar =
+    resumen.sinVoz === true &&
+    fuenteLista &&
+    separacion?.estado === 'completado' &&
+    !vivos.separacion
+
   const navegable: Record<PasoCancion, [boolean, string]> = {
     fuente: [!resumen.danada, MOTIVOS['paso.motivo.sinFuente']],
-    progreso: [fuenteViva === true, MOTIVOS['paso.motivo.sinFuente']],
+    // Instrumental ya preparada: no hay separación que mirar, salvo que se haya pedido desde la Biblioteca.
+    progreso: sinSeparar
+      ? [false, NO_HACE_FALTA]
+      : [fuenteViva === true, MOTIVOS['paso.motivo.sinFuente']],
     letra: [fuenteLista, sinFuente],
     editor: [tieneLetra, fuenteLista ? MOTIVOS['paso.motivo.sinLetra'] : sinFuente]
   }
@@ -144,6 +156,9 @@ export function pasosDeCancion(
           vivos.separacion ?? null,
           esActual
         )
+        if (resumen.sinVoz && !vivos.separacion && separacion?.estado === 'completado') {
+          datos = { indicador: 'completado', detalle: NO_HACE_FALTA }
+        }
         break
       case 'letra': {
         datos = datosDePaso(paso, tieneLetra ? 'completado' : 'pendiente', null, null, esActual)

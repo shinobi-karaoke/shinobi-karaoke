@@ -9,11 +9,12 @@ import {
   type RefObject
 } from 'react'
 import { createPortal } from 'react-dom'
+import { CANTADA_MS } from '@shared/historial'
 import type { Modalidad } from '@shared/cancion'
 import { envolvente, tramosCoro } from '@shared/coros'
 import type { Letra } from '@shared/letra'
 import { vozEnCoros } from '@shared/reparto'
-import type { Estilo } from '@shared/estilo'
+import { fondoVisible, type Estilo } from '@shared/estilo'
 import type { ApiReproductor } from '@shared/ipc'
 import { fondoCssEn, variablesEstilo } from '../../karaoke/estiloCss'
 import { useMovimientoReducido } from '../../karaoke/useMovimientoReducido'
@@ -58,6 +59,12 @@ export interface CancionReproductor {
   estilo: Estilo
   /** Modalidad al empezar (R13: no cambia durante la reproducción). Por defecto `karaoke`. */
   modalidad?: Modalidad
+  /** Canción instrumental: sin control de voz guía. */
+  sinVoz?: boolean
+  /** Karaoke en video: solo se ve su video (ADR 0037). */
+  talCual?: boolean
+  /** Su video llega en directo de YouTube (ADR 0042). */
+  directa?: boolean
   lineasSinSincronizar: number
 }
 
@@ -66,6 +73,7 @@ export interface ControlSesion {
   pausar(): void
   reanudar(): void
   reiniciar(): void
+  buscar(ms: number): void
 }
 
 /** Informe del motor; `AppSecundaria` le añade `sesionId` y `entradaId` (ADR 0017 §7). */
@@ -165,10 +173,10 @@ export function Reproductor({
   // cola de la secundaria usa su nivel. Sin coros con nivel > 0 es `[]` y el motor no cambia nada.
   const puntosCoros = useMemo(
     () =>
-      modo === 'karaoke'
+      modo === 'karaoke' && !cancion.sinVoz
         ? envolvente(tramosCoro(cancion.letra, cancion.duracionMs), vozEnCoros(cancion.letra))
         : [],
-    [modo, cancion.letra, cancion.duracionMs]
+    [modo, cancion.sinVoz, cancion.letra, cancion.duracionMs]
   )
   const nivelCoros =
     puntosCoros.length > 0 && (estado?.vozDisponible ?? true) ? vozEnCoros(cancion.letra) : 0
@@ -176,6 +184,7 @@ export function Reproductor({
   const opcionesIniciales = useEffectEvent(() => ({
     cancionId: cancion.id,
     modo,
+    ...(cancion.sinVoz ? { sinVoz: true } : {}),
     gananciaDb: cancion.gananciaDb,
     volumen: volumen.volumen,
     silenciado: volumen.silenciado,
@@ -355,6 +364,23 @@ export function Reproductor({
     // Con la sesión, el reposo lo retiene main durante toda su vida (ADR 0017 §4).
     if (!esSesion) ignorarError(window.shinobi.ventana.evitarReposo(sonando))
   }, [esSesion, sonando, finalizado, errorPrincipal])
+
+  // Cantada en esta ventana (ADR 0044): la otra pantalla la anota main.
+  const anotada = useRef(false)
+  const cantada = modo === 'karaoke' && origen === 'biblioteca'
+  useEffect(() => {
+    if (!cantada || (!sonando && !finalizado)) return
+    const anotar = (): void => {
+      if (anotada.current) return
+      anotada.current = true
+      // Las pruebas de otras vistas montan una API sin historial.
+      const api = window.shinobi.historial as typeof window.shinobi.historial | undefined
+      if (api) ignorarError(api.anotar(cancion.id))
+    }
+    if (finalizado) return anotar()
+    const t = setInterval(() => tiempoAudio() >= CANTADA_MS && anotar(), 1000)
+    return () => clearInterval(t)
+  }, [cantada, sonando, finalizado, tiempoAudio, cancion.id])
 
   // Posición a main: como mucho 2 por segundo mientras suena.
   useEffect(() => {
@@ -550,6 +576,7 @@ export function Reproductor({
   }
 
   const actuarDesdeSesion = useEffectEvent((accion: AccionReproductor) => actuar(accion))
+  const buscarDesdeSesion = useEffectEvent((ms: number) => buscar(ms))
   useEffect(() => {
     if (!sesion) return
     const referencia = sesion.control
@@ -567,7 +594,8 @@ export function Reproductor({
         const e = m.estado()
         if (e.listo && !e.sonando && !e.finalizado) actuarDesdeSesion({ tipo: 'alternar' })
       },
-      reiniciar: () => actuarDesdeSesion({ tipo: 'principio' })
+      reiniciar: () => actuarDesdeSesion({ tipo: 'principio' }),
+      buscar: (ms) => buscarDesdeSesion(ms)
     }
   }, [sesion])
   useEffect(() => {
@@ -621,7 +649,7 @@ export function Reproductor({
           // La pantalla final se queda en la fase del último instante (movimiento reducido: fase 0).
           ...(finalizado && !esSesion
             ? {
-                '--k-fondo': fondoCssEn(cancion.estilo.fondo, Math.max(0, tiempoAudio()), {
+                '--k-fondo': fondoCssEn(fondoVisible(cancion.estilo), Math.max(0, tiempoAudio()), {
                   estatico: movimientoReducido
                 })
               }
@@ -655,8 +683,11 @@ export function Reproductor({
           duracionMs={duracionMs}
           obtenerTiempoAudio={listo ? tiempoAudio : undefined}
           barrido={barrido}
+          talCual={cancion.talCual}
+          videoDirecto={cancion.directa ? `shinobi-media://${cancion.id}/directo/video` : undefined}
           alAnunciarEspera={(segundos) => setAnuncio(R.espera.aria(segundos))}
           reproduciendo
+          enPausa={!sonando}
           avisoTitulo={esSesion ? undefined : (avisoSinIcono ?? undefined)}
           cargando={!listo && cargaLarga}
           textoCargando={R.cargando}
@@ -676,6 +707,7 @@ export function Reproductor({
           posicionMs={posicionBarra}
           duracionMs={duracionMs}
           vozDisponible={vozDisponible}
+          sinVoz={cancion.sinVoz}
           modo={modo}
           volumen={volumen}
           actuar={actuar}

@@ -44,6 +44,31 @@ describe('ServicioBiblioteca', () => {
     expect(s.obtener('x')).toBeNull()
   })
 
+  it('un karaoke sin descargar nace listo y sin archivos; al descargarlo vuelve a pendiente (ADR 0042)', async () => {
+    const s = new ServicioBiblioteca(datos)
+    await s.escanear()
+    const { id } = await s.crear({
+      metadatos: { titulo: 'T', artista: 'A', album: null, duracion_ms: 1000 },
+      fuente: {
+        tipo: 'youtube',
+        nombre_original: null,
+        url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa',
+        youtube_id: 'aaaaaaaaaaa',
+        mezcla: 'fuente/mezcla.flac',
+        miniatura: null,
+        ganancia_db: 0
+      }
+    })
+    const r = await s.actualizar(id, { directo: true })
+    expect(r).toMatchObject({ estado: 'lista', directa: true, talCual: true, danada: false })
+    // Tampoco se da por dañada al volver a abrir la app.
+    expect((await s.comprobarPistas(id))?.danada).toBe(false)
+    const d = await s.actualizar(id, { directo: false })
+    expect(d.directa).toBeUndefined()
+    expect(d.estado).toBe('borrador')
+    expect(s.obtener(id)!.fuente).toMatchObject({ video_pendiente: 'tal_cual' })
+  })
+
   it('crea biblioteca/ si no existe', async () => {
     await rm(biblio, { recursive: true })
     expect(await new ServicioBiblioteca(datos).escanear()).toEqual([])

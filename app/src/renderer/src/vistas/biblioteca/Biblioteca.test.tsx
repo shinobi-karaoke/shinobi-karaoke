@@ -145,10 +145,9 @@ describe('tarjetas', () => {
     const titulo = (await screen.findAllByText('Bohemian Rhapsody')).find((n) =>
       n.className.includes('tituloPortada')
     )!
-    expect(titulo).toHaveStyle({
-      fontFamily: "'Bangers', var(--fuente-interfaz)",
-      color: '#ABCDEF'
-    })
+    expect(titulo).toHaveStyle({ color: '#ABCDEF' })
+    // Lo escrito en el estilo: el calculado resuelve `var()`, y aquí no hay hoja de estilos que la defina.
+    expect(titulo.style.fontFamily).toMatch(/^["']?Bangers["']?, var\(--fuente-interfaz\)$/)
   })
 
   it('Lista: portada y Reproducir abren el reproductor con el id', async () => {
@@ -365,6 +364,8 @@ describe('vuelta del editor', () => {
       fireEvent.click(screen.getByRole('radio', { name: 'Borradores 0' }))
       expect(screen.getByRole('radio', { name: 'Borradores 0' })).toBeChecked()
     } finally {
+      // jsdom deja un fotograma suyo en el reloj simulado; sin él, las pruebas siguientes no tendrían ninguno.
+      await act(async () => vi.advanceTimersByTimeAsync(100))
       vi.useRealTimers()
     }
   })

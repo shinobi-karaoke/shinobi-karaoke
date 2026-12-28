@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { portadaSchema } from './portada'
+import { camposExtraGuardados } from './datosExtra'
 import { estiloSchema } from './estilo'
 import { letraSchema } from './letra'
 import { aparienciaSchema } from './temas'
@@ -29,8 +31,13 @@ export const metadatosSchema = z.object({
   album: z.string().nullable(),
   duracion_ms: z.number().int().positive(),
   /** Lectura tolerante: un valor ilegible se ignora, nunca daña la canción. */
-  origen: origenMetadatosSchema.optional().catch(undefined)
+  origen: origenMetadatosSchema.optional().catch(undefined),
+  ...camposExtraGuardados
 })
+
+/** Qué se hace con el video de una canción: verlo tal cual, o de fondo con la letra encima. */
+export const USOS_VIDEO = ['tal_cual', 'fondo'] as const
+export type UsoVideo = (typeof USOS_VIDEO)[number]
 
 export const fuenteSchema = z.object({
   tipo: z.enum(['archivo', 'youtube']),
@@ -41,6 +48,17 @@ export const fuenteSchema = z.object({
   mezcla: z.string().min(1),
   miniatura: z.string().nullable(),
   ganancia_db: z.number(),
+  /**
+   * El audio ya no tiene voz (ADR 0035): `mezcla` es la pista instrumental, no hay `pistas` y la separación
+   * consta como hecha. Lectura tolerante; las versiones anteriores lo descartan y ven la canción sin pistas.
+   */
+  instrumental: z.literal(true).optional().catch(undefined),
+  /** Karaoke que ya viene en video (ADR 0037): se ve `estilo.fondo_medio` tal cual, sin letra encima. */
+  tal_cual: z.literal(true).optional().catch(undefined),
+  /** Karaoke de YouTube sin descargar (ADR 0042): su imagen y su sonido llegan en directo por `url`. */
+  directo: z.literal(true).optional().catch(undefined),
+  /** Falta preparar su video, y para qué se quiere (ADR 0037); se borra al completar la fuente. */
+  video_pendiente: z.enum(USOS_VIDEO).optional().catch(undefined),
   /**
    * Importación por lotes (ADR 0026 §2): ruta absoluta del archivo original mientras la fuente no esté
    * completada; main la borra al completarla. Lectura tolerante (0.2.1 la descarta).
@@ -212,6 +230,8 @@ export const cancionSchema = z.object({
   apariencia: aparienciaSchema.optional(),
   /** Con `propio`, la autoridad; con `tema`/`heredar`, la instantánea de respaldo. */
   estilo: estiloSchema,
+  /** Portada propia (ADR 0040); si no se entiende, se ve la de siempre. */
+  portada: portadaSchema.optional().catch(undefined),
   pasos: pasosSchema
 })
 
@@ -219,6 +239,28 @@ export type Cancion = z.infer<typeof cancionSchema>
 export type PasoCancion = z.infer<typeof pasoSchema>
 export type Pasos = z.infer<typeof pasosSchema>
 export type EstadoCancion = Cancion['estado']
+
+/** La canción se añadió como instrumental: no hay voz separada (ADR 0035). */
+export const esInstrumental = (cancion: Pick<Cancion, 'fuente'>): boolean =>
+  cancion.fuente.instrumental === true
+
+/** Karaoke en video que se reproduce tal cual; sin su video, es una instrumental más (ADR 0037). */
+export const esVideoTalCual = (cancion: Pick<Cancion, 'fuente' | 'estilo'>): boolean =>
+  esInstrumental(cancion) &&
+  cancion.fuente.tal_cual === true &&
+  (esDirecta(cancion) || cancion.estilo.fondo_medio?.tipo === 'video')
+
+/** Se reproduce de YouTube sin tener nada en disco (ADR 0042). */
+export const esDirecta = (cancion: Pick<Cancion, 'fuente'>): boolean =>
+  cancion.fuente.directo === true && cancion.fuente.url !== null
+
+/** Rutas relativas de lo que suena al cantar; `null` si falta separar. `voz` es `null` sin voz separada. */
+export function pistasParaCantar(
+  cancion: Pick<Cancion, 'fuente' | 'pistas'>
+): { voz: string | null; instrumental: string } | null {
+  if (esInstrumental(cancion)) return { voz: null, instrumental: cancion.fuente.mezcla }
+  return cancion.pistas && { voz: cancion.pistas.voz, instrumental: cancion.pistas.instrumental }
+}
 
 /** `letra_lista` solo si la canción está lista y lo declara; en cualquier otro caso, `karaoke`. */
 export function modalidadEfectiva(cancion: Pick<Cancion, 'estado' | 'modalidad'>): Modalidad {

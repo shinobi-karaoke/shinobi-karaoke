@@ -1,14 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type Ref } from 'react'
-import {
-  Check,
-  CircleHelp,
-  Clock,
-  Info,
-  LoaderCircle,
-  MoveHorizontal,
-  TriangleAlert,
-  X
-} from 'lucide-react'
+import { Check, CircleHelp, Clock, Info, MoveHorizontal, TriangleAlert, X } from 'lucide-react'
 import { MIN_LINEAS_ENCAJE, corregirDesfase, quitarCorreccion } from '@shared/encaje'
 import { evaluarEncajeConPicosSinSolapes } from '@shared/solapes'
 import { contarLineas, type Letra } from '@shared/letra'
@@ -19,6 +10,7 @@ import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
 import { Boton } from '../../componentes/Boton'
 import { BotonIcono } from '../../componentes/BotonIcono'
 import { AreaTexto } from '../../componentes/Campos'
+import { Shuriken } from '../../componentes/Shuriken'
 import { Icono } from '../../componentes/Icono'
 import { mostrarToast } from '../../componentes/gestorToasts'
 import {
@@ -39,6 +31,7 @@ import { usePicosBase } from './usePicosLetra'
 import { escribirDesfaseGuardado } from './escribirDesfase'
 import { copiarDetalles } from '../../soporte/detalles'
 import estilosComponentes from '../../componentes/componentes.module.css'
+import { useAltoLibre } from './useAltoLibre'
 import estilos from './letra.module.css'
 
 const URL_LRCLIB = 'https://lrclib.net'
@@ -120,6 +113,7 @@ export function LetraElegida({
   const [demasiadoLarga, setDemasiadoLarga] = useState(false)
   const limite = useRef(false)
   const refArea = useRef<HTMLTextAreaElement>(null)
+  useAltoLibre(refArea)
   const refTexto = useRef(texto)
   // Último texto que el main ya tiene (o está recibiendo); `refTexto` ≠ esto = cambios pendientes.
   const guardado = useRef(texto)
@@ -269,7 +263,7 @@ export function LetraElegida({
   const n = contarLineas(letra)
   const vacia = n === 0
   return (
-    <div className={estilos.elegida}>
+    <div className={estilos.elegida} data-vista-letra="">
       {vacia ? (
         <p>{T.vacia}</p>
       ) : (
@@ -348,7 +342,7 @@ export function LetraElegida({
         value={texto}
         onChange={(e) => alEscribir(e.target.value)}
         onBlur={() => void guardar()}
-        rows={14}
+        className={estilos.areaLetra}
         spellCheck={false}
       />
 
@@ -358,7 +352,7 @@ export function LetraElegida({
       <AvisoEnLinea tipo="info">{T.aviso}</AvisoEnLinea>
       {!vacia && esperandoFuente && (
         <p className={estilos.esperando} role="status">
-          <Icono icono={LoaderCircle} className={estilosComponentes.girando} />
+          <Icono icono={Shuriken} className={estilosComponentes.girando} />
           {T.esperandoAudio}
         </p>
       )}

@@ -19,9 +19,9 @@ const TITULO = 'Voces a la vez: dúo con coro'
 // Instantes con voces a la vez, a más de `D` del inicio de la línea más reciente y del fin de la más próxima.
 // Color real del texto resaltado de cada zona (c1 = color de lo ya cantado; Iván = cian; coro = naranja).
 const COLOR_REAL: Record<string, string> = {
-  c1: 'color(srgb 1 0.831373 0)',
-  c2: 'color(srgb 0.207843 0.776471 0.909804)',
-  coro: 'color(srgb 1 0.623529 0.109804)'
+  c1: 'rgb(255, 212, 0)',
+  c2: 'rgb(53, 198, 232)',
+  coro: 'rgb(255, 159, 28)'
 }
 const INSTANTES = [5200, 8000, 17_500]
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Keyboard, Maximize, Minimize, Pause, Play, Volume2, VolumeX, X } from 'lucide-react'
-import type { Estilo } from '@shared/estilo'
+import { fondoVisible, type Estilo } from '@shared/estilo'
 import type { EstadoSecundariaIpc } from '@shared/sesion'
 import { BotonIcono } from '../../../componentes/BotonIcono'
 import { Deslizador } from '../../../componentes/Deslizador'
@@ -21,6 +21,7 @@ import { numeroDeCuenta } from './cuenta'
 import { PantallaEspera } from './PantallaEspera'
 import { PantallaFallo } from './PantallaFallo'
 import { PantallaFinCola } from './PantallaFinCola'
+import { TarjetaSala } from './TarjetaSala'
 import { TarjetaSiguiente } from './TarjetaSiguiente'
 import estilosSesion from './sesion.module.css'
 
@@ -186,7 +187,7 @@ export function PantallaEstadoSesion({
         ...variablesEstilo(estiloFondo),
         ...(enFin && !candidata && ultima?.posicionFinalMs !== undefined
           ? {
-              '--k-fondo': fondoCssEn(estiloFondo.fondo, ultima.posicionFinalMs, {
+              '--k-fondo': fondoCssEn(fondoVisible(estiloFondo), ultima.posicionFinalMs, {
                 estatico: reducido
               })
             }
@@ -221,6 +222,7 @@ export function PantallaEstadoSesion({
       )}
       {enCuenta && candidata && <TarjetaSiguiente {...candidata} />}
       {enEspera && <PantallaEspera candidata={candidata} />}
+      {estado.sala && !enFallo && <TarjetaSala sala={estado.sala} />}
       {enFin && (
         <PantallaFinCola
           titulo={ultima?.titulo ?? ''}

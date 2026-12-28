@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto'
+import { CANTADA_MS } from '../../shared/historial'
+import { QR_A_LA_VISTA_MS, type EntradaIpc } from '../../shared/sesion'
 import type { RolVentana } from '../../shared/canales'
 import { CANALES } from '../../shared/canales'
-import { modalidadEfectiva, type Cancion } from '../../shared/cancion'
+import {
+  esDirecta,
+  esVideoTalCual,
+  modalidadEfectiva,
+  pistasParaCantar,
+  type Cancion
+} from '../../shared/cancion'
 import type { Config } from '../../shared/config'
 import type { CodigoError } from '../../shared/errores'
 import { ESTILO_PREDETERMINADO, conSubrayadoDelEquipo, type Estilo } from '../../shared/estilo'
@@ -54,6 +62,8 @@ export class ErrorSesion extends Error {
   }
 }
 
+const FASES_CON_MUSICA: ReadonlySet<string> = new Set(['transicion', 'espera', 'fin_de_cola'])
+
 /** Intervalo mínimo entre dos `sesion:posicion` (ADR 0017 §11). */
 export const INTERVALO_POSICION_MS = 1000
 
@@ -86,6 +96,14 @@ export interface DepsServicioSesion {
   reposo: Pick<GestorReposo, 'retener' | 'liberar'>
   /** Libera la visita de letra que siguiera abierta al aceptar la sesión. */
   liberarVisitaLetra?(): void
+  /** Sala abierta, para el QR de la pantalla del público. */
+  sala?(): { enlace: string; codigo: string } | null
+  /** Las pendientes, cada vez que cambian (ADR 0046). */
+  alCambiarPendientes?(pendientes: readonly EntradaIpc[]): void
+  /** Una entrada ha sonado lo bastante para contar como cantada (ADR 0044). */
+  cantada?(cancionId: string, canta?: string): void
+  /** Lo que suena entre canciones, o `null` (ADR 0045). */
+  musica?(): { canciones: string[]; volumen: number } | null
   ahora?(): number
   /** `setTimeout` inyectable; devuelve la cancelación. */
   programar?(ms: number, cb: () => void): () => void
@@ -177,7 +195,35 @@ export class ServicioSesion {
   }
 
   estadoSecundaria(): EstadoSecundariaIpc | null {
-    return aIpcSecundaria(this.estado, this.ahora(), (id) => this.estiloDe(id))
+    return this.paraPublico(this.estado, this.ahora())
+  }
+
+  /** Última entrada anotada en el historial. */
+  private contada: string | null = null
+  private quitarQr: ReturnType<typeof setTimeout> | undefined
+
+  /** Cambió algo que la pantalla del público muestra y no es de la sesión: la sala, la música o las listas. */
+  difundirDeNuevo(): void {
+    this.difundir(this.estado)
+  }
+
+  private paraPublico(estado: EstadoMaquina, ahora: number): EstadoSecundariaIpc | null {
+    const e = aIpcSecundaria(estado, ahora, (id) => this.estiloDe(id))
+    if (!e) return e
+    const sala = this.deps.sala?.()
+    const musica = FASES_CON_MUSICA.has(e.fase) ? this.deps.musica?.() : null
+    return {
+      ...e,
+      ...(musica ? { musica } : {}),
+      ...(sala ? { sala: this.quitarQr ? { ...sala, aLaVista: true as const } : sala } : {})
+    }
+  }
+
+  /** El QR de la sala sobre la canción: se quita solo a los `QR_A_LA_VISTA_MS`. */
+  mostrarSala(ver: boolean): void {
+    clearTimeout(this.quitarQr)
+    this.quitarQr = ver ? setTimeout(() => this.mostrarSala(false), QR_A_LA_VISTA_MS) : undefined
+    this.difundirDeNuevo()
   }
 
   /** El estado que corresponde al rol que llama; la secundaria exige una sesión. */
@@ -287,6 +333,23 @@ export class ServicioSesion {
     return this.estadoPrincipal()
   }
 
+  /** Mueve la canción que suena; su nueva posición vuelve con el siguiente informe. */
+  buscar(entradaId: string, ms: number): void {
+    const e = this.estadoPrincipal()
+    if (!e.sesion || e.activa?.entradaId !== entradaId) return
+    if (e.sesion.fase !== 'reproduciendo' && e.sesion.fase !== 'pausada') return
+    const comando: ComandoSecundariaIpc = {
+      tipo: 'buscar',
+      sesionId: e.sesion.sesionId,
+      revision: e.revision,
+      entradaId,
+      ms: Math.min(ms, e.activa.duracionMs)
+    }
+    // El siguiente informe trae la posición nueva: que no se pierda por el límite de uno por segundo.
+    this.ultimaPosicion = null
+    this.deps.enviarA('secundaria', CANALES.eventos.sesionComando, comando)
+  }
+
   async siguiente(desdeEntradaId: string): Promise<void> {
     await this.enviar({ tipo: 'siguiente', desdeEntradaId })
   }
@@ -362,11 +425,20 @@ export class ServicioSesion {
 
   async informar(informe: InformeSecundariaIpc, sender: unknown): Promise<{ aplicado: boolean }> {
     if (!this.esSecundariaVigente(sender)) return { aplicado: false }
+    const sonaba = this.estado.cola.activa
     const r = await this.enviar({ tipo: 'informe', informe })
     const aplicado = r.aplicado ?? false
     if (!aplicado) {
       this.deps.registrar?.('aviso', `sesión: informe ${informe.tipo} ignorado`)
       return { aplicado }
+    }
+    if (
+      sonaba?.entradaId === informe.entradaId &&
+      this.contada !== informe.entradaId &&
+      (informe.tipo === 'fin' || (informe.tipo === 'posicion' && informe.posicionMs >= CANTADA_MS))
+    ) {
+      this.contada = informe.entradaId
+      this.deps.cantada?.(sonaba.cancionId, sonaba.canta)
     }
     if (informe.tipo === 'error' && informe.error.motivo === 'no_encontrada') {
       const activa = this.estado.cola.activa
@@ -386,7 +458,8 @@ export class ServicioSesion {
 
   async agregar(
     cancionId: string,
-    donde: DondeAgregar
+    donde: DondeAgregar,
+    canta?: string
   ): Promise<{ estado: EstadoSesionIpc; entradaId: string }> {
     const resumen = this.deps.biblioteca.obtenerResumen(cancionId)
     if (!resumen) throw new ErrorSesion('CANCION_NO_DISPONIBLE')
@@ -396,6 +469,7 @@ export class ServicioSesion {
         cancionId,
         titulo: resumen.titulo,
         artista: resumen.artista,
+        ...(canta ? { canta } : {}),
         donde
       })
     )
@@ -416,6 +490,11 @@ export class ServicioSesion {
     return { estado: this.estadoPrincipal(), antesDe: r.antesDe ?? null }
   }
 
+  async canta(entradaId: string, canta: string): Promise<EstadoSesionIpc> {
+    this.exigir(await this.enviar({ tipo: 'canta', entradaId, canta }))
+    return this.estadoPrincipal()
+  }
+
   async vaciar(contexto: boolean): Promise<EstadoSesionIpc> {
     this.exigir(await this.enviar({ tipo: 'vaciar', contexto }))
     return this.estadoPrincipal()
@@ -423,6 +502,7 @@ export class ServicioSesion {
 
   /** Da de baja las suscripciones y los temporizadores (no cierra la ventana). */
   cerrar(): void {
+    clearTimeout(this.quitarQr)
     for (const baja of this.bajas.splice(0)) baja()
     for (const cancelar of this.temporizadores.values()) cancelar()
     this.temporizadores.clear()
@@ -543,10 +623,27 @@ export class ServicioSesion {
     this.deps.enviarA('secundaria', CANALES.eventos.sesionComando, comando)
   }
 
+  private alCola: ((cancionIds: string[]) => void) | null = null
+  private colaVista = ''
+
+  /** Avisa de las canciones pendientes, por orden, cuando cambian. */
+  suscribirCola(cb: (cancionIds: string[]) => void): void {
+    this.alCola = cb
+  }
+
   private difundir(estado: EstadoMaquina): void {
+    this.deps.alCambiarPendientes?.(estado.cola.pendientes)
+    if (this.alCola) {
+      const ids = this.estadoPrincipal().pendientes.map((p) => p.cancionId)
+      const vista = ids.slice(0, 2).join()
+      if (vista !== this.colaVista) {
+        this.colaVista = vista
+        this.alCola(ids)
+      }
+    }
     const ahora = this.ahora()
     this.deps.enviarA('principal', CANALES.eventos.sesionEstado, aIpcPrincipal(estado, ahora))
-    const secundaria = aIpcSecundaria(estado, ahora, (id) => this.estiloDe(id))
+    const secundaria = this.paraPublico(estado, ahora)
     if (secundaria) {
       this.deps.enviarA('secundaria', CANALES.eventos.sesionEstadoSecundaria, secundaria)
     }
@@ -623,7 +720,8 @@ export class ServicioSesion {
     // Tras `comprobarPistas` la canción puede haber cambiado de estado: se lee otra vez.
     const vigente = biblioteca.obtener(cancionId) ?? cancion
     if (vigente.estado !== 'lista') return fallo('no_lista')
-    if (!vigente.pistas) return fallo('sin_pistas')
+    const pistas = pistasParaCantar(vigente)
+    if (!pistas) return fallo('sin_pistas')
     const letra = vigente.letra ?? LETRA_VACIA
     this.paraCargar.set(entradaId, {
       entradaId,
@@ -635,6 +733,9 @@ export class ServicioSesion {
       letra,
       estilo: this.estiloVisible(vigente),
       modalidad: modalidadEfectiva(vigente),
+      ...(pistas.voz === null ? { sinVoz: true as const } : {}),
+      ...(esVideoTalCual(vigente) ? { talCual: true as const } : {}),
+      ...(esDirecta(vigente) ? { directa: true as const } : {}),
       lineasSinSincronizar: numerosLineasSinInicio(letra).length
     })
     const primera = letra.lineas.find((l) => l.tipo === 'linea' && l.inicio_ms !== null)

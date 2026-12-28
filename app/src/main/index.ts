@@ -24,6 +24,13 @@ import { hashCorto, identificador, lineaVersion, numeroVisible } from '@shared/c
 import { ID_APP_WINDOWS, ID_APP_WINDOWS_DESARROLLO, TITULO_APP } from '@shared/titulo'
 import { ServicioBiblioteca, ServicioLotes } from './biblioteca'
 import { ServicioAlmacenamiento } from './almacenamiento/servicio'
+import { puertoDeSala } from './sala/puerto'
+import { youtubeDeSala } from './sala/youtube'
+import { ColaGuardada } from './sesion/colaGuardada'
+import { ServicioHistorial } from './historial/servicio'
+import { ServicioListas } from './listas/servicio'
+import { ServicioSala } from './sala/servicio'
+import { fondosEnUso, ServicioFondos } from './fondos/servicio'
 import { ServicioCopias } from './copias'
 import { ExportadorLrc } from './letras/exportarLrc'
 import {
@@ -55,7 +62,10 @@ import { ServicioTemas } from './temas'
 import { registrarIpc } from './ipc'
 import { IDS_ZOOM, plantillaMenu } from './menu'
 import { ESQUEMA_APP, ORIGEN_APP, servirRenderer } from './appProtocolo'
-import { ESQUEMA_MEDIOS, servirMedio } from './medios'
+import { ESQUEMA_MEDIOS, interpretarUrlDirecta, servirMedio } from './medios'
+import { ServicioDirecto } from './fuente/directo'
+import { esDirecta } from '../shared/cancion'
+import { resultadoResolverYoutubeSchema } from '../shared/protocolo'
 import { flush } from './persistencia'
 import {
   crearRegistroErroresRenderer,
@@ -146,6 +156,10 @@ function aPrincipal(canal: string, carga: unknown): void {
 
 /** Sesión en vivo y cola de reproducción (ADR 0017, 0181). */
 export let servicioSesion: ServicioSesion | null = null
+let servicioSala: ServicioSala | null = null
+let servicioListas: ServicioListas | null = null
+let servicioHistorial: ServicioHistorial | null = null
+let colaGuardada: ColaGuardada | null = null
 
 /** Importación de archivo local (0042). */
 export let importacionArchivo: ServicioImportacionArchivo | null = null
@@ -155,6 +169,7 @@ export let servicioLote: ServicioLote | null = null
 
 /** Servicio de YouTube (0049); `null` con el módulo desactivado. */
 export let servicioYoutube: ServicioYoutube | null = null
+let servicioDirecto: ServicioDirecto | null = null
 
 /** Runtime de audio (0034/0036): gestor de instalación y fachada de la IPC. `null` si falla el arranque. */
 export let runtime: RuntimeReal | null = null
@@ -188,6 +203,7 @@ let servicioAvisos: ServicioAvisos | null = null
 
 /** Actualización de yt-dlp y su cerrojo de lectura/escritura (0050). */
 export let actualizadorYtDlp: ActualizadorYtDlp | null = null
+let cerrojoYtdlp: CerrojoLecturaEscritura | null = null
 /** Venv donde vive yt-dlp (para la información de soporte, 0054). */
 let dirVenvYtdlp: string | null = null
 
@@ -536,6 +552,20 @@ if (instanciaUnica)
       })
       biblioteca.conectarTemas(servicioTemas)
       servicioBiblioteca = biblioteca
+      servicioListas = await ServicioListas.abrir({
+        dirBiblioteca,
+        registro,
+        alCambiar: (listas) => {
+          aPrincipal(CANALES.eventos.listasCambio, listas)
+          servicioSesion?.difundirDeNuevo()
+        }
+      })
+      colaGuardada = await ColaGuardada.abrir(dirBiblioteca, registro)
+      servicioHistorial = await ServicioHistorial.abrir({
+        dirBiblioteca,
+        registro,
+        alCambiar: (entradas) => aPrincipal(CANALES.eventos.historialCambio, entradas)
+      })
       await biblioteca.arrancar()
     } catch (e) {
       registro.escribir('error', 'arranque', `no se pudo escanear la biblioteca: ${String(e)}`)
@@ -592,6 +622,7 @@ if (instanciaUnica)
       })
       // Cerrojo lectores/escritor de yt-dlp (0050): `info-youtube` y `descargar-youtube` leen.
       const cerrojo = new CerrojoLecturaEscritura()
+      cerrojoYtdlp = cerrojo
       const dirRuntime = join(rutaDatos(), 'runtime')
       dirVenvYtdlp =
         modo === 'produccion'
@@ -666,6 +697,22 @@ if (instanciaUnica)
             servicioBiblioteca?.indiceDuplicados().some((c) => c.youtubeId === id) ?? false,
           registrar: (nivel, mensaje) => registro.escribir(nivel, 'youtube', mensaje)
         })
+        servicioDirecto = new ServicioDirecto({
+          // Las pruebas sirven los videos desde este equipo; se ignora empaquetada.
+          ...(!app.isPackaged && process.env.SHINOBI_YTDLP_FALSO
+            ? { permitida: (u) => u.hostname === '127.0.0.1' }
+            : {}),
+          resolver: async (url) => {
+            try {
+              return resultadoResolverYoutubeSchema.parse(
+                await ejecutarYtdlp('resolver-youtube', { url })
+              )
+            } catch (e) {
+              registro.escribir('aviso', 'youtube', `no se pudo abrir en directo: ${String(e)}`)
+              throw e
+            }
+          }
+        })
       }
       // Reparación pendiente y comprobación semanal; la reparación toma el cerrojo antes que nadie.
       await iniciarMantenimientoYtdlp({
@@ -682,6 +729,7 @@ if (instanciaUnica)
         dirDatos: rutaDatos(),
         valoresDatos: () => servicioBiblioteca?.valoresDatos() ?? { artistas: [], albumes: [] },
         hayTrabajoVivo: (id) => gestorTrabajos?.listar().some((t) => t.cancionId === id) ?? false,
+        crearConVideo: (...a) => servicioLote!.crearConVideo(...a),
         // Archivo local: al crear la canción se encadena la separación (0065).
         alFuenteLista: (id) => {
           void servicioSeparacion?.alCompletarFuente(id)
@@ -839,12 +887,26 @@ if (instanciaUnica)
       biblioteca.suscribir((e) => servicioAvisos?.alCambiarCancion(e))
     }
     const dirBiblioteca = join(rutaDatos(), 'biblioteca')
-    protocol.handle(ESQUEMA_MEDIOS, (peticion) =>
-      servirMedio(dirBiblioteca, peticion.url, peticion.method, peticion.headers.get('range'), {
+    protocol.handle(ESQUEMA_MEDIOS, (peticion) => {
+      const cors = {
         origenRenderer: origenRenderer(),
         origenPeticion: origenDePeticion(peticion.headers.get('origin'), peticion.referrer)
-      })
-    )
+      }
+      const rango = peticion.headers.get('range')
+      // Karaokes de YouTube sin descargar (ADR 0042): mismas rutas, leídas en directo.
+      const directa = interpretarUrlDirecta(peticion.url)
+      const cancion = directa && servicioBiblioteca?.obtener(directa.id)
+      if (directa && cancion && esDirecta(cancion) && servicioDirecto) {
+        const ajeno = cors.origenPeticion !== null && cors.origenPeticion !== cors.origenRenderer
+        return ajeno || !['GET', 'HEAD'].includes(peticion.method)
+          ? new Response(null, { status: 404 })
+          : servicioDirecto.servir(cancion.fuente.url!, directa.pista, peticion.method, rango, {
+              'Access-Control-Allow-Origin': cors.origenRenderer,
+              Vary: 'Origin'
+            })
+      }
+      return servirMedio(dirBiblioteca, peticion.url, peticion.method, rango, cors)
+    })
     // El renderer compilado (en empaquetado, dentro del asar: `getAppPath()`).
     const dirRenderer = join(app.getAppPath(), 'out', 'renderer')
     protocol.handle(ESQUEMA_APP, (peticion) =>
@@ -977,7 +1039,11 @@ if (instanciaUnica)
         colaPreparacion.arrancar()
         // Reparar el motor (la instalación vuelve a `completa`) libera las separaciones paradas (0390).
         let motorCompleto = config.obtener().instalacion.estado === 'completa'
+        let musicaVista = JSON.stringify(config.obtener().musica)
         config.suscribir((c) => {
+          const musica = JSON.stringify(c.musica)
+          if (musica !== musicaVista) servicioSesion?.difundirDeNuevo()
+          musicaVista = musica
           const completo = c.instalacion.estado === 'completa'
           if (completo && !motorCompleto) colaPreparacion?.motorReparado()
           motorCompleto = completo
@@ -1019,8 +1085,65 @@ if (instanciaUnica)
         },
         reposo: gestorReposo,
         liberarVisitaLetra: () => servicioLetras.liberarEdicion(),
+        sala: () => {
+          const e = servicioSala?.estado()
+          return e?.acepta && e.enlaces[0] ? { enlace: e.enlaces[0], codigo: e.codigo } : null
+        },
+        alCambiarPendientes: (pendientes) => colaGuardada?.guardar(pendientes),
+        cantada: (id, canta) =>
+          void servicioHistorial?.anotar(id, canta).catch((e: unknown) => {
+            registro.escribir('aviso', 'historial', `no se pudo anotar: ${String(e)}`)
+          }),
+        musica: () => {
+          const { tipo, id, volumen } = config.obtener().musica
+          if (tipo === 'nada' || id === null) return null
+          const ids =
+            tipo === 'cancion'
+              ? [id]
+              : (servicioListas?.obtener().find((l) => l.id === id)?.canciones ?? [])
+          const canciones = ids.filter((c) => {
+            const r = biblioteca.obtenerResumen(c)
+            return r && !r.danada && !r.directa && r.pasos?.fuente.estado === 'completado'
+          })
+          return canciones.length > 0 ? { canciones: canciones.slice(0, 500), volumen } : null
+        },
         registrar: (nivel, mensaje) => registro.escribir(nivel, 'sesion', mensaje)
       })
+      const sesionDeSala = servicioSesion
+      // Las dos siguientes de la cola se resuelven con antelación (ADR 0042).
+      sesionDeSala.suscribirCola((ids) => {
+        for (const id of ids.slice(0, 2)) {
+          const c = biblioteca.obtener(id)
+          if (c && esDirecta(c)) servicioDirecto?.preparar(c.fuente.url!)
+        }
+      })
+      servicioSala = new ServicioSala({
+        dirPagina: join(__dirname, '../renderer'),
+        // Las pruebas no abren un puerto en la red (ni el aviso del cortafuegos); se ignora empaquetada.
+        ...(!app.isPackaged && process.env.SHINOBI_SALA_HOST
+          ? { host: process.env.SHINOBI_SALA_HOST }
+          : {}),
+        emitir: (e) => {
+          aPrincipal(CANALES.eventos.salaCambio, e)
+          sesionDeSala.difundirDeNuevo()
+        },
+        preferencias: () => config.obtener().sala,
+        recordar: (sala) => void config.actualizar({ sala }).catch(() => undefined),
+        puerto: puertoDeSala(
+          biblioteca,
+          sesionDeSala,
+          servicioYoutube
+            ? youtubeDeSala(
+                biblioteca,
+                servicioYoutube,
+                () => (servicioConfig?.obtener().aviso_youtube_aceptado ?? null) !== null,
+                (mensaje) => registro.escribir('aviso', 'sala', mensaje)
+              )
+            : undefined
+        )
+      })
+      const salaAbierta = servicioSala
+      biblioteca.suscribir(() => salaAbierta.bibliotecaCambiada())
       const exportacionBiblioteca = servicioBiblioteca
       servicioExportacion = new ServicioExportacion<BrowserWindow | null>({
         biblioteca: {
@@ -1122,6 +1245,7 @@ if (instanciaUnica)
           directorioDatos: rutaDatos(),
           biblioteca,
           ...(servicioTemas ? { temas: servicioTemas } : {}),
+          ...(servicioListas ? { listas: servicioListas } : {}),
           config: servicioConfig,
           libreBytes: async (carpeta) => {
             try {
@@ -1209,7 +1333,18 @@ if (instanciaUnica)
             () => null
           ),
         emitir: (p) => aPrincipal(CANALES.eventos.almacenamientoCambio, p),
-        registrar: (nivel, mensaje) => registro.escribir(nivel, 'almacenamiento', mensaje)
+        registrar: (nivel, mensaje) => registro.escribir(nivel, 'almacenamiento', mensaje),
+        dirDatos: rutaDatos(),
+        vaciarCacheVentana: async () => {
+          await session.defaultSession.clearCache()
+          await session.defaultSession.clearCodeCaches({ urls: [] })
+        },
+        sinActualizaciones: (fn) => {
+          if (!cerrojoYtdlp || runtime?.servicio.instalando()) {
+            return Promise.reject(new Error('El motor se está instalando.'))
+          }
+          return cerrojoYtdlp.conEscritura(fn)
+        }
       })
       servicioAlmacenamiento = almacenamiento
       await almacenamiento
@@ -1217,6 +1352,18 @@ if (instanciaUnica)
         .catch((e: unknown) =>
           registro.escribir('aviso', 'almacenamiento', `limpieza al arrancar: ${String(e)}`)
         )
+      const fondos = new ServicioFondos({
+        dir: join(rutaDatos(), 'fondos'),
+        dialogo: dialogoConDoblePruebas(
+          { showOpenDialog: (o) => dialog.showOpenDialog(o) },
+          { env: process.env, empaquetada: app.isPackaged }
+        ),
+        ejecutar,
+        emitirProgreso: (v) => aPrincipal(CANALES.eventos.fondosProgreso, v)
+      })
+      void fondos
+        .limpiarAlArrancar(fondosEnUso(bibliotecaDeLotes, servicioTemas?.datos() ?? null))
+        .catch(() => undefined)
       registrarIpc(
         ipcMain,
         {
@@ -1230,6 +1377,11 @@ if (instanciaUnica)
           ...(exportadorLrc ? { lrc: exportadorLrc } : {}),
           ...(servicioCopias ? { copias: servicioCopias } : {}),
           almacenamiento,
+          ...(servicioSala ? { sala: servicioSala } : {}),
+          ...(servicioListas ? { listas: servicioListas } : {}),
+          ...(servicioHistorial ? { historial: servicioHistorial } : {}),
+          ...(colaGuardada ? { colaGuardada } : {}),
+          fondos,
           ventanaExportacion: () => ventanaExportacionVigente,
           ...(servicioTemas ? { temas: servicioTemas } : {}),
           ventana: modoReproductor,
@@ -1310,6 +1462,10 @@ if (instanciaUnica)
               dirRecursos: process.resourcesPath,
               raizRepo: resolve(app.getAppPath(), '..')
             }),
+          abrirRegistros: async () => {
+            const error = await shell.openPath(join(rutaDatos(), 'registros'))
+            if (error) throw new Error(error)
+          },
           abrirCarpetaDatos: async () => {
             const error = await shell.openPath(rutaDatos())
             if (error) throw new Error(error)
@@ -1389,6 +1545,8 @@ app.on('before-quit', (evento) => {
     servicioCopias?.cerrar(),
     // «Liberar espacio» deja entera la canción en curso y sigue otro día.
     servicioAlmacenamiento?.detener(),
+    // Cierra el puerto de la sala.
+    servicioSala?.cerrar(),
     servicioPicos?.cerrar(),
     Promise.resolve(servicioTemas?.cerrar()),
     // "Volver a Calidad" y Rápido sueltos: se abortan sin preguntar y queda el `.descarga` (0057).

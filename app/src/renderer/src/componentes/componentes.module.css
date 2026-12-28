@@ -378,6 +378,14 @@
   width: 22.5rem;
   max-width: calc(100vw - var(--e-6));
 }
+.toasts[data-sitio='abajo-izquierda'] {
+  right: auto;
+  left: var(--e-5);
+}
+.toasts[data-sitio='arriba-derecha'] {
+  top: calc(3.5rem + var(--e-4));
+  bottom: auto;
+}
 .toast {
   display: flex;
   align-items: flex-start;
@@ -559,7 +567,7 @@
   display: block;
   width: 100%;
   min-height: var(--objetivo-minimo);
-  accent-color: var(--acento);
+  accent-color: var(--control);
 }
 
 .popover {

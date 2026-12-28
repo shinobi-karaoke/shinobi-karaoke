@@ -9,6 +9,7 @@ import {
   type Page
 } from '@playwright/test'
 import { iniciarServidorLrclib } from './fixtures/lrclib/servidor'
+import { pasarADatos } from './fixtures/separacion'
 import { crearTemporal } from './temporales'
 
 /**
@@ -114,6 +115,7 @@ async function buscar(v: Page, url: string): Promise<void> {
 }
 
 async function vistaPrevia(v: Page): Promise<void> {
+  await pasarADatos(v)
   await expect(v.getByRole('heading', { name: 'Revisa los datos de la canción' })).toBeVisible({
     timeout: 30_000
   })
@@ -216,6 +218,25 @@ test.describe('importar desde YouTube (doble de yt-dlp, sin red)', () => {
       expect(canciones(env.datos)).toEqual([])
     } finally {
       await cerrar(app)
+    }
+  })
+
+  test('la miniatura del video sirve de portada antes de que la canción exista', async () => {
+    const app = await lanzar(preparar('yt-portada'))
+    try {
+      const v = await app.firstWindow()
+      await irAYoutube(v)
+      await buscar(v, URL_YT(NORMAL))
+      await vistaPrevia(v)
+      const ajuste = v.getByRole('dialog', { name: 'Portada', exact: true })
+      for (const boton of ['Usar la miniatura del video', 'Ajustar la imagen…']) {
+        await v.getByRole('button', { name: boton }).click()
+        await ajuste.getByRole('button', { name: 'Usar esta portada' }).click()
+        await expect(ajuste).toHaveCount(0)
+        await expect(v.getByAltText('Portada elegida')).toBeVisible()
+      }
+    } finally {
+      await app.close()
     }
   })
 
@@ -495,7 +516,10 @@ test.describe('importar desde YouTube (doble de yt-dlp, sin red)', () => {
 
       await expect(campoUrl(v)).toBeVisible()
       await buscar(v, URL_YT(OTRO))
-      await vistaPrevia(v)
+      // Al cambiar solo la fuente se conserva el tipo: los datos aparecen sin preguntarlo.
+      await expect(v.getByRole('heading', { name: 'Revisa los datos de la canción' })).toBeVisible({
+        timeout: 30_000
+      })
       await expect(v.getByText('Otro Artista - Segundo tema de prueba')).toBeVisible()
       await v.getByRole('button', { name: 'Descargar y continuar' }).click()
       await expect(filaPreparar(v)).toContainText('completado', { timeout: 60_000 })

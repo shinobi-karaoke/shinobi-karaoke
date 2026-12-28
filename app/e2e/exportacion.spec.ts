@@ -46,7 +46,7 @@ function sondear(archivo: string): {
   seg: number
   /** Píxeles del color de resaltado en los fotogramas 53 (2,2 s) y 69 (2,9 s). */
   amarillo: [number, number]
-  /** Diferencia media (× 100) entre fotogramas contiguos: a mitad del cambio (52→53) y en reposo (62→63). */
+  /** Diferencia media (× 100) entre fotogramas contiguos: a mitad del cambio (56→57) y en reposo (68→69). */
   movimiento: [number, number]
 } {
   const uv = process.env.SHINOBI_UV ?? 'uv'
@@ -70,10 +70,10 @@ function sondear(archivo: string): {
         '    a = f.to_ndarray(format="rgb24").astype("int16")',
         '    if i in (53, 69):',
         '        m[i] = int(((a[..., 0] > 200) & (a[..., 1] > 170) & (a[..., 2] < 130)).sum())',
-        '    if i in (52, 53, 62, 63): g[i] = a',
+        '    if i in (56, 57, 68, 69): g[i] = a',
         '    if i > 69: break',
         'amarillo = [m.get(53, -1), m.get(69, -1)]',
-        'mov = [int(abs(g[b] - g[a]).mean() * 100) for a, b in ((52, 53), (62, 63))]',
+        'mov = [int(abs(g[b] - g[a]).mean() * 100) for a, b in ((56, 57), (68, 69))]',
         'print(json.dumps({"n": n, "w": v.width, "h": v.height, "a": len(c.streams.audio),',
         '  "fps": round(float(v.average_rate), 2), "seg": round(float(c.duration / 1e6), 1), "amarillo": amarillo, "movimiento": mov}))'
       ].join('\n'),
@@ -115,7 +115,7 @@ test('exporta a MKV: 3 s a 640×480 con 5 líneas, fotogramas, barrido y cambio 
       },
       { cancionId: id }
     )
-    expect(r.perfiles).toBe(48)
+    expect(r.perfiles).toBe(72)
     expect(r.e.error).toBeNull()
     expect(r.e).toMatchObject({
       resultado: 'completada',
@@ -134,8 +134,8 @@ test('exporta a MKV: 3 s a 640×480 con 5 líneas, fotogramas, barrido y cambio 
     // V17: el barrido de la primera línea avanza entre 2,2 s y 2,9 s: aparece color de resaltado.
     expect(s.amarillo[1]).toBeGreaterThan(s.amarillo[0] + 200)
     // F1-R23: con 5 líneas (el predeterminado de la semilla) la entrada de la primera línea (2,0 a
-    // 2,35 s) mueve el bloque, y el fotograma depende solo del instante: entre 52 y 53 la imagen
-    // cambia mucho más que en reposo (medido: 658 frente a 4, en centésimas de nivel) (62 → 63, donde solo avanza el barrido).
+    // 2,65 s) mueve el bloque, y el fotograma depende solo del instante: entre 56 y 57 la imagen
+    // cambia mucho más que en reposo (medido: 725 frente a 2, en centésimas de nivel) (68 → 69, donde solo avanza el barrido).
     expect(s.movimiento[0]).toBeGreaterThan(Math.max(100, s.movimiento[1] * 5))
   } finally {
     await app.close().catch(() => undefined)
@@ -429,6 +429,54 @@ test('exporta un dúo con coro: cada cantante barre en su color y el tiempo por 
     expect(s.amarillo[0]).toBeGreaterThan(100)
     expect(s.cian[1]).toBeGreaterThan(100)
     expect(s.cian[1]).toBeGreaterThan(s.cian[0])
+  } finally {
+    await app.close().catch(() => undefined)
+  }
+})
+
+test('MP4 con los códecs del equipo: el archivo sale completo y en H.264', async () => {
+  test.setTimeout(240_000)
+  const { salida, id, app } = await preparar('exportacion-mp4', 3000)
+  try {
+    const ventana = await app.firstWindow()
+    const e = await ventana.evaluate(
+      async ({ cancionId }) => {
+        const api = (globalThis as unknown as { shinobi: ApiShinobi }).shinobi.exportacion
+        const { perfiles } = await api.perfiles()
+        const medida = { formato: 'mp4_h264', ancho: 640, alto: 480, fps: 24 } as const
+        const p = perfiles.find(
+          (x) => x.formato === 'mp4_h264' && x.ancho === 640 && x.alto === 480 && x.fps === 24
+        )
+        if (!p?.soportado) return null
+        const { destinoId } = await api.destinoPropuesto({ cancionId, formato: 'mp4_h264' })
+        const { trabajoId } = await api.iniciar({
+          cancionId,
+          ...medida,
+          audio: 'instrumental',
+          destinoId
+        })
+        const inicio = Date.now()
+        for (;;) {
+          const x = (await api.estado()).find((y) => y.trabajoId === trabajoId)
+          if (x?.estado === 'terminada') return x
+          if (Date.now() - inicio > 200_000) throw new Error('la exportación no terminó')
+          await new Promise((res) => setTimeout(res, 250))
+        }
+      },
+      { cancionId: id }
+    )
+    // Mac, Linux y algunos Windows no aportan códec: ahí el formato no se ofrece (ADR 0041).
+    test.skip(e === null, 'Este equipo no tiene códec H.264 propio')
+    expect(e).toMatchObject({ resultado: 'completada', fotogramas: 72, limpiezaFallida: false })
+    expect(e!.archivo).toMatch(/\.mp4$/)
+    expect(sondear(join(salida, e!.archivo))).toMatchObject({
+      n: 72,
+      w: 640,
+      h: 480,
+      a: 1,
+      fps: 24,
+      seg: 3
+    })
   } finally {
     await app.close().catch(() => undefined)
   }

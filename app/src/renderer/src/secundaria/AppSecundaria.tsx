@@ -18,6 +18,8 @@ import {
   PantallaEstadoSesion,
   type UltimaEntrada
 } from '../vistas/reproductor/sesion/PantallaEstadoSesion'
+import { MusicaEntre } from './MusicaEntre'
+import { SobreLaCancion } from '../vistas/reproductor/sesion/SobreLaCancion'
 import { DialogoCierreSesion } from './DialogoCierreSesion'
 import { useVolumenSecundaria } from './useVolumenSecundaria'
 
@@ -127,10 +129,12 @@ export function AppSecundaria({ api = window.shinobiReproductor, crearMotor }: P
         case 'pausar':
         case 'reanudar':
         case 'reiniciar':
+        case 'buscar':
           // El transporte de otra entrada no actúa.
           if (actual?.entrada.entradaId !== c.entradaId) return
           if (c.tipo === 'pausar') control.current?.pausar()
           else if (c.tipo === 'reanudar') control.current?.reanudar()
+          else if (c.tipo === 'buscar') control.current?.buscar(c.ms)
           else control.current?.reiniciar()
           break
         case 'transicion':
@@ -233,6 +237,9 @@ export function AppSecundaria({ api = window.shinobiReproductor, crearMotor }: P
             letra: activa.entrada.letra,
             estilo: activa.entrada.estilo,
             modalidad: activa.entrada.modalidad,
+            sinVoz: activa.entrada.sinVoz,
+            talCual: activa.entrada.talCual,
+            directa: activa.entrada.directa,
             lineasSinSincronizar: activa.entrada.lineasSinSincronizar
           }}
           origen="sesion"
@@ -267,6 +274,17 @@ export function AppSecundaria({ api = window.shinobiReproductor, crearMotor }: P
           alOtraVez={() => conId(idParaAvanzar(), api.sesion.repetir)}
           alCerrar={alCerrar}
           alPantallaCompleta={alPantallaCompleta}
+        />
+      )}
+      <MusicaEntre
+        musica={activa ? undefined : estado.musica}
+        volumen={volumen.silenciado ? 0 : volumen.volumen}
+      />
+      {activa && (
+        <SobreLaCancion
+          canta={estado.activa?.canta}
+          entradaId={activa.entrada.entradaId}
+          sala={estado.sala?.aLaVista ? estado.sala : undefined}
         />
       )}
       {cierreAbierto && (

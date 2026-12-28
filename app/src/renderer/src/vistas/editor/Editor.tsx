@@ -476,8 +476,10 @@ function EditorActivo({
   const paso = resumen.pasos?.separacion
   const avance = trabajo ? (progreso[trabajo.id] ?? trabajo.progreso) : null
   const eta = avance?.etaSegundos
+  const sinVoz = resumen.sinVoz === true
   const separacion: SeparacionEditor = {
-    disponible: paso?.estado === 'completado' && !resumen.danada,
+    disponible: (sinVoz || paso?.estado === 'completado') && !resumen.danada,
+    ...(sinVoz ? { sinVoz: true } : {}),
     enCola: trabajo?.estado === 'en_cola',
     porcentaje:
       paso?.estado === 'en_curso' || trabajo?.estado === 'en_curso'
@@ -486,13 +488,18 @@ function EditorActivo({
     minutos: eta == null ? undefined : Math.max(1, Math.round(eta / 60))
   }
 
+  /** Hay voz separada que escuchar y medir (una instrumental está completa y no la tiene). */
+  const vozSeparada = separacion.disponible && !sinVoz
+
   const picos = usePicosVoz(
     id,
-    pestana !== 'estilo' && cuentas.total > 0 && prueba === null && separacion.disponible
+    pestana !== 'estilo' && cuentas.total > 0 && prueba === null && vozSeparada
   )
 
   const pistaInicial = useRef<Pista>(
-    carga.resumen.pasos?.separacion.estado === 'completado' && !carga.resumen.danada
+    carga.resumen.pasos?.separacion.estado === 'completado' &&
+      !carga.resumen.danada &&
+      !carga.resumen.sinVoz
       ? 'voz'
       : 'original'
   )
@@ -674,9 +681,10 @@ function EditorActivo({
   })
   const motivosAjuste = motivosSilencios({
     letra,
-    separacionDisponible: separacion.disponible,
+    separacionDisponible: vozSeparada,
+    sinVoz,
     picos:
-      pestana !== 'estilo' && cuentas.total > 0 && prueba === null && separacion.disponible
+      pestana !== 'estilo' && cuentas.total > 0 && prueba === null && vozSeparada
         ? picos.estado.estado
         : null,
     borradorTema: tema.editando
@@ -686,9 +694,10 @@ function EditorActivo({
     cancionId: id,
     letra,
     duracionMs,
-    separacionDisponible: separacion.disponible,
+    separacionDisponible: vozSeparada,
+    sinVoz,
     picos:
-      pestana !== 'estilo' && cuentas.total > 0 && prueba === null && separacion.disponible
+      pestana !== 'estilo' && cuentas.total > 0 && prueba === null && vozSeparada
         ? picos.estado.estado
         : null,
     calcularAlEntrar: resumen.estado === 'borrador' && !edicion.sync.activo,
@@ -719,7 +728,7 @@ function EditorActivo({
     espera: esperaDelPublico,
     version: edicion.version,
     seleccion: edicion.seleccion,
-    separacionDisponible: separacion.disponible,
+    separacionDisponible: vozSeparada,
     picos: picos.estado,
     autoescucha: config.editor.revision_autoescucha,
     despachar,
@@ -735,8 +744,7 @@ function EditorActivo({
   // Entrar con la revisión pedida: se espera a leer la voz (o a saber que no la habrá) para que el
   // primer recorrido ya traiga todos los motivos; con 0 pendientes la tarjeta lo dice (F11-B2).
   const revisionPedida = useRef(revisarAlEntrar)
-  const hayVozOSinElla =
-    revision.voz !== null || !separacion.disponible || picos.estado.estado === 'error'
+  const hayVozOSinElla = revision.voz !== null || !vozSeparada || picos.estado.estado === 'error'
   useEffect(() => {
     if (!revisionPedida.current || !hayVozOSinElla) return
     revisionPedida.current = false
@@ -795,7 +803,6 @@ function EditorActivo({
   })
   const controlEspera = useControlEspera({
     vista: tema.control.vista,
-    resumen,
     apariencia,
     estilo,
     despachar,
@@ -808,7 +815,6 @@ function EditorActivo({
   })
   const controlPantalla = useControlPantalla({
     vista: tema.control.vista,
-    resumen,
     apariencia,
     estilo,
     despachar,
@@ -1343,7 +1349,7 @@ function EditorActivo({
     else void motor?.reproducir()
   }
   function usarPista(pista: Pista) {
-    if (pista === 'original' || separacion.disponible) void motor?.usarPista(pista)
+    if (pista === 'original' || vozSeparada) void motor?.usarPista(pista)
   }
   function escuchar(id: string) {
     desarmarBucle()
@@ -2414,21 +2420,22 @@ function EditorActivo({
                             }),
                           verLineas: verLineasDeParte,
                           marcarCoro: marcarSugeridasComoCoro,
-                          vozEnCoros: hayCoros ? (
-                            <VozEnCoros
-                              nivel={nivelVozEnCoros(letra)}
-                              cambiar={(valor) =>
-                                despachar({
-                                  tipo: 'fijar_voz_en_coros',
-                                  valor,
-                                  ahora: performance.now()
-                                })
-                              }
-                              escuchando={escuchandoCoro}
-                              escuchar={() => void escucharUnCoro()}
-                              sinVoz={!separacion.disponible}
-                            />
-                          ) : undefined
+                          vozEnCoros:
+                            hayCoros && !sinVoz ? (
+                              <VozEnCoros
+                                nivel={nivelVozEnCoros(letra)}
+                                cambiar={(valor) =>
+                                  despachar({
+                                    tipo: 'fijar_voz_en_coros',
+                                    valor,
+                                    ahora: performance.now()
+                                  })
+                                }
+                                escuchando={escuchandoCoro}
+                                escuchar={() => void escucharUnCoro()}
+                                sinVoz={!vozSeparada}
+                              />
+                            ) : undefined
                         }}
                         cambiarModalidad={cambiarModalidadDesdeFunciones}
                         volverABorrador={() => setDialogoBorrador(true)}
@@ -2637,7 +2644,9 @@ function EditorActivo({
                     />
                   }
                   mensajeOnda={(() => {
-                    const texto = textoEstadoOnda(picos.estado, separacion.disponible)
+                    const texto = sinVoz
+                      ? null
+                      : textoEstadoOnda(picos.estado, separacion.disponible)
                     return texto
                       ? {
                           texto,
@@ -2675,6 +2684,7 @@ function EditorActivo({
                       cancionId={id}
                       vista={vista}
                       separada={separacion.disponible}
+                      sinVoz={sinVoz}
                       mensajeFuera={
                         carrilesVisibles.length > 0 && !distribucion.lineaTiempo.carrilesJuntos
                       }
@@ -2768,7 +2778,8 @@ function EditorActivo({
           lineaId={precisoId}
           duracionMs={duracionMs}
           cancionId={id}
-          separada={separacion.disponible}
+          separada={vozSeparada}
+          sinVoz={sinVoz}
           chipParte={chipDeLinea(precisoId)}
           numeroLinea={numeroDeLinea(letra, precisoId)}
           totalLineas={cuentas.total}

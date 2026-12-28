@@ -161,6 +161,7 @@ export type Evento =
   | { tipo: 'mover'; entradaId: string; antesDe: string | null }
   | { tipo: 'quitar'; entradaId: string }
   | { tipo: 'vaciar'; contexto: boolean }
+  | { tipo: 'canta'; entradaId: string; canta: string }
   // Biblioteca
   | { tipo: 'disponibilidad'; cancionId: string; motivo: MotivoNoDisponible | 'ok' }
   | { tipo: 'cancionEliminada'; cancionId: string }
@@ -831,6 +832,7 @@ function operacionDeCola(
         | 'mover'
         | 'quitar'
         | 'vaciar'
+        | 'canta'
         | 'disponibilidad'
         | 'cancionEliminada'
         | 'titulos'
@@ -853,6 +855,9 @@ function operacionDeCola(
     }
     case 'mover':
       cola = Cola.mover(cola, ev)
+      break
+    case 'canta':
+      cola = Cola.ponerCanta(cola, ev.entradaId, ev.canta)
       break
     case 'quitar': {
       const fallida = e.sesion?.fase === 'error' && e.sesion.error?.entradaId === ev.entradaId
@@ -909,6 +914,7 @@ function despachar(e: EstadoMaquina, ev: Evento, ahoraMs: number, ef: Efectos): 
     case 'mover':
     case 'quitar':
     case 'vaciar':
+    case 'canta':
     case 'disponibilidad':
     case 'cancionEliminada':
     case 'titulos':

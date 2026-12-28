@@ -134,6 +134,7 @@
   min-width: 0;
 }
 .muestraFondo {
+  position: relative;
   display: inline-block;
   width: 48px;
   height: 27px;
@@ -152,6 +153,12 @@
   border: 1px solid var(--borde);
   border-radius: var(--r-s);
 }
+.filaMedio {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) 3rem;
+  gap: var(--e-2);
+  align-items: center;
+}
 .pie {
   position: sticky;
   bottom: 0;
@@ -169,6 +176,11 @@
   min-width: 0;
   /* Con el panel a 300 px «Guardar en el tema…» no cabía con el relleno normal (0176). */
   padding-inline: var(--e-2);
+}
+/* Un botón apagado va envuelto con su motivo: que siga llenando su columna. */
+.pie > span:has(> button),
+.pie > span > button {
+  width: 100%;
 }
 .pieAncho {
   grid-column: 1 / -1;
@@ -228,7 +240,7 @@
   width: 18px;
   height: 18px;
   margin: 0;
-  accent-color: var(--acento);
+  accent-color: var(--control);
 }
 .notaReducido {
   display: flex;
@@ -242,4 +254,18 @@
   color: var(--texto-2);
   font-size: var(--t-pequeno);
   line-height: var(--t-pequeno-lh);
+}
+
+/* Etiqueta encima del control, quepan o no en la misma fila. */
+.apilado {
+  display: grid;
+  justify-items: start;
+  gap: var(--e-1);
+}
+
+.guardarEnTema {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-1);
+  margin-top: var(--e-3);
 }

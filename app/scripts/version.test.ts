@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  PATRONES_ENLACES,
   aPep440,
   analizarEtiqueta,
   comparar,
@@ -146,6 +147,13 @@ describe('sexto sitio: enlaces del README e INSTALAR.md', () => {
     expect(leer(raiz, 'README.md')).toBe(readmeEjemplo('99.0.0-alpha.2'))
     expect(leer(raiz, 'INSTALAR.md')).toBe(`Aviso [versiones](${BASE}/tag/v99.0.0-alpha.2) fin`)
     expect(comprobarVersiones(raiz)).toBe('99.0.0-alpha.2')
+  })
+
+  it('el enlace a la 0.2.3, la última con Linux, no cambia ni se comprueba', () => {
+    const linux = 'https://github.com/shinobi-karaoke/shinobi-karaoke/releases/tag/v0.2.3)'
+    for (const patron of PATRONES_ENLACES) expect([...linux.matchAll(patron)]).toEqual([])
+    const otra = linux.replace('0.2.3', '0.2.4')
+    expect(PATRONES_ENLACES.some((p) => [...otra.matchAll(p)].length === 1)).toBe(true)
   })
 
   it('comprobar falla nombrando el archivo con un enlace desfasado', () => {

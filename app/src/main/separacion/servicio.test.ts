@@ -230,6 +230,65 @@ describe('separar: reglas de aceptación', () => {
   })
 })
 
+describe('canción instrumental (ADR 0035)', () => {
+  const instrumental = async (): Promise<string> => {
+    const id = await cancionConFuente(biblioteca, datos)
+    await biblioteca.actualizar(id, { fuente: { instrumental: true } })
+    return id
+  }
+
+  it('INS-2: al completar la fuente no se separa y el paso consta como hecho', async () => {
+    const id = await instrumental()
+    await servicio.alCompletarFuente(id)
+    expect(gestor.listar()).toEqual([])
+    expect(biblioteca.obtener(id)!.pasos.separacion.estado).toBe('completado')
+    expect(biblioteca.obtenerResumen(id)).toMatchObject({ danada: false, sinVoz: true })
+  })
+
+  it('INS-6: «Tiene voz: separarla…» separa el audio, conserva la letra y deja de ser instrumental', async () => {
+    const id = await instrumental()
+    const letra = {
+      origen: 'manual' as const,
+      lrclib_id: null,
+      offset_ms: 0,
+      lineas: [
+        {
+          id: 'l1',
+          tipo: 'linea' as const,
+          texto: 'Hola',
+          inicio_ms: 0,
+          fin_ms: 900,
+          palabras: null
+        }
+      ]
+    }
+    await biblioteca.actualizar(id, { letra } as never)
+    const antes = biblioteca.obtener(id)!.letra
+    await servicio.separar(id)
+    const l = await arrancado()
+    await escribirPistas(l)
+    l.resolver()
+    await esperarHasta(() => biblioteca.obtener(id)?.pistas != null)
+    const c = biblioteca.obtener(id)!
+    expect(c.fuente.instrumental).toBeUndefined()
+    expect(c.pasos.separacion.estado).toBe('completado')
+    expect(c.letra).toEqual(antes)
+    expect(biblioteca.obtenerResumen(id)!.sinVoz).toBeUndefined()
+  })
+
+  it('cancelar esa separación la deja como estaba', async () => {
+    const id = await instrumental()
+    await servicio.separar(id)
+    await arrancado()
+    await gestor.cancelarDeCancion(id)
+    await esperarHasta(() => gestor.listar().length === 0)
+    expect(biblioteca.obtener(id)).toMatchObject({
+      fuente: { instrumental: true },
+      pasos: { separacion: { estado: 'completado' } }
+    })
+  })
+})
+
 describe('modo leído al empezar', () => {
   it('el cambio de modo con el trabajo en cola se aplica al empezar', async () => {
     const a = await cancionConFuente(biblioteca, datos)
@@ -284,6 +343,7 @@ describe('resultado, factor y descarte', () => {
     expect(biblioteca.obtenerResumen(id)?.danada).toBe(false)
     // 120 s / 60 / 1 min = 2
     expect(config.obtener().separacion.factores_medidos.calidad).toBeCloseTo(2)
+    expect(config.obtener().separacion.ultima).toMatchObject({ dispositivo: 'cpu', segundos: 120 })
   })
 
   it('el segundo factor es media móvil con α = 0,5', async () => {
@@ -306,6 +366,8 @@ describe('resultado, factor y descarte', () => {
     l.resolver(resultado({ dispositivo: 'cuda' }))
     await esperarHasta(() => !gestor.hayPendientes())
     expect(config.obtener().separacion.factores_medidos).toEqual({})
+    // Pero sí se recuerda con qué se separó de verdad.
+    expect(config.obtener().separacion.ultima?.dispositivo).toBe('cuda')
   })
 
   it('cancelar borra pistas.tmp y deja intactas las pistas anteriores', async () => {

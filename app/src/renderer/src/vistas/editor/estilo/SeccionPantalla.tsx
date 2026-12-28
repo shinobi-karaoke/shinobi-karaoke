@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef } from 'react'
 import { Info, Play, Square } from 'lucide-react'
 import {
+  LINEAS_MITADES,
+  esPorPaginas,
   pasadasEfectivas,
   pasadasMaximas,
   TRANSICIONES_PANTALLA,
@@ -185,7 +187,9 @@ export function SeccionPantalla({
           onCambio={(v) => control.cambiar({ ...pantalla, pasadas: Number(v) }, `pasadas.${v}`)}
         />
       </div>
-      <p className={estilos.nota}>{T.pasadasAyuda}</p>
+      <p className={estilos.nota}>
+        {esPorPaginas(pantalla.transicion) ? T.pasadasEstrofa : T.pasadasAyuda}
+      </p>
       {control.varias && zonasEfectivas(pantalla) === 'por_parte' && (
         <p className={`${estilos.nota} ${estilosPantalla.motivo}`}>
           <Icono icono={Info} tamano={16} />
@@ -209,7 +213,17 @@ export function SeccionPantalla({
               name={idCambio}
               aria-describedby={`${idCambio}-${tipo}-ayuda`}
               checked={pantalla.transicion === tipo}
-              onChange={() => control.cambiar({ ...pantalla, transicion: tipo }, `cambio.${tipo}`)}
+              onChange={() =>
+                control.cambiar(
+                  {
+                    ...pantalla,
+                    transicion: tipo,
+                    // De 3 en 3; después se puede cambiar.
+                    ...(tipo === 'mitades' && { lineas: LINEAS_MITADES })
+                  },
+                  `cambio.${tipo}`
+                )
+              }
             />
             <div>
               <label htmlFor={`${idCambio}-${tipo}`} className={estilosPantalla.cambioNombre}>

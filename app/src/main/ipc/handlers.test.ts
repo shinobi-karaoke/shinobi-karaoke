@@ -688,7 +688,8 @@ describe('runtime y cierre (0036)', () => {
       Object.keys(CONTRATO).filter(
         (c) => !c.startsWith('alineacion:') && /modelo|descargar/i.test(c)
       )
-    ).toEqual([])
+      // Descarga una canción, no un modelo (ADR 0042).
+    ).toEqual([CANALES.fuente.descargarDirecta])
   })
 
   it('rechaza argumentos inválidos sin llamar al servicio', async () => {

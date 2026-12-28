@@ -3,6 +3,7 @@ import { GripVertical } from 'lucide-react'
 import type { EntradaIpc } from '@shared/sesion'
 import { Icono } from '../../../componentes/Icono'
 import { MenuContextual, type ItemMenu } from '../../../componentes/MenuContextual'
+import { SALA } from '../../../sala/textos'
 import { COLA } from '../../../sesion/textos'
 import { textoSincronia } from '../tarjeta'
 import estilos from './listaPendientes.module.css'
@@ -85,6 +86,7 @@ export function FilaPendiente({
           <span className={estilos.titulo}>
             {entrada.titulo} — {entrada.artista}
           </span>
+          {entrada.canta && <span className={estilos.canta}>{SALA.canta(entrada.canta)}</span>}
           {etiquetaSiguiente && (
             <span className={estilos.etiquetaSiguiente}>{COLA.etiquetaSiguiente}</span>
           )}

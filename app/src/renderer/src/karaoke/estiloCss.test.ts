@@ -1,5 +1,10 @@
 import { fondoCss, fondoCssEn, variablesEstilo } from './estiloCss'
-import { ESTILO_PREDETERMINADO, type Estilo } from '@shared/estilo'
+import {
+  ESTILO_PREDETERMINADO,
+  estiloPredeterminado,
+  estiloSchema,
+  type Estilo
+} from '@shared/estilo'
 
 describe('fondoCss', () => {
   it('devuelve el color de un fondo sólido', () => {
@@ -38,6 +43,28 @@ it('deriva variables CSS y peso desde el estilo y el registro', () => {
     '--k-color-gris': '#FFFFFF',
     '--k-fuente': '"Nunito"',
     '--k-peso': '800',
-    '--k-fondo': 'linear-gradient(135deg, #1B1033 0%, #5A1E6E 100%)'
+    '--k-fondo': 'linear-gradient(135deg, #100A1F 0%, #361242 100%)'
+  })
+})
+
+describe('contorno y fondo de lectura (propuesta 033)', () => {
+  it('sin ellos no hay variables nuevas; el contorno contrasta con la letra', () => {
+    const estilo = estiloPredeterminado()
+    expect(Object.keys(variablesEstilo(estilo))).not.toContain('--k-contorno')
+    estilo.letra.contorno = 'fino'
+    estilo.letra.lectura = 0.4
+    expect(variablesEstilo(estilo)).toMatchObject({
+      '--k-contorno-color': '#000000',
+      '--k-lectura': 'rgb(0 0 0 / 40%)'
+    })
+    estilo.letra.color = '#111111'
+    expect(variablesEstilo(estilo)['--k-contorno-color']).toBe('#FFFFFF')
+  })
+
+  it('un valor que no se entiende se lee como ausente', () => {
+    const e = estiloPredeterminado()
+    const leido = estiloSchema.parse({ ...e, letra: { ...e.letra, contorno: 'raro', lectura: 9 } })
+    expect(leido.letra.contorno).toBeUndefined()
+    expect(leido.letra.lectura).toBeUndefined()
   })
 })

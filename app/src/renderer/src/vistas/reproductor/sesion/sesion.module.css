@@ -121,8 +121,9 @@
 }
 
 .marca {
-  font-size: max(32px, 6cqh);
-  color: var(--texto-3);
+  max-width: 80cqw;
+  font-size: max(28px, 6cqh);
+  color: var(--texto-1);
 }
 
 .mensajeEspera {
@@ -195,5 +196,68 @@
   .numero,
   .tarjeta {
     animation: none;
+  }
+}
+
+/* QR de la sala: arriba a la derecha, lejos de la cuenta y de «A continuación». */
+.sala {
+  position: absolute;
+  top: max(56px, 8cqh);
+  right: max(24px, 3cqw);
+  display: flex;
+  align-items: center;
+  gap: 1.4cqh;
+  padding: 1.4cqh;
+  border-radius: 12px;
+  color: #fff;
+  background: rgb(0 0 0 / 70%);
+}
+
+.salaQr {
+  width: max(110px, 20cqh);
+  height: max(110px, 20cqh);
+  border-radius: 6px;
+}
+
+.salaCodigo {
+  font-size: max(24px, 4.4cqh);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+/* Sobre la canción: no recibe el ratón, que es de los controles. */
+.sobre {
+  position: fixed;
+  z-index: 46;
+  inset: 0;
+  container-type: size;
+  pointer-events: none;
+}
+.rotulo {
+  position: absolute;
+  top: max(56px, 8cqh);
+  left: max(24px, 3cqw);
+  max-width: 45cqw;
+  padding: 1.2cqh 2cqh;
+  overflow: hidden;
+  border-radius: 12px;
+  color: #fff;
+  background: rgb(0 0 0 / 70%);
+  font-size: max(20px, 3.6cqh);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: rotulo 12s both;
+}
+@keyframes rotulo {
+  0%,
+  100% {
+    visibility: hidden;
+    opacity: 0;
+  }
+  4%,
+  96% {
+    visibility: visible;
+    opacity: 1;
   }
 }

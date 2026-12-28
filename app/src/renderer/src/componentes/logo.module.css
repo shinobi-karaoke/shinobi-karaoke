@@ -1,0 +1,39 @@
+.logo {
+  display: block;
+  flex: none;
+  width: auto;
+  height: 1em;
+  overflow: visible;
+}
+
+.shuriken {
+  fill: var(--logo-rojo);
+}
+
+.entrada .letras {
+  animation: barrer 700ms cubic-bezier(0.3, 0, 0.2, 1) both;
+}
+.entrada .shuriken {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: llegar 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes barrer {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes llegar {
+  from {
+    rotate: -540deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .entrada .letras,
+  .entrada .shuriken {
+    animation: none;
+  }
+}

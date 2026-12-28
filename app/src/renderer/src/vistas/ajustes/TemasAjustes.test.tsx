@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiShinobi, CatalogoIpc } from '@shared/ipc'
 import { ContenedorToasts } from '../../componentes/Toasts'
 import { cerrarTodosLosToasts } from '../../componentes/gestorToasts'
+import { NavegacionContexto } from '../../navegacion/estado'
 import { afectada, impactoCon } from '../../temas/pruebas'
 import { AJ_TEMAS } from '../../temas/textos'
 import {
@@ -61,6 +62,7 @@ function catalogo(cambios: Partial<CatalogoIpc> = {}): CatalogoIpc {
 
 let t: TemasFalsos
 const abrirCarpeta = vi.fn()
+const ir = vi.fn()
 
 function montar(cat: CatalogoIpc = catalogo()) {
   t = temasFalsos(cat)
@@ -70,10 +72,10 @@ function montar(cat: CatalogoIpc = catalogo()) {
     sistema: { abrirCarpetaDatos: abrirCarpeta }
   } as unknown as ApiShinobi
   return render(
-    <>
+    <NavegacionContexto.Provider value={{ vista: { tipo: 'ajustes' }, ir }}>
       <TemasAjustes />
       <ContenedorToasts />
-    </>
+    </NavegacionContexto.Provider>
   )
 }
 
@@ -100,6 +102,17 @@ beforeEach(() => {
   Object.assign(navigator, { clipboard: { writeText: vi.fn() } })
 })
 afterEach(() => cerrarTodosLosToasts())
+
+describe('Ajustes › Temas: abrir Estilos (spec 11)', () => {
+  it('«Editar aspecto» abre ese tema y [Abrir Estilos], la vista', async () => {
+    montar()
+    await esperarLista()
+    await abrirMenu('Papel', AJT.menu.aspecto)
+    expect(ir).toHaveBeenCalledWith({ tipo: 'estilos', temaId: ID.papel })
+    fireEvent.click(screen.getByRole('button', { name: AJT.abrirEstilos }))
+    expect(ir).toHaveBeenLastCalledWith({ tipo: 'estilos' })
+  })
+})
 
 describe('Ajustes › Temas: estructura (A1)', () => {
   it('muestra el selector, los usos y la lista ordenada con usos y grupos', async () => {
@@ -147,7 +160,11 @@ describe('Ajustes › Temas: estructura (A1)', () => {
       alCambiarTemas: t.api.alCambiarTemas,
       sistema: { abrirCarpetaDatos: abrirCarpeta }
     } as unknown as ApiShinobi
-    render(<TemasAjustes />)
+    render(
+      <NavegacionContexto.Provider value={{ vista: { tipo: 'ajustes' }, ir }}>
+        <TemasAjustes />
+      </NavegacionContexto.Provider>
+    )
     fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }))
     await esperarLista()
   })

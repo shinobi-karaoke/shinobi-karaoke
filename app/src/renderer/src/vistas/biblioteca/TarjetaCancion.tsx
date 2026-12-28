@@ -4,7 +4,9 @@ import {
   Check,
   FileMusic,
   Flag,
+  Heart,
   ListChecks,
+  ListMusic,
   ListPlus,
   Package,
   Pencil,
@@ -12,19 +14,25 @@ import {
   TriangleAlert,
   WandSparkles
 } from 'lucide-react'
-import { estiloPredeterminado } from '@shared/estilo'
+import { estiloPredeterminado, fondoVisible } from '@shared/estilo'
+import { urlDePortada } from '../portada/imagen'
+import { POR } from '../portada/textos'
+import { artistaConInvitados } from '@shared/datosExtra'
 import type { ResumenCancionIpc } from '@shared/ipc'
 import { useExportaciones } from '../../exportacion/contexto'
 import { EXP_MENU } from '../../exportacion/dialogo/textosProgreso'
 import { lineaDeExportacion } from '../../exportacion/lineas'
+import { MiniaturaFondo } from '../../karaoke/CapaFondo'
 import { fondoCss } from '../../karaoke/estiloCss'
 import { Boton } from '../../componentes/Boton'
+import { Shuriken } from '../../componentes/Shuriken'
 import { Icono } from '../../componentes/Icono'
 import { InsigniaEstado } from '../../componentes/InsigniaEstado'
 import { MenuContextual, type ItemMenu } from '../../componentes/MenuContextual'
+import { LIS } from '../../listas/textos'
 import { mostrarToast } from '../../componentes/gestorToasts'
 import { useSesion } from '../../sesion/ProveedorSesion'
-import { BIB_COLA, EDI_BLOQUEO, SES } from '../../sesion/textos'
+import { BIB_COLA, BIB_VIDEO, EDI_BLOQUEO, SES, MANDO } from '../../sesion/textos'
 import { useAccionBloqueable } from '../../sesion/useAccionBloqueable'
 import { useCuentaAtras } from '../../trabajos/useCuentaAtras'
 import { abrirExportarPaquete } from './paquete/almacen'
@@ -54,7 +62,9 @@ export interface AccionesTarjeta {
   continuar(id: string): void
   editar(id: string): void
   editarDatos(id: string): void
+  cambiarPortada(id: string): void
   volverABorrador(id: string): void
+  descargarDirecta(id: string): void
   /** Relanza el paso con error o interrumpido sin salir de la Biblioteca (0070). */
   reintentar(id: string): void
   /** Cancela el trabajo vivo: en cola sin diálogo, en curso con el diálogo del paso. */
@@ -69,6 +79,10 @@ export interface AccionesTarjeta {
   agregarSiguiente(id: string): void
   /** «Reproducir en otra pantalla…» (solo sin sesión): abre el diálogo de pantallas con esa canción. */
   reproducirEnOtraPantalla(id: string): void
+  /** Corazón y menú: pone o quita la canción de «Favoritos» (ADR 0043). */
+  alternarFavorita?(id: string): void
+  /** «Añadir a una lista…» del menú ⋯. */
+  anadirALista?(id: string): void
   /** «Aplicar tema…» del menú ⋯: la cablea 0173; sin ella, el menú no ofrece la opción. */
   aplicarTema?(id: string): void
   /** «Revisar» de una «Lista para revisar»: abre el editor (la feature 11 lo abre en su revisión). */
@@ -111,6 +125,11 @@ interface TarjetaProps {
    * Espacio e Intro alternan la casilla. Sin él, la tarjeta es la de siempre.
    */
   seleccion?: SeleccionTarjeta
+  favorita?: boolean
+  /** Con una lista abierta: sus entradas del menú ⋯ (subir, bajar y quitar). */
+  itemsDeLista?: ItemMenu[]
+  /** En «Cantadas hace poco»: cuándo y quién. */
+  lineaCantada?: string
 }
 
 export interface SeleccionTarjeta {
@@ -123,9 +142,10 @@ export interface SeleccionTarjeta {
 
 function Portada({ resumen, accion }: { resumen: ResumenCancionIpc; accion: () => void }) {
   const titulo = tituloDeTarjeta(resumen)
-  const miniatura = usaMiniatura(resumen)
+  const propia = resumen.danada ? undefined : resumen.portada
+  const miniatura = !propia && usaMiniatura(resumen)
   const estilo = resumen.estilo ?? estiloPredeterminado()
-  const fondo = resumen.danada ? undefined : fondoCss(estilo.fondo)
+  const fondo = resumen.danada ? undefined : fondoCss(fondoVisible(estilo))
   const clases = [
     estilos.portada,
     resumen.danada && estilos.portadaDanada,
@@ -138,9 +158,22 @@ function Portada({ resumen, accion }: { resumen: ResumenCancionIpc; accion: () =
       className={clases}
       style={{
         background: fondo,
-        ...(miniatura ? { backgroundImage: `url("${resumen.miniatura}")` } : null)
+        // El atajo `background` los deja en su valor inicial aunque estén en la hoja de estilos.
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        ...(propia
+          ? { backgroundImage: `url("${urlDePortada(propia.imagen)}")` }
+          : miniatura
+            ? { backgroundImage: `url("${resumen.miniatura}")` }
+            : null)
       }}
     >
+      {!resumen.danada && !propia && !miniatura && <MiniaturaFondo medio={estilo.fondo_medio} />}
+      {!resumen.danada && !propia && !miniatura && !estilo.fondo_medio && (
+        <span style={{ color: estilo.letra.color }}>
+          <Shuriken className={estilos.marcaPortada} />
+        </span>
+      )}
       {miniatura && <div className={estilos.velo} />}
       <button
         type="button"
@@ -151,7 +184,7 @@ function Portada({ resumen, accion }: { resumen: ResumenCancionIpc; accion: () =
       >
         {resumen.danada ? (
           <Icono icono={TriangleAlert} tamano={32} />
-        ) : (
+        ) : propia ? null : (
           <span
             className={estilos.tituloPortada}
             style={{
@@ -173,7 +206,10 @@ export function TarjetaCancion({
   activa,
   alEnfocar,
   vivo,
-  seleccion
+  seleccion,
+  favorita = false,
+  itemsDeLista,
+  lineaCantada
 }: TarjetaProps) {
   const titulo = tituloDeTarjeta(resumen)
   const raiz = useRef<HTMLElement>(null)
@@ -188,6 +224,7 @@ export function TarjetaCancion({
   // En un borrador sin otro trabajo activo, la línea de exportación sustituye a «Falta…».
   const lineaPaso = lineaExportacion && resumen.estado !== 'lista' && !vivo ? null : d.linea
   const duracion = formatearDuracion(resumen.duracionMs)
+  const artista = artistaConInvitados(resumen.artista, resumen.extra?.invitados)
   const id = resumen.id
   const tema = temaDeTarjeta(resumen)
   const lineaCola = lineaDeCola(estado, id)
@@ -269,12 +306,27 @@ export function TarjetaCancion({
       etiqueta: BIB_COLA.menu.final,
       alSeleccionar: () => acciones.agregarAlFinal(id)
     })
-    items.push({
-      id: 'editar',
-      etiqueta: 'Editar',
-      ...(bloqueo.bloqueada ? textoBloqueo('Editar') : null),
-      alSeleccionar: alEditar
-    })
+    if (resumen.directa) {
+      items.push({
+        id: 'descargarDirecta',
+        etiqueta: MANDO.descargar,
+        noDisponible: esActiva ? BIB_COLA.activaBloqueada : undefined,
+        alSeleccionar: () => acciones.descargarDirecta(id)
+      })
+    } else if (resumen.talCual) {
+      items.push({
+        id: 'ponerLetra',
+        etiqueta: BIB_VIDEO.ponerLetra,
+        noDisponible: esActiva ? BIB_COLA.activaBloqueada : undefined,
+        alSeleccionar: () => acciones.volverABorrador(id)
+      })
+    } else
+      items.push({
+        id: 'editar',
+        etiqueta: 'Editar',
+        ...(bloqueo.bloqueada ? textoBloqueo('Editar') : null),
+        alSeleccionar: alEditar
+      })
   } else if (paraRevisar) {
     items.push({
       id: 'revisar',
@@ -333,6 +385,27 @@ export function TarjetaCancion({
       etiqueta: 'Editar datos',
       alSeleccionar: () => acciones.editarDatos(id)
     })
+    items.push({
+      id: 'portada',
+      etiqueta: POR.menu,
+      alSeleccionar: () => acciones.cambiarPortada(id)
+    })
+  }
+  if (acciones.anadirALista && !resumen.danada) {
+    items.push({
+      id: 'favorita',
+      etiqueta: favorita ? LIS.noFavorita : LIS.favorita,
+      icono: Heart,
+      separadorAntes: true,
+      alSeleccionar: () => acciones.alternarFavorita?.(id)
+    })
+    items.push({
+      id: 'lista',
+      etiqueta: LIS.anadir,
+      icono: ListMusic,
+      alSeleccionar: () => acciones.anadirALista?.(id)
+    })
+    items.push(...(itemsDeLista ?? []))
   }
   // Fase 6: «Exportar video…» en las Listas; «Ver exportación» si esa canción se está exportando.
   if (!resumen.danada && (lista || exportando)) {
@@ -364,7 +437,7 @@ export function TarjetaCancion({
         void exportarLetras([{ id, titulo: resumen.titulo, artista: resumen.artista }])
     })
   }
-  if (!resumen.danada && acciones.aplicarTema) {
+  if (!resumen.danada && !resumen.talCual && acciones.aplicarTema) {
     items.push({
       id: 'aplicarTema',
       etiqueta: 'Aplicar tema…',
@@ -372,7 +445,7 @@ export function TarjetaCancion({
       alSeleccionar: () => acciones.aplicarTema?.(id)
     })
   }
-  if (lista) {
+  if (lista && !resumen.talCual) {
     items.push({
       id: 'borrador',
       etiqueta: 'Volver a borrador',
@@ -390,6 +463,21 @@ export function TarjetaCancion({
     items.push({
       id: 'resepararPistas',
       etiqueta: 'Re-separar pistas',
+      alSeleccionar: () => acciones.resepararPistas(id)
+    })
+  }
+  // Instrumental que en realidad tenía voz (spec 03): separa el audio guardado y conserva letra y estilo.
+  if (
+    !vivo &&
+    resumen.sinVoz &&
+    !resumen.talCual &&
+    !resumen.danada &&
+    resumen.pasos?.fuente.estado === 'completado'
+  ) {
+    items.push({
+      id: 'tieneVoz',
+      etiqueta: 'Tiene voz: separarla…',
+      noDisponible: esActiva ? BIB_COLA.activaBloqueada : undefined,
       alSeleccionar: () => acciones.resepararPistas(id)
     })
   }
@@ -478,6 +566,19 @@ export function TarjetaCancion({
             onChange={() => undefined}
           />
         )}
+        {acciones.alternarFavorita && !resumen.danada && !seleccion && (
+          <button
+            type="button"
+            tabIndex={-1}
+            className={estilos.corazon}
+            aria-label={LIS.favoritaAria(titulo)}
+            aria-pressed={favorita}
+            title={favorita ? LIS.noFavorita : LIS.favorita}
+            onClick={() => acciones.alternarFavorita?.(id)}
+          >
+            <Icono icono={Heart} tamano={20} />
+          </button>
+        )}
         {lista && !seleccion && (
           <button
             type="button"
@@ -507,9 +608,7 @@ export function TarjetaCancion({
         </div>
         <div className={estilos.filaEstado}>
           <p className={`t-pequeno ${estilos.artista}`}>
-            {resumen.artista !== '' && duracion
-              ? `${resumen.artista} · ${duracion}`
-              : resumen.artista || duracion}
+            {artista !== '' && duracion ? `${artista} · ${duracion}` : artista || duracion}
           </p>
           {/* «Lista» no se escribe: lo dice su botón «Reproducir» (y el nombre accesible). */}
           {d.insignia !== 'lista' && <InsigniaEstado estado={d.insignia} ayuda={d.ayudaEstado} />}
@@ -520,6 +619,12 @@ export function TarjetaCancion({
             <span>{tema.texto}</span>
           </p>
         )}
+        {resumen.directa && (
+          <p className={`t-pequeno ${estilos.lineaCola}`} data-sin-descargar>
+            {MANDO.sinDescargar}
+          </p>
+        )}
+        {lineaCantada && <p className={`t-pequeno ${estilos.artista}`}>{lineaCantada}</p>}
         {lineaCola && (
           <p className={`t-pequeno ${estilos.lineaCola}`} data-linea-cola>
             {lineaCola}

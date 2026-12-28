@@ -1,7 +1,12 @@
 import { CUENTA_MS, ESPERA_LEGADA, UMBRAL_PRIMERA_ENTRADA_MS, type Espera } from '@shared/espera'
 import {
   APARICION_BLOQUE_MS,
+  ANTICIPO_CAMBIO_MS,
   DURACION_CAMBIO_MS,
+  LUZ_MS,
+  NIVELES_ZONA_MS,
+  RETRASO_CASCADA,
+  SOLAPE_CAMBIO_MS,
   FRACCION_ENTRADA,
   FUNDIDO_RETIRADA_MS,
   MINIMO_ANIMADO_MS,
@@ -11,7 +16,10 @@ import {
   ZONA_OPACIDAD_ANUNCIADA,
   ZONA_OPACIDAD_INACTIVA,
   pasadasEfectivas,
-  type Pantalla
+  type Pantalla,
+  esPorPaginas,
+  lineasPorMitad,
+  type TransicionPantalla
 } from '@shared/pantalla'
 import { finEfectivo, palabrasVisibles, type ElementoLetra, type Letra } from '@shared/letra'
 
@@ -45,6 +53,13 @@ export interface LineaEnPantalla extends LineaRender {
   avance: number
   /** Factor de opacidad 1→0 de la retirada a los 2 s (1 si no aplica). */
   retirada: number
+  /**
+   * Solo en «Estrofa quieta» y «Corriente»: 0–1, cuánto es la línea principal. Su tamaño y su luz no
+   * dependen del puesto.
+   */
+  luz?: number
+  /** Solo en «Estrofa quieta»: su sitio fijo en la página. */
+  pagina?: { orden: number; total: number; mitad?: 0 | 1 }
   /** Solo en zonas: el nivel propio de la línea y el de su insignia. */
   enfasis?: EnfasisLinea
 }
@@ -60,7 +75,7 @@ export interface EnfasisLinea {
 }
 
 export interface CambioEnCurso {
-  tipo: 'desplazamiento' | 'fundido'
+  tipo: TransicionPantalla
   inicioMs: number
   duracionMs: number
   avance: number
@@ -119,6 +134,15 @@ interface Suceso {
   salida: boolean
   desde: Estado
   hacia: Estado
+  /** «Corriente»: avanza a ritmo constante mientras se canta. */
+  lineal?: boolean
+}
+/** Una página de «Estrofa quieta»: líneas `[desde, hasta)` y cuándo se va. */
+interface Pagina {
+  desde: number
+  hasta: number
+  giro: number
+  dur: number
 }
 interface Indice {
   lineas: LineaConInicio[]
@@ -130,6 +154,10 @@ interface Indice {
   cortes: number[]
   /** La línea cierra una frase (hueco posterior > RETIRADA_MS o es la última). */
   cierres: boolean[]
+  /** Cuándo se enciende y se apaga la luz de cada línea. */
+  luces: { enciende: number; apaga: number }[]
+  luzMs: number
+  paginas: Pagina[]
   cambioMs: number
   retiradaMs: number
   aparicionMs: number
@@ -140,12 +168,18 @@ interface Indice {
 
 /** Los sucesos se cachean por la lista de líneas recibida (ADR 0029 §4 bis: una zona = una subsecuencia). */
 const indices = new WeakMap<Letra['lineas'], Map<string, Indice>>()
+/** Tras un hueco, lo que aguanta una página ya cantada. */
+const PAUSA_PAGINA_MS = 800
+/** Parte del giro de página en que se apaga la anterior. */
+const MITAD_GIRO = 0.45
 const ANTES: Estado = { a: -1, ocupado: false }
 
 export function curvaCambio(x: number): number {
   const c = Math.max(0, Math.min(1, x))
-  return 1 - (1 - c) ** 3
+  return c < 0.5 ? 4 * c ** 3 : 1 - (2 - 2 * c) ** 3 / 2
 }
+
+const curvaLuz = (x: number): number => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, x)))
 
 export function puestoEn(e: Estado, j: number, subidaAlSalir = false): number {
   if (e.ocupado) return j - e.a
@@ -153,16 +187,12 @@ export function puestoEn(e: Estado, j: number, subidaAlSalir = false): number {
   return j <= e.a ? j - e.a - 1 : j - e.a
 }
 
-function duracionEntrada(nominal: number, inicio: number, fin: number): number {
-  const d = Math.min(nominal, FRACCION_ENTRADA * Math.max(0, fin - inicio))
-  return d < MINIMO_ANIMADO_MS ? 0 : d
-}
-
 function construirIndice(
   letra: ConLineas,
   duracionMs: number,
   pantalla: Pantalla,
-  reducido: boolean
+  reducido: boolean,
+  espera: Espera
 ): Indice {
   const todas = letra.lineas
   // `finEfectivo` busca por id en la lista: se le da solo el trozo hasta la siguiente con inicio (O(1) por línea).
@@ -181,10 +211,34 @@ function construirIndice(
     fines.push(Math.max(linea.inicio_ms, finEfectivo({ lineas: trozo }, linea.id, duracionMs)!))
   })
   const nominal = reducido ? 0 : DURACION_CAMBIO_MS[pantalla.transicion]
+  const corriente = pantalla.transicion === 'corriente' && !reducido
+  const conIndicadores = espera.puntos || espera.barra || espera.cuenta
+  /** Con la cuenta en el centro, la línea no puede llegar antes de tiempo. */
+  const esperada = (i: number) =>
+    conIndicadores &&
+    (i === 0 ? espera.primera_entrada : lineas[i]!.inicio_ms - fines[i - 1]! >= espera.umbral_ms)
+  const entrada = (i: number, libre: number): number => {
+    const { inicio_ms } = lineas[i]!
+    if (nominal === 0 || esperada(i)) return inicio_ms
+    const fin = i > 0 ? fines[i - 1]! - SOLAPE_CAMBIO_MS : -Infinity
+    return Math.min(inicio_ms, Math.max(libre, fin, inicio_ms - ANTICIPO_CAMBIO_MS))
+  }
   const sucesos: Suceso[] = []
+  const luces: Indice['luces'] = []
   const cortes: number[] = []
   const cierres: boolean[] = []
   let corte = 0
+  const hayRelevo = (i: number): boolean =>
+    i + 1 < lineas.length && lineas[i + 1]!.inicio_ms - fines[i]! <= RETIRADA_MS && !esperada(i + 1)
+  /** Lo que se adelanta se suma a lo que puede durar la entrada. */
+  const duracionEntrada = (i: number, inicio: number): number => {
+    const { inicio_ms } = lineas[i]!
+    const d = Math.min(
+      nominal,
+      inicio_ms - inicio + FRACCION_ENTRADA * Math.max(0, fines[i]! - inicio_ms)
+    )
+    return d < MINIMO_ANIMADO_MS ? 0 : d
+  }
   lineas.forEach((linea, i) => {
     const siguiente = lineas[i + 1]
     const hueco = siguiente ? siguiente.inicio_ms - fines[i]! : Infinity
@@ -192,9 +246,35 @@ function construirIndice(
     cortes.push(corte)
     cierres.push(hueco > RETIRADA_MS)
     const previo = sucesos.at(-1)
+    const inicio = entrada(i, previo ? previo.inicio + previo.dur : -Infinity)
+    const antes = luces.at(-1)
+    luces.push({ enciende: entrada(i, -Infinity), apaga: fines[i]! })
+    // En un relevo la luz pasa de una a otra a la vez.
+    if (antes && hayRelevo(i - 1)) antes.apaga = luces[i]!.enciende
+    if (corriente) {
+      let desde = linea.inicio_ms
+      if (!previo?.hacia.ocupado) {
+        const dur = duracionEntrada(i, inicio)
+        const base = previo ? previo.hacia : ANTES
+        sucesos.push({ inicio, dur, salida: false, desde: base, hacia: { a: i, ocupado: true } })
+        desde = Math.max(desde, inicio + dur)
+      }
+      // Sube mientras se canta: hasta la siguiente o, antes de un hueco, dejando libre el centro.
+      const relevo = hayRelevo(i)
+      const hasta = relevo ? siguiente!.inicio_ms : fines[i]!
+      sucesos.push({
+        inicio: desde,
+        dur: Math.max(0, hasta - desde),
+        salida: !relevo,
+        lineal: true,
+        desde: { a: i, ocupado: true },
+        hacia: relevo ? { a: i + 1, ocupado: true } : { a: i, ocupado: false }
+      })
+      return
+    }
     sucesos.push({
-      inicio: linea.inicio_ms,
-      dur: duracionEntrada(nominal, linea.inicio_ms, fines[i]!),
+      inicio,
+      dur: duracionEntrada(i, inicio),
       salida: false,
       desde: previo ? previo.hacia : ANTES,
       hacia: { a: i, ocupado: true }
@@ -210,10 +290,38 @@ function construirIndice(
   })
   const finesMax: number[] = []
   fines.forEach((fin, i) => finesMax.push(Math.max(fin, finesMax[i - 1] ?? -Infinity)))
+  // «Estrofa quieta»: páginas de N líneas que no cruzan un hueco largo.
+  // Por mitades, una página es la frase entera: dentro, cada mitad se renueva por su cuenta.
+  const maximo = pantalla.transicion === 'mitades' ? Infinity : pantalla.lineas
+  const paginas: Pagina[] = []
+  lineas.forEach((linea, i) => {
+    const p = paginas.at(-1)
+    const hueco = i > 0 ? linea.inicio_ms - finesMax[i - 1]! : Infinity
+    if (p && i - p.desde < maximo && hueco <= RETIRADA_MS && !esperada(i)) {
+      p.hasta = i + 1
+      return
+    }
+    if (p) {
+      if (hueco > RETIRADA_MS || esperada(i)) {
+        p.dur = reducido ? 0 : DURACION_CAMBIO_MS.estrofa
+        p.giro = Math.min(finesMax[i - 1]! + PAUSA_PAGINA_MS, linea.inicio_ms - p.dur)
+      } else {
+        p.dur = reducido ? 0 : Math.max(300, Math.min(DURACION_CAMBIO_MS.estrofa, hueco + 300))
+        p.giro = Math.min(
+          linea.inicio_ms,
+          Math.max(finesMax[i - 1]! - SOLAPE_CAMBIO_MS, linea.inicio_ms - p.dur)
+        )
+      }
+    }
+    paginas.push({ desde: i, hasta: i + 1, giro: Infinity, dur: 0 })
+  })
   return {
     lineas,
     fines,
     finesMax,
+    luces,
+    luzMs: reducido ? 0 : LUZ_MS,
+    paginas,
     sucesos,
     cortes,
     cierres,
@@ -229,7 +337,8 @@ function construirIndice(
 function indicePara(letra: ConLineas, duracionMs: number, ctx: ContextoRender): Indice {
   const pantalla = ctx.pantalla ?? PANTALLA_PREDETERMINADA
   const reducido = ctx.movimiento === 'reducido'
-  const clave = `${duracionMs}|${pantalla.lineas}|${pasadasEfectivas(pantalla)}|${pantalla.transicion}|${reducido}`
+  const espera = ctx.espera ?? ESPERA_LEGADA
+  const clave = `${duracionMs}|${pantalla.lineas}|${pasadasEfectivas(pantalla)}|${pantalla.transicion}|${reducido}|${JSON.stringify(espera)}`
   let porClave = indices.get(letra.lineas)
   if (!porClave) {
     porClave = new Map()
@@ -237,7 +346,7 @@ function indicePara(letra: ConLineas, duracionMs: number, ctx: ContextoRender): 
   }
   let indice = porClave.get(clave)
   if (!indice) {
-    indice = construirIndice(letra, duracionMs, pantalla, reducido)
+    indice = construirIndice(letra, duracionMs, pantalla, reducido, espera)
     porClave.set(clave, indice)
   }
   return indice
@@ -319,6 +428,87 @@ function vacio(titulo: FotogramaLetra['titulo']): FotogramaLetra {
   }
 }
 
+/**
+ * «Estrofa quieta»: la página de `t`, con sus líneas siempre en el mismo sitio. Una se apaga y después
+ * entra la siguiente, así que nunca hay dos a la vez.
+ */
+function paginaEn(indice: Indice, t: number, luzDe: (j: number) => number): LineaEnPantalla[] {
+  const { lineas, fines, finesMax, paginas } = indice
+  let k = 0
+  while (k < paginas.length - 1 && t >= paginas[k]!.giro) k++
+  let visible = 1
+  const anterior = paginas[k - 1]
+  if (anterior && t < anterior.giro + anterior.dur) {
+    const x = (t - anterior.giro) / anterior.dur
+    if (x < MITAD_GIRO) k--
+    visible =
+      x < MITAD_GIRO ? 1 - curvaLuz(x / MITAD_GIRO) : curvaLuz((x - MITAD_GIRO) / (1 - MITAD_GIRO))
+  }
+  const p = paginas[k]!
+  if (k === paginas.length - 1) {
+    const sobra = t - finesMax[p.hasta - 1]! - RETIRADA_MS
+    if (sobra >= 0) visible = indice.retiradaMs === 0 ? 0 : 1 - sobra / indice.retiradaMs
+  }
+  if (visible <= 0) return []
+  // La que suena o, en un hueco, la próxima.
+  let actual = p.desde
+  while (actual < p.hasta - 1 && t >= lineas[actual + 1]!.inicio_ms) actual++
+  const mitades = indice.pantalla.transicion === 'mitades' ? mitadesEn(indice, p, actual, t) : null
+  return lineas.slice(p.desde, p.hasta).flatMap((linea, orden): LineaEnPantalla[] => {
+    const j = p.desde + orden
+    const mitad = mitades?.(orden)
+    if (mitad && mitad.visible <= 0) return []
+    return [
+      {
+        ...enPantalla(linea, t, fines[j]!, {
+          desde: j - actual,
+          hacia: j - actual,
+          avance: 1,
+          retirada: visible * (mitad?.visible ?? 1)
+        }),
+        luz: luzDe(j),
+        pagina: {
+          orden,
+          total: p.hasta - p.desde,
+          ...(mitad?.lado !== undefined && { mitad: mitad.lado })
+        }
+      }
+    ]
+  })
+}
+
+/**
+ * «Por mitades»: se ve el grupo que se canta y, en la otra mitad, el que viene. El ya cantado se queda
+ * hasta que empieza el siguiente; entonces deja su sitio al que toca después.
+ */
+function mitadesEn(
+  indice: Indice,
+  p: Pagina,
+  actual: number,
+  t: number
+): (orden: number) => { visible: number; lado?: 0 | 1 } {
+  const { lineas, finesMax, pantalla, luzMs } = indice
+  const n = lineasPorMitad(pantalla)
+  const total = Math.ceil((p.hasta - p.desde) / n)
+  if (total === 1) return () => ({ visible: 1 })
+  const grupo = Math.floor((actual - p.desde) / n)
+  const inicio = p.desde + grupo * n
+  // La anterior puede acabar un poco después de que empiece esta.
+  const giro = grupo === 0 ? -Infinity : Math.max(lineas[inicio]!.inicio_ms, finesMax[inicio - 1]!)
+  const dur = luzMs === 0 ? 0 : DURACION_CAMBIO_MS.mitades
+  const x = dur === 0 ? (t >= giro ? 1 : 0) : Math.max(0, Math.min(1, (t - giro) / dur))
+  return (orden) => {
+    const g = Math.floor(orden / n)
+    const lado = (g % 2) as 0 | 1
+    if (g === grupo) return { visible: 1, lado }
+    // En la última, la ya cantada no tiene quien la releve: se queda.
+    if (g === grupo - 1)
+      return { visible: grupo === total - 1 ? 1 : 1 - curvaLuz(x / MITAD_GIRO), lado }
+    if (g === grupo + 1) return { visible: curvaLuz((x - MITAD_GIRO) / (1 - MITAD_GIRO)), lado }
+    return { visible: 0, lado }
+  }
+}
+
 export function fotogramaEn(
   letra: ConLineas,
   tLetraMs: number,
@@ -345,7 +535,24 @@ export function fotogramaEn(
   const enCurso = !!suceso && suceso.dur > 0 && t < suceso.inicio + suceso.dur
   const origen = suceso ? (enCurso ? suceso.desde : suceso.hacia) : ANTES
   const destino = suceso ? suceso.hacia : ANTES
-  const avance = enCurso ? curvaCambio((t - suceso!.inicio) / suceso!.dur) : 1
+  const { transicion } = indice.pantalla
+  const crudo = enCurso ? (t - suceso!.inicio) / suceso!.dur : 1
+  const avance = suceso?.lineal ? crudo : curvaCambio(crudo)
+  /** «Cascada»: cada línea sigue a la de arriba. */
+  const avanceDe = (hacia: number): number =>
+    enCurso && transicion === 'cascada'
+      ? curvaCambio(
+          (crudo - RETRASO_CASCADA * Math.max(0, Math.min(3, hacia + 1))) /
+            (1 - 3 * RETRASO_CASCADA)
+        )
+      : avance
+  const luzDe = (j: number): number => {
+    const { enciende, apaga } = indice.luces[j]!
+    const rampa = (desde: number) =>
+      indice.luzMs === 0 ? (t >= desde ? 1 : 0) : curvaLuz((t - desde) / indice.luzMs)
+    return Math.min(rampa(enciende), 1 - rampa(apaga))
+  }
+  const enEstrofa = esPorPaginas(transicion) && !ctx.subidaAlSalir
 
   const corte = destino.a >= 0 ? indice.cortes[destino.a]! : 0
   const retiroDe = (e: number) => {
@@ -357,7 +564,8 @@ export function fotogramaEn(
   const salida: LineaEnPantalla[] = []
 
   // Ya cantadas de la frase anterior que aún se funden (retirada que se solapa con la entrada siguiente).
-  if (corte > 0 && pasadas > 0) {
+  if (enEstrofa) salida.push(...paginaEn(indice, t, luzDe))
+  else if (corte > 0 && pasadas > 0) {
     const e = corte - 1
     const factor = retiroDe(e)
     if (factor > 0) {
@@ -365,7 +573,13 @@ export function fotogramaEn(
       for (let j = Math.max(indice.cortes[e]!, e + 1 - pasadas); j <= e; j++) {
         const p = puestoEn(salidaE, j)
         salida.push(
-          enPantalla(lineas[j]!, t, fines[j]!, { desde: p, hacia: p, avance: 1, retirada: factor })
+          enPantalla(lineas[j]!, t, fines[j]!, {
+            desde: p,
+            // Con «Corriente», la primera de la frase ya sube hacia su puesto: se aparta con ella.
+            hacia: enCurso && suceso.lineal ? p - 1 : p,
+            avance: enCurso && suceso.lineal ? crudo : 1,
+            retirada: factor
+          })
         )
       }
     }
@@ -379,7 +593,7 @@ export function fotogramaEn(
   for (
     let j = Math.max(corte, Math.min(bajo(origen), bajo(destino))),
       fin = Math.min(lineas.length - 1, Math.max(alto(origen), alto(destino)));
-    j <= fin;
+    j <= fin && !enEstrofa;
     j++
   ) {
     const desde = puestoEn(origen, j, subida)
@@ -387,7 +601,15 @@ export function fotogramaEn(
     if (!enRango(desde) && !enRango(hacia)) continue
     const retirada = cierre && j <= destino.a ? factorRetirada : 1
     if (retirada <= 0) continue
-    salida.push(enPantalla(lineas[j]!, t, fines[j]!, { desde, hacia, avance, retirada }))
+    salida.push(
+      enPantalla(lineas[j]!, t, fines[j]!, {
+        desde,
+        hacia,
+        avance: avanceDe(hacia),
+        retirada,
+        ...(transicion === 'corriente' && !ctx.subidaAlSalir && { luz: luzDe(j) })
+      })
+    )
   }
 
   let desde = 0
@@ -413,16 +635,18 @@ export function fotogramaEn(
       ? 1
       : Math.min(1, Math.max(0, (t - (primera.inicio_ms - 4000)) / indice.aparicionMs))
 
-  const niveles = subida ? nivelesDeZona(indice.cambioMs, t, lineas, fines, previaPos) : null
+  const niveles = subida
+    ? nivelesDeZona(Math.min(indice.cambioMs, NIVELES_ZONA_MS), t, lineas, fines, previaPos)
+    : null
   if (niveles) for (const linea of salida) linea.enfasis = niveles.de(linea.id)
 
   return {
     titulo: null,
     lineas: salida,
     cambio:
-      enCurso && indice.pantalla.transicion !== 'ninguna'
+      enCurso && !enEstrofa
         ? {
-            tipo: indice.pantalla.transicion,
+            tipo: transicion,
             inicioMs: suceso!.inicio,
             duracionMs: suceso!.dur,
             avance
@@ -430,7 +654,7 @@ export function fotogramaEn(
         : null,
     aparicion,
     espera,
-    esperaAparicion: espera ? (enCurso && suceso!.salida ? avance : 1) : 0,
+    esperaAparicion: espera ? (enCurso && suceso!.salida && !enEstrofa ? avance : 1) : 0,
     actual: actual
       ? dibujar(actual, progreso(t, actual.inicio_ms, fin), (p) =>
           progreso(t, p.inicio_ms, p.fin_ms)
@@ -491,6 +715,27 @@ function nivelesDeZona(
   }
 }
 
+/** La página de una línea en la vista quieta, con las mismas reglas (huecos incluidos si hay tiempos). */
+function paginaDe(
+  lineas: readonly ElementoLetra[],
+  indice: number,
+  maximo: number
+): { desde: number; hasta: number } {
+  let desde = 0
+  let hasta = 0
+  for (let j = 0; j < lineas.length; j++) {
+    const fin = lineas[j - 1]?.fin_ms ?? null
+    const { inicio_ms } = lineas[j]!
+    const corta = fin !== null && inicio_ms !== null && inicio_ms - fin > RETIRADA_MS
+    if (j - desde >= maximo || corta) {
+      if (indice < j) break
+      desde = j
+    }
+    hasta = j + 1
+  }
+  return { desde, hasta }
+}
+
 export function fotogramaEstatico(
   letra: ConLineas,
   id: string | null,
@@ -512,10 +757,28 @@ export function fotogramaEstatico(
   const mitad = (actual ? (palabrasVisibles(actual)?.length ?? 0) : 0) * medio
   const pasadas = pasadasEfectivas(pantalla)
   const futuras = pantalla.lineas - 1 - pasadas
+  const porMitad = pantalla.transicion === 'mitades' ? lineasPorMitad(pantalla) : null
+  const frase =
+    esPorPaginas(pantalla.transicion) && !zona
+      ? paginaDe(todas, indice, porMitad ? Infinity : pantalla.lineas)
+      : null
+  // Por mitades: el grupo de la línea y el siguiente (o el anterior, si es el último).
+  const grupos = frase && porMitad ? Math.ceil((frase.hasta - frase.desde) / porMitad) : 1
+  const primero =
+    frase && porMitad
+      ? Math.max(0, Math.min(Math.floor((indice - frase.desde) / porMitad), grupos - 2))
+      : 0
+  const pagina =
+    frase && porMitad
+      ? {
+          desde: frase.desde + primero * porMitad,
+          hasta: Math.min(frase.hasta, frase.desde + (primero + 2) * porMitad)
+        }
+      : frase
   const visibles: LineaEnPantalla[] = []
   for (
-    let j = Math.max(0, indice - pasadas);
-    j <= Math.min(todas.length - 1, indice + futuras);
+    let j = pagina ? pagina.desde : Math.max(0, indice - pasadas);
+    j <= (pagina ? pagina.hasta - 1 : Math.min(todas.length - 1, indice + futuras));
     j++
   ) {
     if (!actual) break
@@ -532,6 +795,17 @@ export function fotogramaEstatico(
       hacia: puesto,
       avance: 1,
       retirada: 1,
+      ...(pagina && {
+        luz: puesto === 0 ? 1 : 0,
+        pagina: {
+          orden: j - pagina.desde,
+          total: pagina.hasta - pagina.desde,
+          ...(porMitad &&
+            grupos > 1 && {
+              mitad: ((primero + Math.floor((j - pagina.desde) / porMitad)) % 2) as 0 | 1
+            })
+        }
+      }),
       ...(zona && {
         enfasis: zona.activa && puesto === 0 ? { opacidad: 1, insignia: 1, relleno: 1 } : EN_ESPERA
       })

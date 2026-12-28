@@ -255,3 +255,47 @@
 .compAviso {
   color: var(--aviso);
 }
+
+.limpieza {
+  display: grid;
+  gap: var(--e-3);
+  justify-items: start;
+}
+
+.hallazgos {
+  display: grid;
+  width: 100%;
+  max-height: 14rem;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.hallazgos label {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  min-height: var(--objetivo-minimo);
+}
+
+.hallazgos input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--control);
+}
+
+.accionHallazgo {
+  color: var(--texto-2);
+}
+
+/* La letra pegada se lee y se corrige aquí: ocupa casi toda la ventana. */
+textarea.areaLetra {
+  /* Con `textarea` gana al alto base del campo. El alto lo pone `useAltoLibre`. */
+  height: 12rem;
+  min-height: 12rem;
+  resize: none;
+  font-size: 1.25rem;
+  line-height: 2rem;
+}

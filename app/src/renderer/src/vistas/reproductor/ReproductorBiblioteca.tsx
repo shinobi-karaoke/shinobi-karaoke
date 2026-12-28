@@ -1,7 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
-import { modalidadEfectiva, type Cancion } from '@shared/cancion'
+import {
+  esDirecta,
+  esInstrumental,
+  esVideoTalCual,
+  modalidadEfectiva,
+  type Cancion
+} from '@shared/cancion'
 import type { Config } from '@shared/config'
 import { conSubrayadoDelEquipo, estiloPredeterminado } from '@shared/estilo'
 import type { ResumenCancionIpc } from '@shared/ipc'
@@ -68,6 +74,7 @@ function Preparando({
         duracionMs={resumen?.duracionMs ?? 0}
         titulo={titulo}
         artista={resumen?.artista ?? ''}
+        talCual={resumen?.talCual}
         reproduciendo
         cargando={cargaLarga}
         textoCargando={R.cargando}
@@ -118,6 +125,9 @@ function CancionCargada({
         letra: cancion.letra ?? LETRA_VACIA,
         estilo,
         modalidad: modalidadEfectiva(cancion),
+        sinVoz: esInstrumental(cancion),
+        talCual: esVideoTalCual(cancion),
+        directa: esDirecta(cancion),
         lineasSinSincronizar
       }}
       origen="biblioteca"

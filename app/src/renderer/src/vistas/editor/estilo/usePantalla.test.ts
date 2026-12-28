@@ -1,15 +1,14 @@
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ESTILO_PREDETERMINADO } from '@shared/estilo'
-import type { ResumenCancionIpc } from '@shared/ipc'
 import { PANTALLA_PREDETERMINADA, type Pantalla } from '@shared/pantalla'
 import type { VistaTema } from '../aparienciaVista'
 import type { AparienciaEditor } from '../estado'
 import { pantallaVisible } from './pantallaEfectiva'
 import { useControlPantalla } from './usePantalla'
 
-const propia: Pantalla = { lineas: 3, pasadas: 0, transicion: 'fundido' }
-const delTema: Pantalla = { lineas: 7, pasadas: 2, transicion: 'ninguna' }
+const propia: Pantalla = { lineas: 3, pasadas: 0, transicion: 'cascada' }
+const delTema: Pantalla = { lineas: 7, pasadas: 2, transicion: 'estrofa' }
 const vista = (estado: VistaTema['estado']): VistaTema =>
   ({ estado, procedencia: 'cancion', temaNombre: 'Neón' }) as VistaTema
 const ap = (modo: 'propio' | 'tema', reemplazo?: Pantalla): AparienciaEditor => ({
@@ -25,7 +24,6 @@ function montar(estado: VistaTema['estado'], apariencia: AparienciaEditor, sonan
   const { result } = renderHook(() =>
     useControlPantalla({
       vista: vista(estado),
-      resumen: {} as ResumenCancionIpc,
       apariencia,
       estilo: estado === 'd1' ? estiloTema : ESTILO_PREDETERMINADO,
       despachar,
@@ -99,7 +97,6 @@ describe('«Varias voces» en el control (0363)', () => {
       renderHook(() =>
         useControlPantalla({
           vista: vista(estado),
-          resumen: {} as ResumenCancionIpc,
           apariencia: ap('propio'),
           estilo: ESTILO_PREDETERMINADO,
           despachar: vi.fn(),

@@ -14,7 +14,7 @@ import {
 } from '@shared/__fixtures__/sesion'
 import type { EstadoSesionIpc, IncidenciaSesion, SesionActivaIpc } from '@shared/sesion'
 import { cerrarTodosLosToasts } from '../../../componentes/gestorToasts'
-import { COLA, EDI_BLOQUEO, SES } from '../../../sesion/textos'
+import { COLA, MANDO, EDI_BLOQUEO, SES } from '../../../sesion/textos'
 import { montarConSesion } from '../montarConSesion'
 import { resumenPrueba } from '../resumenPrueba'
 import { ESPERA_SIN_RESPUESTA_MS } from './BannersRecuperacion'
@@ -60,7 +60,7 @@ describe('P1 · reproduciendo (S3)', () => {
     expect(r.panel.getByRole('heading', { level: 2, name: COLA.titulo })).toBeInTheDocument()
     expect(r.panel.getByRole('heading', { level: 3, name: COLA.activa })).toBeInTheDocument()
     expect(r.panel.getByText('Canción 1')).toBeInTheDocument()
-    const barra = r.panel.getByRole('progressbar')
+    const barra = r.panel.getByRole('slider', { name: MANDO.posicion('Canción 1') })
     expect(barra).toHaveAttribute('aria-valuetext', '42 segundos de 3 minutos 0 segundos')
     expect(r.panel.getByText(`${COLA.pantalla(2, 'Pantalla 2')}`)).toBeInTheDocument()
     expect(r.panel.getByText(COLA.modo.completa)).toBeInTheDocument()
@@ -76,7 +76,7 @@ describe('P1 · reproduciendo (S3)', () => {
         duracionMs: 355_000
       })
     )
-    expect(r.panel.getByRole('progressbar')).toHaveAttribute(
+    expect(r.panel.getByRole('slider', { name: MANDO.posicion('Canción 1') })).toHaveAttribute(
       'aria-valuetext',
       '1 minuto 12 segundos de 5 minutos 55 segundos'
     )

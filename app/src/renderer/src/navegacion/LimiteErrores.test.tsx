@@ -49,6 +49,20 @@ describe('límite de errores de la interfaz', () => {
     expect(carga.componentes).toContain('Roto')
   })
 
+  it('abre la carpeta de registros y dice si no se pudo', async () => {
+    const abrirRegistros = vi.fn(() => Promise.reject(new Error('no')))
+    Object.assign(window.shinobi.sistema, { abrirRegistros })
+    render(
+      <LimiteErrores variante="vista">
+        <Roto roto />
+      </LimiteErrores>
+    )
+    fireEvent.click(screen.getByText(ERR.detalles))
+    fireEvent.click(screen.getByRole('button', { name: ERR.registros }))
+    expect(abrirRegistros).toHaveBeenCalledOnce()
+    expect(await screen.findByText(ERR.registrosError)).toBeInTheDocument()
+  })
+
   it('«Volver a cargar» monta de nuevo; si falla otra vez en menos de 10 s, recomienda la Biblioteca', async () => {
     function Contenedor() {
       const [roto, setRoto] = useState(true)

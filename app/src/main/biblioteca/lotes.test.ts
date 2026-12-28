@@ -164,6 +164,19 @@ describe('editar datos de varias', () => {
     expect(b.obtener(d)?.metadatos.titulo).toBe('Tres')
   })
 
+  it('género y etiquetas: suma las etiquetas a las que ya hay y omite la que no cambia (ADR 0039)', async () => {
+    const a = await nueva('Ana', 'Disco', 'Uno')
+    const c = await nueva('Ana', 'Disco', 'Dos')
+    const s = lotes()
+    await b.actualizar(a, { metadatos: { genero: 'Pop', etiquetas: ['Fiesta', 'Dúo'] } })
+    const datos = { genero: 'Pop', anadirEtiquetas: ['fiesta'] }
+    const prev = s.previsualizarDatos([a, c], datos)
+    expect(prev.canciones.map((x) => x.aplica)).toEqual([false, true])
+    await s.ejecutarDatos([a, c], datos, prev.version)
+    expect(b.obtener(a)!.metadatos.etiquetas).toEqual(['Fiesta', 'Dúo'])
+    expect(b.obtener(c)!.metadatos).toMatchObject({ genero: 'Pop', etiquetas: ['fiesta'] })
+  })
+
   it('un campo vacío quita el dato (álbum null) y el artista lo pone', async () => {
     const a = await nueva('Ana', 'Disco')
     const s = lotes()

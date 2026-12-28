@@ -24,7 +24,8 @@ describe('configSchema (lectura tolerante)', () => {
         modo: 'calidad',
         rapido_aceptado: null,
         modelos_descargados: [],
-        factores_medidos: {}
+        factores_medidos: {},
+        ultima: null
       },
       reproductor: {
         volumen: 0.8,
@@ -46,7 +47,9 @@ describe('configSchema (lectura tolerante)', () => {
         revision_autoescucha: true,
         carriles_juntos: false
       },
-      biblioteca: { agrupar: 'ninguno' },
+      biblioteca: { agrupar: 'ninguno', ancho_cola: null },
+      sala: { youtube: true, videos: 'reproducir' },
+      musica: { tipo: 'nada', id: null, volumen: 0.4 },
       aviso_youtube_listas_aceptado: null,
       actualizaciones: { avisar: true, ultima_comprobacion: null, disponible: null, vista: null },
       preparacion: { automatica: true, pausada: false },
@@ -343,7 +346,7 @@ describe('biblioteca.agrupar (lectura tolerante, ADR 0016 §9)', () => {
     ['agrupar: 7', { biblioteca: { agrupar: 7 } }]
   ])('%s abre con "ninguno" y conserva el resto', (_nombre, entrada) => {
     const c = configSchema.parse({ ...entrada, reproductor: { volumen: 0.3 } })
-    expect(c.biblioteca).toEqual({ agrupar: 'ninguno' })
+    expect(c.biblioteca).toEqual({ agrupar: 'ninguno', ancho_cola: null })
     expect(c.reproductor.volumen).toBe(0.3)
   })
   it.each(['ninguno', 'artista', 'album', 'fecha'])('conserva "%s"', (agrupar) => {
@@ -354,7 +357,7 @@ describe('biblioteca.agrupar (lectura tolerante, ADR 0016 §9)', () => {
       configParcialRendererSchema.safeParse({ biblioteca }).success
     expect(ok({ agrupar: 'album' })).toBe(true)
     expect(ok({ agrupar: 'x' })).toBe(false)
-    expect(ok({})).toBe(false)
+    expect(ok({ ancho_cola: 10 })).toBe(false)
     expect(ok({ agrupar: 'artista', otro: 1 })).toBe(false)
     expect(ok(3)).toBe(false)
   })

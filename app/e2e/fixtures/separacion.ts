@@ -264,19 +264,36 @@ export async function irAAnadir(v: Page): Promise<void> {
   await expect(v.getByRole('heading', { level: 1, name: 'Añadir canción' })).toBeVisible()
 }
 
+/** Primera pantalla de «Añadir canción»: con la fuente ya elegida, marca el tipo y pasa a los datos. */
+export async function pasarADatos(
+  v: Page,
+  tipo: 'Con voz' | 'Instrumental' = 'Con voz'
+): Promise<void> {
+  await expect(v.getByRole('button', { name: 'Cambiar', exact: true })).toBeVisible({
+    timeout: 30_000
+  })
+  await v.getByRole('radio', { name: tipo }).check()
+  await v.getByRole('button', { name: 'Siguiente' }).click()
+}
+
 /**
  * Importa el WAV con ese título y deja la vista de progreso abierta. La separación se encadena sola
  * al importar (0065).
  */
-export async function importar(v: Page, titulo: string): Promise<void> {
+export async function importar(
+  v: Page,
+  titulo: string,
+  tipo: 'Con voz' | 'Instrumental' = 'Con voz'
+): Promise<void> {
   await irAAnadir(v)
   await v.getByRole('button', { name: 'Elegir archivos…' }).click()
+  await pasarADatos(v, tipo)
   await expect(v.getByRole('heading', { name: 'Revisa los datos de la canción' })).toBeVisible({
     timeout: 30_000
   })
   await v.getByLabel('Título').fill(titulo)
   await v.getByRole('button', { name: 'Continuar' }).click()
-  await expect(filaPreparar(v)).toContainText('Preparar el audio')
+  if (tipo === 'Con voz') await expect(filaPreparar(v)).toContainText('Preparar el audio')
 }
 
 export async function volverABiblioteca(v: Page): Promise<void> {

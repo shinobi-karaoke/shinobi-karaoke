@@ -292,7 +292,8 @@ describe('DialogoExportacion · formulario (A)', () => {
     const ruta = screen.getByRole('textbox', { name: /Guardar como/ })
     expect(ruta).toHaveAttribute('aria-invalid', 'true')
     expect(ruta).toHaveAttribute('aria-describedby', aviso.parentElement!.id)
-    expect(screen.getByRole('button', { name: 'Cambiar…' })).toHaveFocus()
+    // El foco se mueve en un efecto, después de pintar el aviso.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cambiar…' })).toHaveFocus())
     expect(screen.getByRole('button', { name: 'Exportar' })).toBeEnabled()
   })
 

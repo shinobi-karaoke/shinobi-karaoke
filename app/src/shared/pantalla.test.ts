@@ -26,17 +26,17 @@ describe('pantalla', () => {
     expect([2, 3, 4, 5, 6, 7].map(pasadasMaximas)).toEqual([0, 0, 1, 1, 2, 2])
   })
   it('pasadasEfectivas es mín(elegidas, máximo) y no toca lo elegido', () => {
-    const p: Pantalla = { lineas: 3, pasadas: 2, transicion: 'fundido' }
+    const p: Pantalla = { lineas: 3, pasadas: 2, transicion: 'cascada' }
     expect(pasadasEfectivas(p)).toBe(0)
     expect(p.pasadas).toBe(2)
     expect(pasadasEfectivas({ ...p, lineas: 7 })).toBe(2)
     expect(pasadasEfectivas(PANTALLA_PREDETERMINADA)).toBe(1)
   })
   it('lectura tolerante por campo: lo inválido cae a su valor por defecto', () => {
-    expect(pantallaSchema.parse({ lineas: 9, pasadas: 1, transicion: 'ninguna' })).toEqual({
+    expect(pantallaSchema.parse({ lineas: 9, pasadas: 1, transicion: 'estrofa' })).toEqual({
       lineas: 5,
       pasadas: 1,
-      transicion: 'ninguna'
+      transicion: 'estrofa'
     })
     expect(pantallaSchema.parse({ lineas: 3, pasadas: -1, transicion: 'zoom' })).toEqual({
       lineas: 3,
@@ -70,5 +70,13 @@ describe('zonas por parte (ADR 0029 §4 bis)', () => {
     expect([ZONA_ESCALA_SIGUIENTE, ZONA_ESCALA_MIN, ZONA_CORO_ESCALA_MIN]).toEqual([0.7, 0.75, 0.5])
     expect([ZONA_OPACIDAD_INACTIVA, ZONA_OPACIDAD_ANUNCIADA]).toEqual([0.35, 0.65])
     expect(ZONA_ANTICIPACION_MS).toBe(2000)
+  })
+
+  it('las transiciones retiradas se leen como la que ocupa su lugar, también al escribir', () => {
+    const con = (transicion: string) => ({ lineas: 5, pasadas: 1, transicion })
+    expect(pantallaSchema.parse(con('fundido')).transicion).toBe('desplazamiento')
+    expect(pantallaSchema.parse(con('ninguna')).transicion).toBe('estrofa')
+    expect(pantallaEstrictaSchema.parse(con('ninguna')).transicion).toBe('estrofa')
+    expect(pantallaEstrictaSchema.safeParse(con('zoom')).success).toBe(false)
   })
 })

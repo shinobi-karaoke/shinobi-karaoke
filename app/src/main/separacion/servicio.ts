@@ -2,6 +2,7 @@ import { mkdir, readdir, rename, rm } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import {
   formatoDePistas,
+  esInstrumental,
   rutasDeAudio,
   ENV_INTENTO,
   ENV_SEPARADOR_FALSO,
@@ -154,6 +155,8 @@ export class ServicioSeparacion {
    * la descarga). Nunca lanza: si no se puede, la canción queda `pendiente` ("Separar ahora").
    */
   async alCompletarFuente(cancionId: string): Promise<void> {
+    const cancion = this.deps.biblioteca.obtener(cancionId)
+    if (cancion && esInstrumental(cancion)) return
     try {
       await this.separar(cancionId)
     } catch (e) {
@@ -251,6 +254,8 @@ export class ServicioSeparacion {
   /** `pendiente`, `error` o `interrumpido`; o `completado` con las pistas perdidas (Re-separar). */
   private comprobarPaso(cancionId: string, cancion: Cancion): void {
     const estado = cancion.pasos.separacion.estado
+    // «Tiene voz: separarla…» (ADR 0035): se separa el audio guardado.
+    if (estado === 'completado' && esInstrumental(cancion)) return
     if (estado === 'pendiente' || estado === 'error' || estado === 'interrumpido') return
     if (
       estado === 'completado' &&
@@ -388,8 +393,11 @@ export class ServicioSeparacion {
         await (this.deps.publicarPistas?.(cancionId, publicar) ?? publicar())
         await rm(tmp, { recursive: true, force: true })
         await this.guardarFactor(cancionId, r.data, modoInicial, dispositivoInicial)
+        await this.guardarUltima(r.data)
         const cambio: CambioCancion = {
           pasos: { separacion: { segundos: r.data.segundos_total } },
+          // Ya tiene voz separada: deja de ser instrumental.
+          fuente: { instrumental: undefined },
           pistas: {
             voz: `pistas/${r.data.voz}`,
             instrumental: `pistas/${r.data.instrumental}`,
@@ -472,6 +480,23 @@ export class ServicioSeparacion {
         { modelo: id }
       )
     }
+  }
+
+  /** Con qué se separó de verdad: lo enseña Ajustes (ux/08). */
+  private async guardarUltima(r: {
+    dispositivo: DispositivoSeparacion
+    segundos_total: number
+  }): Promise<void> {
+    const ultima = {
+      fecha: new Date().toISOString(),
+      dispositivo: r.dispositivo,
+      segundos: r.segundos_total
+    }
+    await this.deps.config
+      .actualizar({ separacion: { ultima } })
+      .catch((e: unknown) =>
+        this.deps.registrar?.('aviso', `no se pudo guardar la última separación: ${String(e)}`)
+      )
   }
 
   /** Factor medido = minutos de proceso por minuto de audio, media móvil (α = 0,5). */

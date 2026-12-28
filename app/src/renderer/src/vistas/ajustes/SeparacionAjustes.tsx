@@ -11,6 +11,7 @@ import { textoDeError } from '../primer-arranque/modelo'
 import estilos from './ajustes.module.css'
 import {
   descripcionEquipo,
+  duracionCorta,
   fechaLarga,
   modeloEfectivo,
   rangoMinutos,
@@ -164,6 +165,14 @@ export function SeparacionAjustes() {
         {modelo === 'calidad' ? AJ.descCalidad : AJ.descRapido}
         {frase ? ` ${frase}` : ''}
       </p>
+      {config.separacion.ultima && (
+        <p className={estilos.suave}>
+          {AJ.ultima(
+            AJ.ultimaCon[config.separacion.ultima.dispositivo],
+            duracionCorta(config.separacion.ultima.segundos)
+          )}
+        </p>
+      )}
 
       {modelo === 'rapido' && (
         <>

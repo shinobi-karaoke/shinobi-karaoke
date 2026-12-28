@@ -11,6 +11,7 @@ import {
   VERSION_ESQUEMA_CANCION,
   claveTexto,
   crearIndiceCatalogo,
+  esInstrumental,
   migrarCancion,
   migrarCatalogo,
   resolverApariencia,
@@ -33,9 +34,11 @@ import {
   rutaEnPaquete,
   validarManifiesto,
   type ArchivoCancion,
+  type ArchivoManifiesto,
   type CancionManifiesto,
   type Manifiesto
 } from './formato'
+import { importarFondos } from './fondos'
 import {
   aparienciaImportada,
   buscarTema,
@@ -305,6 +308,17 @@ async function extraer(
 ): Promise<void> {
   const a = declarado(cm, nombre)
   if (!a) throw new ErrorPaquete('PAQUETE_INCOMPLETO', `Falta ${nombre}.`)
+  await extraerDeclarado(paquete, a, destino, signal, alBytes)
+}
+
+async function extraerDeclarado(
+  paquete: PaqueteAbierto,
+  a: ArchivoManifiesto,
+  destino: string,
+  signal: AbortSignal,
+  alBytes: (n: number) => void
+): Promise<void> {
+  const nombre = a.ruta
   const entrada = paquete.lector.entradas.get(a.ruta)
   if (!entrada || entrada.uncompressedSize !== a.bytes) {
     throw new ErrorPaquete('PAQUETE_INCOMPLETO', `${nombre} no coincide con el manifiesto.`)
@@ -351,7 +365,11 @@ function comoBorradorSinAudio(
   d: { mezcla: boolean; pistas: boolean; miniatura: boolean }
 ): Cancion {
   const r = structuredClone(c)
-  if (!d.pistas && (r.pistas !== null || r.pasos.separacion.estado === 'completado')) {
+  if (
+    !d.pistas &&
+    !esInstrumental(r) &&
+    (r.pistas !== null || r.pasos.separacion.estado === 'completado')
+  ) {
     r.pistas = null
     r.pasos.separacion = pasoPendiente()
     r.estado = 'borrador'
@@ -375,7 +393,10 @@ function fusionarLigero(local: Cancion, importada: Cancion): Cancion {
   r.pistas = structuredClone(local.pistas)
   r.pasos = { ...r.pasos, fuente: local.pasos.fuente, separacion: local.pasos.separacion }
   r.metadatos = { ...r.metadatos, duracion_ms: local.metadatos.duracion_ms }
-  if (local.pistas === null || local.pasos.separacion.estado !== 'completado') {
+  if (
+    !esInstrumental(local) &&
+    (local.pistas === null || local.pasos.separacion.estado !== 'completado')
+  ) {
     r.estado = 'borrador'
     delete r.modalidad
   }
@@ -427,10 +448,13 @@ export async function importarPaquete(
   }
 
   // 2. Espacio: lo que se va a extraer frente al espacio libre de la biblioteca.
-  const necesario = acciones.reduce((t, a) => {
-    const ligeroSobreLocal = a.modo === 'sustituir' && !tienePistas(a.cm)
-    return t + (ligeroSobreLocal ? 0 : bytesDe(a.cm))
-  }, 0)
+  const necesario = acciones.reduce(
+    (t, a) => {
+      const ligeroSobreLocal = a.modo === 'sustituir' && !tieneAudio(a.cm)
+      return t + (ligeroSobreLocal ? 0 : bytesDe(a.cm))
+    },
+    acciones.length > 0 || m.tipo === 'copia' ? m.fondos.reduce((t, f) => t + f.bytes, 0) : 0
+  )
   avance.total(necesario)
   const libre = await p.libreBytes(p.dirBiblioteca)
   if (libre !== null && libre < necesario) {
@@ -495,6 +519,28 @@ export async function importarPaquete(
     }
   }
   avance.cancion(vivas.length, vivas.length, '')
+
+  if (acciones.length > 0 || m.tipo === 'copia') {
+    await importarFondos(
+      p,
+      m.fondos,
+      (a, destino) => extraerDeclarado(paquete, a, destino, signal, avance.bytes),
+      () => detenido !== null || signal.aborted
+    )
+  }
+
+  // Listas de reproducción: con las canciones importadas o que ya estaban aquí (ADR 0043 §7).
+  if (m.tipo === 'copia' && m.listas && p.listas) {
+    const ids = new Map(
+      m.canciones.flatMap((c) => {
+        const local = resultados.get(c.id)?.idLocal ?? c.id
+        return p.biblioteca.obtenerResumen(local) ? [[c.id, local] as const] : []
+      })
+    )
+    await p.listas.importar(m.listas, ids).catch((e: unknown) => {
+      p.registrar?.('aviso', `importar listas: ${String(e)}`)
+    })
+  }
 
   // 6. Ajustes: solo una copia, solo si el usuario lo pidió.
   let ajustes = false
@@ -606,7 +652,7 @@ async function importarCancion(
   // Paquete ligero (o sin pistas, como una canción que se estaba separando) sobre una canción local: solo
   // se sustituye `cancion.json` y se conserva el audio local.
   const local = a.modo === 'sustituir' ? p.biblioteca.obtener(cm.id) : null
-  if (a.modo === 'sustituir' && !d.pistas && local) {
+  if (a.modo === 'sustituir' && !d.pistas && !(esInstrumental(c) && d.mezcla) && local) {
     const fusionada = migrarCancion(fusionarLigero(local, c))
     await p.biblioteca.puerto().actualizar(cm.id, () => fusionada)
     return { id: cm.id, resultado: 'sustituida', ligera: true, idLocal: cm.id }

@@ -15,7 +15,9 @@ import {
   type ImportacionLeidaIpc,
   type LecturaLoteIpc,
   type ListaYoutubeIpc,
+  type ResultadoBusquedaIpc,
   type LoteIpc,
+  type OpcionesConfirmarFuente,
   type resultadoLoteSchema,
   type InfoYoutubeIpc,
   type EstadoRuntimeIpc,
@@ -59,6 +61,7 @@ import type { InicialExportacionIpc } from '../../shared/exportacion'
 import type { RolVentana } from '../../shared/canales'
 import type { ConfigParcial } from '../configuracion'
 import {
+  ErrorBiblioteca,
   origenTrasEdicion,
   type EventoCancion,
   type ResumenCancion,
@@ -72,7 +75,12 @@ import type { ServicioSesion } from '../sesion/servicio'
 import type { ServicioExportacion } from '../exportacion/servicio'
 import type { ServicioActualizaciones } from '../actualizaciones'
 import type { ExportadorLrc } from '../letras/exportarLrc'
+import type { ColaGuardada } from '../sesion/colaGuardada'
+import type { ServicioHistorial } from '../historial/servicio'
+import type { ServicioListas } from '../listas/servicio'
+import type { ServicioSala } from '../sala/servicio'
 import type { ServicioAlmacenamiento } from '../almacenamiento/servicio'
+import type { ServicioFondos } from '../fondos/servicio'
 import type { ServicioCopias } from '../copias'
 
 /** Subconjuntos de los servicios que usa la IPC (se simulan en los tests). */
@@ -84,14 +92,9 @@ export interface BibliotecaIpc {
   buscarEnLetra(texto: string): CoincidenciaLetraIpc[]
   actualizar(
     id: string,
-    cambio: {
-      metadatos: {
-        titulo: string
-        artista: string
-        album: string | null
-        origen?: OrigenMetadatos
-      }
-    }
+    cambio:
+      | { metadatos: MetadatosEditables & { origen?: OrigenMetadatos } }
+      | { portada: Cancion['portada'] | null }
   ): Promise<ResumenCancion>
   guardarApariencia(id: string, seleccion: SeleccionApariencia): Promise<ResumenCancion>
   /** Resolución de la canción con el catálogo vigente (`biblioteca.obtener`). */
@@ -140,7 +143,7 @@ export interface FuenteIpc {
   confirmar(
     id: string,
     metadatos: MetadatosEditables,
-    opciones?: { cancionId: string }
+    opciones?: OpcionesConfirmarFuente
   ): Promise<ResumenCancion>
   descartar(id: string): Promise<void>
 }
@@ -161,14 +164,16 @@ export interface FuenteLoteIpc {
 
 /** Subconjunto del servicio de YouTube (0049) que usa la IPC. Ausente con el módulo desactivado. */
 export interface YoutubeIpc {
+  buscar(texto: string): Promise<ResultadoBusquedaIpc[]>
   info(url: string): Promise<InfoYoutubeIpc>
   cancelarInfo(consultaId?: string): Promise<void>
   confirmar(
     consultaId: string,
     metadatos: MetadatosEditables,
-    opciones?: { cancionId: string }
+    opciones?: OpcionesConfirmarFuente
   ): Promise<ResumenCancion>
   reintentar(cancionId: string): Promise<void>
+  descargarDirecta(cancionId: string): Promise<void>
 }
 
 /** Subconjunto del servicio de runtime (0036) que usa la IPC. */
@@ -229,6 +234,7 @@ export type SesionIpc = Pick<
   | 'fijarPantallaCompleta'
   | 'estaEnPantallaCompleta'
   | 'transporte'
+  | 'buscar'
   | 'siguiente'
   | 'empezar'
   | 'detenerTransicion'
@@ -242,6 +248,8 @@ export type SesionIpc = Pick<
   | 'agregar'
   | 'mover'
   | 'quitar'
+  | 'canta'
+  | 'mostrarSala'
   | 'vaciar'
 >
 
@@ -353,7 +361,16 @@ export interface DependenciasIpc {
   lotes?: LotesIpc
   copias?: CopiasIpc
   /** «Liberar espacio» (ADR 0032). */
-  almacenamiento?: Pick<ServicioAlmacenamiento, 'estado' | 'liberar' | 'detener'>
+  colaGuardada?: Pick<ColaGuardada, 'cuantas' | 'recuperar' | 'descartar'>
+  historial?: Pick<ServicioHistorial, 'obtener' | 'anotar' | 'borrar'>
+  listas?: Pick<ServicioListas, 'obtener' | 'cambiar'>
+  sala?: Pick<ServicioSala, 'estado' | 'abrir' | 'cerrar' | 'configurar' | 'resolver' | 'expulsar'>
+  almacenamiento?: Pick<
+    ServicioAlmacenamiento,
+    'estado' | 'liberar' | 'detener' | 'uso' | 'vaciarCaches'
+  >
+  /** Imagen o video de fondo (ADR 0036). */
+  fondos?: Pick<ServicioFondos, 'elegir' | 'cancelar' | 'guardarPortada'>
   /** Solicitud de cierre sin responder (la pregunta el renderer al montar su diálogo de cierre). */
   solicitudCierrePendiente?(): import('../../shared/sesion').SolicitudCierreIpc | null
   preparacion?: PreparacionIpc
@@ -393,6 +410,7 @@ export interface DependenciasIpc {
   abrirExterno(url: string): Promise<void>
   textoLegal(tipo: TextoLegal): Promise<string>
   abrirCarpetaDatos(): Promise<void>
+  abrirRegistros(): Promise<void>
   registrar?(nivel: 'aviso' | 'error', mensaje: string): void
 }
 
@@ -569,9 +587,26 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     return deps.copias
   }
 
+  const sala = (): NonNullable<DependenciasIpc['sala']> => {
+    if (!deps.sala) throw new Error('La sala no está disponible.')
+    return deps.sala
+  }
+  const historial = (): NonNullable<DependenciasIpc['historial']> => {
+    if (!deps.historial) throw new Error('El historial no está disponible.')
+    return deps.historial
+  }
+  const listas = (): NonNullable<DependenciasIpc['listas']> => {
+    if (!deps.listas) throw new Error('Las listas no están disponibles.')
+    return deps.listas
+  }
   const almacenamiento = (): NonNullable<DependenciasIpc['almacenamiento']> => {
     if (!deps.almacenamiento) throw new Error('El almacenamiento no está disponible.')
     return deps.almacenamiento
+  }
+
+  const fondos = (): NonNullable<DependenciasIpc['fondos']> => {
+    if (!deps.fondos) throw new Error('El servicio de fondos no está disponible.')
+    return deps.fondos
   }
 
   const exportacion = (): ExportacionServicioIpc => {
@@ -764,6 +799,22 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     [CANALES.copias.origenDesdeRuta]: envolver(CANALES.copias.origenDesdeRuta, ({ ruta }) =>
       copias().origenDesdeRuta(ruta)
     ),
+    [CANALES.historial.obtener]: envolver(CANALES.historial.obtener, () => historial().obtener()),
+    [CANALES.historial.anotar]: envolver(CANALES.historial.anotar, (id) => historial().anotar(id)),
+    [CANALES.historial.borrar]: envolver(CANALES.historial.borrar, () => historial().borrar()),
+    [CANALES.listas.obtener]: envolver(CANALES.listas.obtener, () => listas().obtener()),
+    [CANALES.listas.cambiar]: envolver(CANALES.listas.cambiar, (op) => listas().cambiar(op)),
+    [CANALES.sala.estado]: envolver(CANALES.sala.estado, () => sala().estado()),
+    [CANALES.sala.abrir]: envolver(CANALES.sala.abrir, () => sala().abrir()),
+    [CANALES.sala.cerrar]: envolver(CANALES.sala.cerrar, () => sala().cerrar()),
+    [CANALES.sala.configurar]: envolver(CANALES.sala.configurar, (ajustes) =>
+      sala().configurar(ajustes)
+    ),
+    [CANALES.sala.resolver]: envolver(CANALES.sala.resolver, ({ id, aprobar }) =>
+      sala().resolver(id, aprobar)
+    ),
+    [CANALES.sala.mostrarQr]: envolver(CANALES.sala.mostrarQr, (ver) => sesion().mostrarSala(ver)),
+    [CANALES.sala.expulsar]: envolver(CANALES.sala.expulsar, (id) => sala().expulsar(id)),
     [CANALES.almacenamiento.estado]: envolver(CANALES.almacenamiento.estado, () =>
       almacenamiento().estado()
     ),
@@ -773,6 +824,14 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     [CANALES.almacenamiento.detener]: envolver(CANALES.almacenamiento.detener, () =>
       almacenamiento().detener()
     ),
+    [CANALES.almacenamiento.uso]: envolver(CANALES.almacenamiento.uso, () =>
+      almacenamiento().uso()
+    ),
+    [CANALES.almacenamiento.vaciarCaches]: envolver(CANALES.almacenamiento.vaciarCaches, () =>
+      almacenamiento().vaciarCaches()
+    ),
+    [CANALES.fondos.elegir]: envolver(CANALES.fondos.elegir, () => fondos().elegir()),
+    [CANALES.fondos.cancelar]: envolver(CANALES.fondos.cancelar, () => fondos().cancelar()),
     [CANALES.copias.cancelar]: envolver(CANALES.copias.cancelar, ({ trabajoId }) =>
       copias().cancelar(trabajoId)
     ),
@@ -871,13 +930,23 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
         return resumen ? aRenderer(resumen) : null
       }
     ),
+    [CANALES.biblioteca.guardarPortada]: envolver(
+      CANALES.biblioteca.guardarPortada,
+      async (id, nueva) => {
+        if (!biblioteca.obtener(id)) {
+          throw new ErrorBiblioteca('CANCION_NO_DISPONIBLE', 'La canción no está disponible.')
+        }
+        const portada = nueva && (await fondos().guardarPortada(nueva))
+        return aRenderer(await biblioteca.actualizar(id, { portada }))
+      }
+    ),
     [CANALES.biblioteca.editarDatosVariasPrevisualizar]: envolver(
       CANALES.biblioteca.editarDatosVariasPrevisualizar,
-      ({ ids, artista, album }) => lotes().previsualizarDatos(ids, { artista, album })
+      ({ ids, ...datos }) => lotes().previsualizarDatos(ids, datos)
     ),
     [CANALES.biblioteca.editarDatosVariasEjecutar]: envolver(
       CANALES.biblioteca.editarDatosVariasEjecutar,
-      ({ ids, artista, album, version }) => lotes().ejecutarDatos(ids, { artista, album }, version)
+      ({ ids, version, ...datos }) => lotes().ejecutarDatos(ids, datos, version)
     ),
     [CANALES.biblioteca.eliminarVariasPrevisualizar]: envolver(
       CANALES.biblioteca.eliminarVariasPrevisualizar,
@@ -927,6 +996,9 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     [CANALES.sistema.abrirCarpetaDatos]: envolver(CANALES.sistema.abrirCarpetaDatos, () =>
       deps.abrirCarpetaDatos()
     ),
+    [CANALES.sistema.abrirRegistros]: envolver(CANALES.sistema.abrirRegistros, () =>
+      deps.abrirRegistros()
+    ),
     [CANALES.sistema.elegirArchivoAudio]: envolver(CANALES.sistema.elegirArchivoAudio, () =>
       deps.elegirArchivoAudio()
     ),
@@ -952,7 +1024,7 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     ),
     [CANALES.fuente.confirmarArchivo]: envolver(
       CANALES.fuente.confirmarArchivo,
-      async (id, metadatos, opciones?: { cancionId: string }) =>
+      async (id, metadatos, opciones?: OpcionesConfirmarFuente) =>
         aRenderer(await fuente.confirmar(id, metadatos, opciones))
     ),
     [CANALES.fuente.descartarImportacion]: envolver(CANALES.fuente.descartarImportacion, (id) =>
@@ -961,12 +1033,15 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     [CANALES.fuente.infoYoutube]: envolver(CANALES.fuente.infoYoutube, (url) =>
       youtube().info(url)
     ),
+    [CANALES.fuente.buscarYoutube]: envolver(CANALES.fuente.buscarYoutube, (texto) =>
+      youtube().buscar(texto)
+    ),
     [CANALES.fuente.cancelarInfo]: envolver(CANALES.fuente.cancelarInfo, (...ids) =>
       youtube().cancelarInfo(ids[0])
     ),
     [CANALES.fuente.confirmarYoutube]: envolver(
       CANALES.fuente.confirmarYoutube,
-      async (id, metadatos, opciones?: { cancionId: string }) =>
+      async (id, metadatos, opciones?: OpcionesConfirmarFuente) =>
         aRenderer(await youtube().confirmar(id, metadatos, opciones))
     ),
     [CANALES.fuente.reintentar]: envolver(CANALES.fuente.reintentar, async (id) => {
@@ -1019,6 +1094,12 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     [CANALES.sesion.fijarPantallaCompleta]: envolver(
       CANALES.sesion.fijarPantallaCompleta,
       (activa) => sesion().fijarPantallaCompleta(activa)
+    ),
+    [CANALES.sesion.buscar]: envolver(CANALES.sesion.buscar, (p) =>
+      sesion().buscar(p.entradaId, p.ms)
+    ),
+    [CANALES.fuente.descargarDirecta]: envolver(CANALES.fuente.descargarDirecta, (id) =>
+      youtube().descargarDirecta(id)
     ),
     [CANALES.sesion.transporte]: envolver(CANALES.sesion.transporte, (p) =>
       sesion().transporte(p.accion, p.entradaId)
@@ -1084,12 +1165,24 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
       }
     ),
     [CANALES.cola.agregar]: envolver(CANALES.cola.agregar, (p) =>
-      sesion().agregar(p.cancionId, p.donde)
+      sesion().agregar(p.cancionId, p.donde, p.canta)
     ),
     [CANALES.cola.mover]: envolver(CANALES.cola.mover, (p) =>
       sesion().mover(p.entradaId, p.antesDe)
     ),
     [CANALES.cola.quitar]: envolver(CANALES.cola.quitar, (p) => sesion().quitar(p.entradaId)),
+    [CANALES.cola.guardada]: envolver(
+      CANALES.cola.guardada,
+      () => deps.colaGuardada?.cuantas() ?? 0
+    ),
+    [CANALES.cola.recuperar]: envolver(
+      CANALES.cola.recuperar,
+      () => deps.colaGuardada?.recuperar((id, canta) => sesion().agregar(id, 'final', canta)) ?? 0
+    ),
+    [CANALES.cola.descartar]: envolver(CANALES.cola.descartar, () =>
+      deps.colaGuardada?.descartar()
+    ),
+    [CANALES.cola.canta]: envolver(CANALES.cola.canta, (p) => sesion().canta(p.entradaId, p.canta)),
     [CANALES.cola.vaciar]: envolver(CANALES.cola.vaciar, (p) => sesion().vaciar(p.contexto)),
     [CANALES.exportacion.perfiles]: envolverCtx(CANALES.exportacion.perfiles, (ctx) => {
       exigirRol(ctx, 'principal')

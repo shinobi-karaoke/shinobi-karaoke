@@ -1,3 +1,4 @@
+import { anadirALista, MAX_ETIQUETAS } from '../../shared/datosExtra'
 import { createHash } from 'node:crypto'
 import type {
   Cancion,
@@ -67,6 +68,8 @@ export interface DatosVarias {
   artista?: string | undefined
   /** `null` vacía el álbum; `undefined` no lo toca. */
   album?: string | null | undefined
+  genero?: string | null | undefined
+  anadirEtiquetas?: string[] | undefined
 }
 
 export type ResultadoColaVarias = {
@@ -163,6 +166,14 @@ export class ServicioLotes {
     if (datos.album !== undefined) {
       const album = datos.album === null ? null : datos.album.trim() || null
       if ((album ?? '') !== (c.metadatos.album ?? '').trim()) nuevos.album = album
+    }
+    if (datos.genero !== undefined && datos.genero !== (c.metadatos.genero ?? null)) {
+      nuevos.genero = datos.genero
+    }
+    if (datos.anadirEtiquetas) {
+      const antes = c.metadatos.etiquetas ?? []
+      const etiquetas = anadirALista(antes, datos.anadirEtiquetas, MAX_ETIQUETAS)
+      if (etiquetas.length > antes.length) nuevos.etiquetas = etiquetas
     }
     return Object.keys(nuevos).length > 0 ? nuevos : null
   }

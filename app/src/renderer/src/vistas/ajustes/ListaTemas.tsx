@@ -3,6 +3,7 @@ import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
 import { Boton } from '../../componentes/Boton'
 import { MenuContextual, type ItemMenu } from '../../componentes/MenuContextual'
 import { MuestraTema } from '../../temas/MuestraTema'
+import { useRecorte } from '../../temas/recorte'
 import { TEMA } from '../../temas/textos'
 import type { TemaCatalogo } from '../../temas/useCatalogoTemas'
 import estilos from './ajustes.module.css'
@@ -24,6 +25,7 @@ interface Props {
   /** Petición de foco: cada `n` nuevo lleva el foco a la fila `id` en cuanto exista. */
   foco: { id: string; n: number } | null
   alUsarPredeterminado(t: TemaCatalogo): void
+  alEditarAspecto(t: TemaCatalogo): void
   alRenombrar(t: TemaCatalogo): void
   alDuplicar(t: TemaCatalogo): void
   alEliminar(t: TemaCatalogo): void
@@ -33,12 +35,13 @@ interface Props {
 
 /** Lista «Tus temas» (`ux/08`): *roving tabindex* entre filas y ⋯ por fila. */
 export function ListaTemas({
-  temas,
+  temas: todosLosTemas,
   predeterminadoId,
   soloLectura,
   borradoPendiente,
   foco,
   alUsarPredeterminado,
+  alEditarAspecto,
   alRenombrar,
   alDuplicar,
   alEliminar,
@@ -47,6 +50,12 @@ export function ListaTemas({
 }: Props) {
   const filas = useRef(new Map<string, HTMLLIElement>())
   const atendido = useRef(0)
+  const {
+    visibles: temas,
+    todos,
+    setTodos,
+    recortable
+  } = useRecorte(todosLosTemas, [predeterminadoId, borradoPendiente?.temaId])
   const [activoElegido, setActivo] = useState<string | null>(null)
   const activo = temas.some((t) => t.id === activoElegido) ? activoElegido : (temas[0]?.id ?? null)
 
@@ -54,11 +63,15 @@ export function ListaTemas({
   useEffect(() => {
     if (!foco || foco.n === atendido.current) return
     const fila = filas.current.get(foco.id)
-    if (!fila) return
+    if (!fila) {
+      // La fila pedida (un duplicado, por ejemplo) está entre las escondidas.
+      if (todosLosTemas.some((t) => t.id === foco.id)) setTodos(true)
+      return
+    }
     atendido.current = foco.n
     setActivo(foco.id)
     fila.focus()
-  }, [foco, clave])
+  }, [foco, clave, todosLosTemas, setTodos])
 
   function alTeclear(e: KeyboardEvent<HTMLLIElement>, i: number): void {
     if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
@@ -109,6 +122,7 @@ export function ListaTemas({
               alSeleccionar: () => alUsarPredeterminado(t)
             }
           ]),
+      { id: 'aspecto', etiqueta: AJT.menu.aspecto, alSeleccionar: () => alEditarAspecto(t) },
       { id: 'renombrar', etiqueta: AJT.menu.renombrar, alSeleccionar: () => alRenombrar(t) },
       { id: 'duplicar', etiqueta: AJT.menu.duplicar, alSeleccionar: () => alDuplicar(t) },
       {
@@ -122,66 +136,75 @@ export function ListaTemas({
   }
 
   return (
-    // eslint-disable-next-line jsx-a11y/no-redundant-roles -- role explícito: Safari quita la semántica con list-style none
-    <ul role="list" className={estilos.listaTemas}>
-      {temas.map((t, i) => {
-        const esPredet = t.id === predeterminadoId
-        const pendiente = borradoPendiente?.temaId === t.id ? borradoPendiente : null
-        const usos = AJT.usos(t.usos.total)
-        const grupos = AJT.grupos(t.grupos.artistas, t.grupos.albumes.length)
-        return (
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-          <li
-            key={t.id}
-            ref={(nodo) => {
-              if (nodo) filas.current.set(t.id, nodo)
-              else filas.current.delete(t.id)
-            }}
-            className={estilos.filaTema}
-            tabIndex={activo === t.id ? 0 : -1}
-            aria-label={AJT.ariaFila(t.nombre, esPredet, usos, grupos)}
-            onFocus={(e) => {
-              if (e.target === e.currentTarget) setActivo(t.id)
-            }}
-            onKeyDown={(e) => alTeclear(e, i)}
-          >
-            <div className={estilos.filaTemaCabecera}>
-              <MuestraTema estilo={t.estilo} tamano={64} />
-              <div className={estilos.filaTemaTextos}>
-                <span className={`t-cuerpo-fuerte ${estilos.nombreTema}`}>{t.nombre}</span>
-                <span className={estilos.filaTemaDetalle}>
-                  {esPredet && <span className={estilos.etiquetaPredet}>{AJT.etiquetaPredet}</span>}
-                  <span>{[usos, grupos].filter(Boolean).join(' · ')}</span>
-                </span>
+    <>
+      {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- role explícito: Safari quita la semántica con list-style none */}
+      <ul role="list" className={estilos.listaTemas}>
+        {temas.map((t, i) => {
+          const esPredet = t.id === predeterminadoId
+          const pendiente = borradoPendiente?.temaId === t.id ? borradoPendiente : null
+          const usos = AJT.usos(t.usos.total)
+          const grupos = AJT.grupos(t.grupos.artistas, t.grupos.albumes.length)
+          return (
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+            <li
+              key={t.id}
+              ref={(nodo) => {
+                if (nodo) filas.current.set(t.id, nodo)
+                else filas.current.delete(t.id)
+              }}
+              className={estilos.filaTema}
+              tabIndex={activo === t.id ? 0 : -1}
+              aria-label={AJT.ariaFila(t.nombre, esPredet, usos, grupos)}
+              onFocus={(e) => {
+                if (e.target === e.currentTarget) setActivo(t.id)
+              }}
+              onKeyDown={(e) => alTeclear(e, i)}
+            >
+              <div className={estilos.filaTemaCabecera}>
+                <MuestraTema estilo={t.estilo} tamano={64} />
+                <div className={estilos.filaTemaTextos}>
+                  <span className={`t-cuerpo-fuerte ${estilos.nombreTema}`}>{t.nombre}</span>
+                  <span className={estilos.filaTemaDetalle}>
+                    {esPredet && (
+                      <span className={estilos.etiquetaPredet}>{AJT.etiquetaPredet}</span>
+                    )}
+                    <span>{[usos, grupos].filter(Boolean).join(' · ')}</span>
+                  </span>
+                </div>
+                {!soloLectura && (
+                  <MenuContextual
+                    etiqueta={AJT.menu.etiqueta(t.nombre)}
+                    items={items(t, pendiente !== null)}
+                    tabIndexDisparador={activo === t.id ? 0 : -1}
+                  />
+                )}
               </div>
-              {!soloLectura && (
-                <MenuContextual
-                  etiqueta={AJT.menu.etiqueta(t.nombre)}
-                  items={items(t, pendiente !== null)}
-                  tabIndexDisparador={activo === t.id ? 0 : -1}
-                />
+              {pendiente && (
+                <AvisoEnLinea
+                  tipo="aviso"
+                  accion={
+                    !soloLectura && (
+                      <span className={estilos.accionesAviso}>
+                        <Boton onClick={() => alTerminarBorrado(t)}>{AJT.terminar}</Boton>
+                        <Boton onClick={() => alCancelarBorrado(t)}>
+                          {TEMA.eliminar.cancelarBorrado}
+                        </Boton>
+                      </span>
+                    )
+                  }
+                >
+                  {AJT.pendiente(pendiente.restantes, pendiente.total)}
+                </AvisoEnLinea>
               )}
-            </div>
-            {pendiente && (
-              <AvisoEnLinea
-                tipo="aviso"
-                accion={
-                  !soloLectura && (
-                    <span className={estilos.accionesAviso}>
-                      <Boton onClick={() => alTerminarBorrado(t)}>{AJT.terminar}</Boton>
-                      <Boton onClick={() => alCancelarBorrado(t)}>
-                        {TEMA.eliminar.cancelarBorrado}
-                      </Boton>
-                    </span>
-                  )
-                }
-              >
-                {AJT.pendiente(pendiente.restantes, pendiente.total)}
-              </AvisoEnLinea>
-            )}
-          </li>
-        )
-      })}
-    </ul>
+            </li>
+          )
+        })}
+      </ul>
+      {recortable && (
+        <Boton variante="fantasma" aria-expanded={todos} onClick={() => setTodos(!todos)}>
+          {todos ? TEMA.verMenos : TEMA.verTodos(todosLosTemas.length)}
+        </Boton>
+      )}
+    </>
   )
 }

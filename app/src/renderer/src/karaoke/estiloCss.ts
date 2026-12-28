@@ -1,8 +1,8 @@
-import type { Estilo } from '@shared/estilo'
+import { fondoVisible, type Estilo } from '@shared/estilo'
 import { colorDeParte, type Parte } from '@shared/reparto'
 import { buscarFuente, FUENTE_PREDETERMINADA } from '@shared/fuentes'
 
-import { grisDeLetra } from './contraste'
+import { grisDeLetra, textoSobre } from './contraste'
 import { geometriaFondoEn, type GeometriaFondo } from './fondo'
 
 const pct = (n: number): number => Math.round(n * 1000) / 10
@@ -73,6 +73,12 @@ export function variablesEstilo(estilo: Estilo): Record<string, string> {
     '--k-color-gris': grisDeLetra(estilo.letra.color),
     '--k-fuente': `"${fuente.familia}"`,
     '--k-peso': String(fuente.peso),
-    '--k-fondo': fondoCss(estilo.fondo)
+    '--k-fondo': fondoCss(fondoVisible(estilo)),
+    ...(estilo.letra.contorno && {
+      '--k-contorno': estilo.letra.contorno === 'grueso' ? '0.16em' : '0.08em',
+      // Oscuro con letra clara y claro con letra oscura.
+      '--k-contorno-color': textoSobre(estilo.letra.color)
+    }),
+    ...(estilo.letra.lectura && { '--k-lectura': `rgb(0 0 0 / ${pct(estilo.letra.lectura)}%)` })
   }
 }

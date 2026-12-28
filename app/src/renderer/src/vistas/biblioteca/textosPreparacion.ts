@@ -92,6 +92,7 @@ export const BIB_RESULTADO = {
   total: (n: number) => `${n} ${plural(n, 'canción', 'canciones')}`,
   fila: {
     lista_para_revisar: 'Lista para revisar',
+    lista: 'Lista para cantar',
     elige_letra: 'Elige la letra',
     sin_letra: 'No encontramos la letra',
     letra_pendiente: 'Letra pendiente',

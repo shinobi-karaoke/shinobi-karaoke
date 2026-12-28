@@ -554,6 +554,7 @@ describe('AppSecundaria · voces a la vez (0360)', () => {
 describe('AppSecundaria · fondo en movimiento (0216)', () => {
   const movil = (): ReturnType<typeof estiloPredeterminado> => {
     const estilo = estiloPredeterminado()
+    estilo.oscurecer = 0
     estilo.fondo = {
       tipo: 'degradado',
       forma: 'lineal',

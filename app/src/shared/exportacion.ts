@@ -10,18 +10,18 @@ import type { Letra } from './letra'
 
 // --- Formatos --------------------------------------------------------------
 
-export const FORMATOS_ID = ['mkv_av1', 'webm_vp9'] as const
+export const FORMATOS_ID = ['mkv_av1', 'webm_vp9', 'mp4_h264'] as const
 export type FormatoId = (typeof FORMATOS_ID)[number]
 
 export interface FormatoExportacion {
   id: FormatoId
-  contenedor: 'matroska' | 'webm'
+  contenedor: 'matroska' | 'webm' | 'mp4'
   /** Sin punto. */
-  extension: 'mkv' | 'webm'
-  video: 'AV1' | 'VP9'
+  extension: 'mkv' | 'webm' | 'mp4'
+  video: 'AV1' | 'VP9' | 'H.264'
   /** Nombre para el control segmentado (`exp.formato`). */
   nombre: string
-  /** «MKV» o «WebM» (`exp.resumen`, muestra). */
+  /** «MKV», «WebM» o «MP4» (`exp.resumen`, muestra). */
   nombreCorto: string
 }
 
@@ -41,6 +41,15 @@ export const FORMATOS: Readonly<Record<FormatoId, FormatoExportacion>> = {
     video: 'VP9',
     nombre: 'WebM (VP9 + Opus)',
     nombreCorto: 'WebM'
+  },
+  /** Con los códecs del equipo; solo si los tiene (ADR 0041). */
+  mp4_h264: {
+    id: 'mp4_h264',
+    contenedor: 'mp4',
+    extension: 'mp4',
+    video: 'H.264',
+    nombre: 'MP4 (H.264 + AAC)',
+    nombreCorto: 'MP4'
   }
 }
 
@@ -92,7 +101,7 @@ export interface CombinacionExportacion extends PerfilExportacion {
   fps: Fps
 }
 
-/** Las 48 combinaciones: formato × resolución × FPS. */
+/** Las 72 combinaciones: formato × resolución × FPS. */
 export function combinaciones(): CombinacionExportacion[] {
   return FORMATOS_ID.flatMap((formato) =>
     RESOLUCIONES.flatMap((r) => FPS.map((fps) => ({ formato, ...r, fps })))
@@ -126,14 +135,19 @@ export interface ParametrosVp9 {
   crf: number
 }
 
+export interface ParametrosH264 {
+  crf: number
+}
+
 /** Los usa el worker con estas mismas claves (`parametros` de `exportar`). */
-export type ParametrosCodificacion = ParametrosAv1 | ParametrosVp9
+export type ParametrosCodificacion = ParametrosAv1 | ParametrosVp9 | ParametrosH264
 
 type LineasCodificacion = 'hasta1200' | '1440' | '2160'
 
 const TABLA_CODIFICACION: {
   mkv_av1: Record<LineasCodificacion, ParametrosAv1>
   webm_vp9: Record<LineasCodificacion, ParametrosVp9>
+  mp4_h264: Record<LineasCodificacion, ParametrosH264>
 } = {
   mkv_av1: {
     hasta1200: { preset: 8, crf: 32 },
@@ -144,6 +158,11 @@ const TABLA_CODIFICACION: {
     hasta1200: { cpu_used: 8, crf: 32 },
     '1440': { cpu_used: 8, crf: 33 },
     '2160': { cpu_used: 8, crf: 34 }
+  },
+  mp4_h264: {
+    hasta1200: { crf: 23 },
+    '1440': { crf: 24 },
+    '2160': { crf: 25 }
   }
 }
 
@@ -156,7 +175,8 @@ function tramoDeLineas(alto: number): LineasCodificacion {
 /** Preset/CRF por formato y resolución (480–1200, 1440 y 2160 líneas). */
 export const PARAMETROS_CODIFICACION = {
   mkv_av1: (alto: number): ParametrosAv1 => TABLA_CODIFICACION.mkv_av1[tramoDeLineas(alto)],
-  webm_vp9: (alto: number): ParametrosVp9 => TABLA_CODIFICACION.webm_vp9[tramoDeLineas(alto)]
+  webm_vp9: (alto: number): ParametrosVp9 => TABLA_CODIFICACION.webm_vp9[tramoDeLineas(alto)],
+  mp4_h264: (alto: number): ParametrosH264 => TABLA_CODIFICACION.mp4_h264[tramoDeLineas(alto)]
 } as const
 
 export function parametrosDe(formato: FormatoId, alto: number): ParametrosCodificacion {
@@ -209,7 +229,7 @@ export function estimarBytes(e: EntradaEstimacion): number {
     videoMbPorMinuto(e.alto) *
     (e.fps >= 60 ? 1.3 : 1) *
     (e.fondoMovil ? 1.5 : 1) *
-    (e.formato === 'webm_vp9' ? 1.3 : 1)
+    (e.formato === 'webm_vp9' ? 1.3 : e.formato === 'mp4_h264' ? 3.6 : 1)
   return Math.round((video + OPUS_MB_MIN) * minutos * MARGEN_TAMANO * MB)
 }
 
@@ -315,7 +335,7 @@ export type MotivoPerfilNoSoportado = (typeof MOTIVOS_PERFIL_NO_SOPORTADO)[numbe
 
 export interface FormatoIpc {
   id: FormatoId
-  extension: 'mkv' | 'webm'
+  extension: 'mkv' | 'webm' | 'mp4'
 }
 
 export interface PerfilIpc {
@@ -364,6 +384,8 @@ export interface InstantaneaExportacion {
   gananciaDb: number
   /** Existe y se puede leer `voz.flac`. */
   vozDisponible: boolean
+  /** Solo se ve su video, sin título ni letra (ADR 0037). */
+  talCual?: true
 }
 
 export const FASES_EXPORTACION = ['preparando', 'codificando', 'finalizando'] as const

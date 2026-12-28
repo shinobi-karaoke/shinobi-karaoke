@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CircleCheck, Info, Plus, TriangleAlert, X } from 'lucide-react'
-import type { Estilo, Fondo } from '@shared/estilo'
+import { fondoVisible, OSCURECER_MAX, oscurecerDe, type Estilo, type Fondo } from '@shared/estilo'
+import { Deslizador } from '../../componentes/Deslizador'
 import type { Letra } from '@shared/letra'
 import { colorDeParte, type Parte } from '@shared/reparto'
 import { Boton } from '../../componentes/Boton'
@@ -24,6 +25,7 @@ import {
   type AvisoParte,
   type EvaluacionContraste
 } from '../../karaoke/contraste'
+import { MiniaturaFondo } from '../../karaoke/CapaFondo'
 import { fondoCss } from '../../karaoke/estiloCss'
 import { buscarFuente } from '@shared/fuentes'
 import { ofreceEditarTema, puedeEditarTema, SeccionTema, type ControlTema } from './SeccionTema'
@@ -34,9 +36,13 @@ import { SeccionColoresPartes, partesVisibles } from './estilo/SeccionColoresPar
 import { nombreDeParte, T_PARTES as TP } from './estilo/textosPartes'
 import { SeccionEspera, type ControlEspera } from './estilo/SeccionEspera'
 import { SeccionPantalla, type ControlPantalla } from './estilo/SeccionPantalla'
+import { ControlesLegibilidad } from './estilo/ControlesLegibilidad'
+import { T_LEGIBILIDAD } from './estilo/textosLegibilidad'
 import { T_SUBRAYADO as TS } from './estilo/textosSubrayado'
 import { E } from './textos'
 import { LL } from './textosLetraLista'
+import { SeccionFondoMedio } from './estilo/SeccionFondoMedio'
+import { T_MEDIO } from './estilo/textosMedio'
 import estilos from './panelEstilo.module.css'
 
 export interface PanelEstiloProps {
@@ -56,6 +62,8 @@ export interface PanelEstiloProps {
   subrayadoDelEquipo?: boolean
   /** Letra de la canción (reparto): «Colores de los cantantes» y sus avisos. Sin ella, no se muestran. */
   letra?: Pick<Letra, 'partes' | 'lineas'>
+  /** Vista Estilos: sin la sección «Tema» y con el pie apagado (y su motivo) si no hay cambios. */
+  sinCancion?: { sinCambios: string }
 }
 
 type OrigenColor = 'hex' | 'nativo' | 'sugerido'
@@ -128,10 +136,13 @@ function ResumenSoloLectura({
         <dd>
           <span
             className={estilos.muestraFondo}
-            style={{ background: fondoCss(fondo) }}
+            style={{ background: fondoCss(fondoVisible(estilo)) }}
             aria-hidden="true"
-          />
+          >
+            <MiniaturaFondo medio={estilo.fondo_medio} />
+          </span>
           {resumenFondo(fondo)}
+          {estilo.fondo_medio && ` ${T_MEDIO.resumen[estilo.fondo_medio.tipo]}`}
         </dd>
         <dt>{E.tema.resumen.letra}</dt>
         <dd>
@@ -153,6 +164,8 @@ function ResumenSoloLectura({
             Lo ya cantado {letra.color_resaltado}
           </span>
           {letra.subrayar_cantado && <span>{TS.resumen}</span>}
+          {letra.contorno && <span>{T_LEGIBILIDAD.resumenContorno[letra.contorno]}</span>}
+          {letra.lectura && <span>{T_LEGIBILIDAD.resumenLectura}</span>}
         </dd>
         {cancion && partes.length > 0 && (
           <>
@@ -183,17 +196,21 @@ function ResumenSoloLectura({
 }
 
 /** El pie de D3 es fijo mientras el panel mida >= 200 px de alto; por debajo, va al final. */
-function usePieEstatico(raiz: React.RefObject<HTMLDivElement | null>, activo: boolean): boolean {
+function usePieEstatico(
+  raiz: React.RefObject<HTMLDivElement | null>,
+  activo: boolean,
+  altoMinimo: number
+): boolean {
   const [estatico, setEstatico] = useState(false)
   useEffect(() => {
     const zona = raiz.current?.parentElement
     if (!activo || !zona || typeof ResizeObserver === 'undefined') return
-    const medir = () => setEstatico(zona.clientHeight > 0 && zona.clientHeight < 200)
+    const medir = () => setEstatico(zona.clientHeight > 0 && zona.clientHeight < altoMinimo)
     const o = new ResizeObserver(medir)
     o.observe(zona)
     medir()
     return () => o.disconnect()
-  }, [raiz, activo])
+  }, [raiz, activo, altoMinimo])
   return activo && estatico
 }
 
@@ -211,7 +228,8 @@ function PanelEstiloActivo({
   espera,
   pantalla,
   subrayadoDelEquipo = false,
-  letra: cancion
+  letra: cancion,
+  sinCancion
 }: PanelEstiloProps) {
   const id = useId()
   const idSubrayado = useId()
@@ -221,10 +239,11 @@ function PanelEstiloActivo({
   const raiz = useRef<HTMLDivElement>(null)
   const { vista } = tema
   const editable = vista.estado === 'd2' || vista.estado === 'd3'
-  const pieEstatico = usePieEstatico(raiz, vista.estado === 'd3')
+  const pieEstatico = usePieEstatico(raiz, vista.estado === 'd3', sinCancion ? 360 : 200)
   const puedeEditar = puedeEditarTema(vista)
   const ofreceEditar = ofreceEditarTema(vista)
   const { fondo, letra } = estilo
+  const sinCambios = tema.borradorModificado ? undefined : sinCancion?.sinCambios
   const [desplegado, setDesplegado] = useState(false)
   const visibles = useMemo(
     () => (cancion ? partesVisibles(cancion, desplegado).visibles : []),
@@ -311,7 +330,7 @@ function PanelEstiloActivo({
       inert={inactivo}
       aria-disabled={inactivo || undefined}
     >
-      <SeccionTema control={tema} inactivo={inactivo} />
+      {!sinCancion && <SeccionTema control={tema} inactivo={inactivo} />}
       {!editable && <ResumenSoloLectura estilo={estilo} cancion={cancion} />}
       {editable && (
         <>
@@ -421,6 +440,33 @@ function PanelEstiloActivo({
                 />
               </>
             )}
+            {!estilo.fondo_medio && (
+              <div className={estilos.filaMedio}>
+                <span aria-hidden="true">{T_MEDIO.oscurecer}</span>
+                <Deslizador
+                  etiqueta={T_MEDIO.oscurecer}
+                  valor={oscurecerDe(estilo)}
+                  min={0}
+                  max={OSCURECER_MAX}
+                  textoValor={`${Math.round(oscurecerDe(estilo) * 100)} %`}
+                  alCambiar={(v) => {
+                    if (!inactivo)
+                      alCambiar({ ...estilo, oscurecer: Math.round(v * 100) / 100 }, 'oscurecer')
+                  }}
+                />
+                <span aria-hidden="true">{Math.round(oscurecerDe(estilo) * 100)} %</span>
+              </div>
+            )}
+            <SeccionFondoMedio
+              medio={estilo.fondo_medio}
+              claveNueva={claveNueva}
+              alCambiar={(medio, clave, agrupar) => {
+                if (inactivo) return
+                const { fondo_medio: _anterior, ...resto } = estilo
+                void _anterior
+                alCambiar(medio ? { ...resto, fondo_medio: medio } : resto, clave, agrupar)
+              }}
+            />
           </section>
           <section className={estilos.bloque}>
             <h3>{E.letra}</h3>
@@ -477,6 +523,12 @@ function PanelEstiloActivo({
                 <p className={estilos.nota}>{LL.contrasteSoloEditor}</p>
               )}
             </div>
+            <ControlesLegibilidad
+              letra={letra}
+              alCambiar={(nueva, clave) => {
+                if (!inactivo) alCambiar({ ...estilo, letra: nueva }, clave)
+              }}
+            />
             {cancion && (
               <SeccionColoresPartes
                 estilo={estilo}
@@ -605,10 +657,12 @@ function PanelEstiloActivo({
       </div>
       {vista.estado === 'd3' && (
         <div className={estilos.pie}>
-          <Boton variante="primario" onClick={tema.acciones.guardarEn}>
+          <Boton variante="primario" noDisponible={sinCambios} onClick={tema.acciones.guardarEn}>
             {E.tema.guardarEn}
           </Boton>
-          <Boton onClick={tema.acciones.descartar}>{E.tema.descartar}</Boton>
+          <Boton noDisponible={sinCambios} onClick={tema.acciones.descartar}>
+            {E.tema.descartar}
+          </Boton>
           <Boton className={estilos.pieAncho} onClick={tema.acciones.guardarNuevo}>
             {E.tema.guardarNuevo}
           </Boton>

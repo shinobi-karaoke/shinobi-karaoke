@@ -21,6 +21,8 @@ export const CANALES = {
     /** Propuesta 045: canciones cuya letra contiene un texto. */
     buscarEnLetra: 'biblioteca:buscarEnLetra',
     /** 0.2.2 (ADR 0026 §4): acciones por lotes con el patrón previsualizar / ejecutar. */
+    /** Portada propia de una canción (ADR 0040). */
+    guardarPortada: 'biblioteca:guardarPortada',
     editarDatosVariasPrevisualizar: 'biblioteca:editarDatosVariasPrevisualizar',
     editarDatosVariasEjecutar: 'biblioteca:editarDatosVariasEjecutar',
     eliminarVariasPrevisualizar: 'biblioteca:eliminarVariasPrevisualizar',
@@ -50,6 +52,7 @@ export const CANALES = {
     moverAPantalla: 'sesion:moverAPantalla',
     fijarPantallaCompleta: 'sesion:fijarPantallaCompleta',
     transporte: 'sesion:transporte',
+    buscar: 'sesion:buscar',
     siguiente: 'sesion:siguiente',
     empezar: 'sesion:empezar',
     detenerTransicion: 'sesion:detenerTransicion',
@@ -72,7 +75,12 @@ export const CANALES = {
     /** 0.2.2 (ADR 0026 §4): «A la cola» de varias canciones y su deshacer. */
     agregarVarias: 'cola:agregarVarias',
     quitarVarias: 'cola:quitarVarias',
-    vaciar: 'cola:vaciar'
+    vaciar: 'cola:vaciar',
+    canta: 'cola:canta',
+    /** Cola de la vez anterior (ADR 0046). */
+    guardada: 'cola:guardada',
+    recuperar: 'cola:recuperar',
+    descartar: 'cola:descartar'
   },
   /** Exportación de video (ADR 0019 §10). `inicial` y `listo` son solo de la ventana de exportación. */
   exportacion: {
@@ -111,6 +119,7 @@ export const CANALES = {
     abrirEnlace: 'sistema:abrirEnlace',
     textoLegal: 'sistema:textoLegal',
     abrirCarpetaDatos: 'sistema:abrirCarpetaDatos',
+    abrirRegistros: 'sistema:abrirRegistros',
     elegirArchivoAudio: 'sistema:elegirArchivoAudio'
   },
   fuente: {
@@ -126,6 +135,8 @@ export const CANALES = {
     leerArchivos: 'fuente:leerArchivos',
     leerCarpeta: 'fuente:leerCarpeta',
     infoLista: 'fuente:infoLista',
+    buscarYoutube: 'fuente:buscarYoutube',
+    descargarDirecta: 'fuente:descargarDirecta',
     lote: 'fuente:lote',
     espacioLibre: 'fuente:espacioLibre'
   },
@@ -228,7 +239,32 @@ export const CANALES = {
   almacenamiento: {
     estado: 'almacenamiento:estado',
     liberar: 'almacenamiento:liberar',
-    detener: 'almacenamiento:detener'
+    detener: 'almacenamiento:detener',
+    uso: 'almacenamiento:uso',
+    vaciarCaches: 'almacenamiento:vaciarCaches'
+  },
+  /** Sala para pedir canciones desde el celular (ADR 0038). */
+  sala: {
+    estado: 'sala:estado',
+    abrir: 'sala:abrir',
+    cerrar: 'sala:cerrar',
+    configurar: 'sala:configurar',
+    resolver: 'sala:resolver',
+    expulsar: 'sala:expulsar',
+    mostrarQr: 'sala:mostrarQr'
+  },
+  /** Listas de reproducción (ADR 0043). */
+  listas: { obtener: 'listas:obtener', cambiar: 'listas:cambiar' },
+  /** Lo cantado (ADR 0044). */
+  historial: {
+    obtener: 'historial:obtener',
+    anotar: 'historial:anotar',
+    borrar: 'historial:borrar'
+  },
+  /** Imagen o video de fondo (ADR 0036). */
+  fondos: {
+    elegir: 'fondos:elegir',
+    cancelar: 'fondos:cancelar'
   },
   /** Sincronía con la voz (ADR 0028 §3; canales confirmados en la pregunta 0166). */
   alineacion: {
@@ -305,6 +341,12 @@ export const CANALES = {
     copiasProgreso: 'copias:progreso',
     /** Avance y final de «Liberar espacio» (ADR 0032). */
     almacenamientoCambio: 'almacenamiento:cambio',
+    /** Avance de la preparación de un fondo, 0..1 o `null` (ADR 0036). */
+    fondosProgreso: 'fondos:progreso',
+    /** Estado de la sala, o `null` al cerrarla (ADR 0038). */
+    salaCambio: 'sala:cambio',
+    listasCambio: 'listas:cambio',
+    historialCambio: 'historial:cambio',
     /** Progreso de la alineación y de la descarga de modelos (ADR 0028 §3.2). */
     alineacionProgreso: 'alineacion:progreso',
     /** Resultado de una alineación, en tiempo de audio (pregunta 0166). */
@@ -372,6 +414,7 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.sistema.abrirEnlace]: PRINCIPAL,
   [CANALES.sistema.textoLegal]: PRINCIPAL,
   [CANALES.sistema.abrirCarpetaDatos]: PRINCIPAL,
+  [CANALES.sistema.abrirRegistros]: PRINCIPAL,
   [CANALES.sistema.elegirArchivoAudio]: PRINCIPAL,
   [CANALES.fuente.importarArchivo]: PRINCIPAL,
   [CANALES.fuente.cancelarImportacion]: PRINCIPAL,
@@ -417,6 +460,8 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.sesion.moverAPantalla]: PRINCIPAL,
   [CANALES.sesion.fijarPantallaCompleta]: PRINCIPAL,
   [CANALES.sesion.transporte]: PRINCIPAL,
+  [CANALES.sesion.buscar]: PRINCIPAL,
+  [CANALES.fuente.descargarDirecta]: PRINCIPAL,
   [CANALES.sesion.siguiente]: AMBAS,
   [CANALES.sesion.empezar]: AMBAS,
   [CANALES.sesion.detenerTransicion]: AMBAS,
@@ -433,8 +478,13 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.cola.mover]: PRINCIPAL,
   [CANALES.cola.quitar]: PRINCIPAL,
   [CANALES.cola.vaciar]: PRINCIPAL,
+  [CANALES.cola.canta]: PRINCIPAL,
+  [CANALES.cola.guardada]: PRINCIPAL,
+  [CANALES.cola.recuperar]: PRINCIPAL,
+  [CANALES.cola.descartar]: PRINCIPAL,
   [CANALES.biblioteca.valoresDatos]: PRINCIPAL,
   [CANALES.biblioteca.buscarEnLetra]: PRINCIPAL,
+  [CANALES.biblioteca.guardarPortada]: PRINCIPAL,
   [CANALES.biblioteca.editarDatosVariasPrevisualizar]: PRINCIPAL,
   [CANALES.biblioteca.editarDatosVariasEjecutar]: PRINCIPAL,
   [CANALES.biblioteca.eliminarVariasPrevisualizar]: PRINCIPAL,
@@ -450,6 +500,7 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.fuente.leerArchivos]: PRINCIPAL,
   [CANALES.fuente.leerCarpeta]: PRINCIPAL,
   [CANALES.fuente.infoLista]: PRINCIPAL,
+  [CANALES.fuente.buscarYoutube]: PRINCIPAL,
   [CANALES.fuente.lote]: PRINCIPAL,
   [CANALES.fuente.espacioLibre]: PRINCIPAL,
   [CANALES.letras.candidatoPorId]: PRINCIPAL,
@@ -475,9 +526,25 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.copias.importar]: PRINCIPAL,
   [CANALES.copias.origenDesdeRuta]: PRINCIPAL,
   [CANALES.copias.cancelar]: PRINCIPAL,
+  [CANALES.historial.obtener]: PRINCIPAL,
+  [CANALES.historial.anotar]: PRINCIPAL,
+  [CANALES.historial.borrar]: PRINCIPAL,
+  [CANALES.listas.obtener]: PRINCIPAL,
+  [CANALES.listas.cambiar]: PRINCIPAL,
+  [CANALES.sala.estado]: PRINCIPAL,
+  [CANALES.sala.abrir]: PRINCIPAL,
+  [CANALES.sala.cerrar]: PRINCIPAL,
+  [CANALES.sala.configurar]: PRINCIPAL,
+  [CANALES.sala.resolver]: PRINCIPAL,
+  [CANALES.sala.expulsar]: PRINCIPAL,
+  [CANALES.sala.mostrarQr]: PRINCIPAL,
   [CANALES.almacenamiento.estado]: PRINCIPAL,
   [CANALES.almacenamiento.liberar]: PRINCIPAL,
   [CANALES.almacenamiento.detener]: PRINCIPAL,
+  [CANALES.almacenamiento.uso]: PRINCIPAL,
+  [CANALES.almacenamiento.vaciarCaches]: PRINCIPAL,
+  [CANALES.fondos.elegir]: PRINCIPAL,
+  [CANALES.fondos.cancelar]: PRINCIPAL,
   [CANALES.alineacion.estado]: PRINCIPAL,
   [CANALES.alineacion.descargarModelo]: PRINCIPAL,
   [CANALES.alineacion.cancelarDescarga]: PRINCIPAL,

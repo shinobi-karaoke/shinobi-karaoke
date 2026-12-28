@@ -7,8 +7,8 @@ import {
   useState,
   type CSSProperties
 } from 'react'
-import { LoaderCircle, Users } from 'lucide-react'
-import { normalizarEstilo, type Estilo } from '@shared/estilo'
+import { Users } from 'lucide-react'
+import { fondoVisible, normalizarEstilo, type Estilo } from '@shared/estilo'
 import { palabrasVisibles, type Letra } from '@shared/letra'
 import {
   insignia,
@@ -19,13 +19,15 @@ import {
   type InicialParte,
   type Parte
 } from '@shared/reparto'
+import { Shuriken } from '../componentes/Shuriken'
 import { Icono } from '../componentes/Icono'
 import estilosComponentes from '../componentes/componentes.module.css'
 import { recorteBarrido } from './barrido'
 import { suelosDeOpacidad, sueloDeContraste, textoSobre } from './contraste'
+import { CapaFondo, medioDirecto } from './CapaFondo'
 import { colorDeLinea, colorDeTextoListo, fondoCss, fondoCssEn, variablesEstilo } from './estiloCss'
 import { disponerBloque } from './pantalla'
-import { type FotogramaLetra, type LineaEnPantalla, type LineaRender } from './render'
+import type { FotogramaLetra, LineaRender } from './render'
 import { useMovimientoReducido } from './useMovimientoReducido'
 import {
   fotogramasDeZonas,
@@ -44,6 +46,8 @@ export interface PantallaLetraProps {
   titulo: string
   artista: string
   obtenerTiempoAudio?: () => number
+  /** La canción está en pausa: el video de fondo se detiene, aunque la letra siga el reloj. */
+  enPausa?: boolean
   idEstatico?: string | null
   reproduciendo: boolean
   cuentaAtras?: 3 | 2 | 1 | null
@@ -51,6 +55,10 @@ export interface PantallaLetraProps {
   /** Texto del aviso de la pantalla de título. El componente añade el icono. */
   avisoTitulo?: string
   cargando?: boolean
+  /** Karaoke en video (ADR 0037): solo su fondo, sin título, letra ni indicadores. */
+  talCual?: boolean
+  /** Dirección interna del video de una canción sin descargar (ADR 0042). */
+  videoDirecto?: string
   textoCargando?: string
   className?: string
   /** `false`: sin capa de resaltado ni resaltado por palabra (modo Letra lista). */
@@ -85,9 +93,8 @@ type MedicionBarrido = { capa: HTMLElement; cajas: DOMRectReadOnly[]; margen: nu
 
 /** Separación (0,12) y grosor (0,07) del subrayado, en em: lo que el recorte debe dejar por debajo. */
 const MARGEN_SUBRAYADO_EM = 0.19
-type Rol = 'unica' | 'saliente' | 'entrante'
 
-const claveNodo = (zona: string, id: string, rol: Rol): string => `${zona}:${id}:${rol}`
+const claveNodo = (zona: string, id: string): string => `${zona}:${id}`
 const claveIndicador = (zona: string, cual: 'barra' | 'cuenta' | 'puntos' | 'fila'): string =>
   `${zona}#${cual}`
 
@@ -203,9 +210,6 @@ function Insignia({ valor }: { valor: InicialParte }) {
   )
 }
 
-const copiasDe = (f: FotogramaLetra, l: LineaEnPantalla): Rol[] =>
-  f.cambio?.tipo === 'fundido' && l.desde !== l.hacia ? ['saliente', 'entrante'] : ['unica']
-
 /**
  * Lo que obliga a React a volver a renderizar: el conjunto de nodos y los indicadores. Todo lo
  * demás (posición, escala, opacidad, barrido) se escribe por fotograma sin pasar por React.
@@ -214,12 +218,8 @@ function claveDe(fotogramas: readonly FotogramaLetra[]): string {
   return fotogramas
     .map((f) => {
       if (f.titulo) return 'titulo'
-      const copias = f.lineas
-        .filter((l) => copiasDe(f, l).length > 1)
-        .map((l) => l.id)
-        .join(',')
       const e = f.espera
-      return `${f.claveLineas}~${copias}|${e ? `${e.clave}:${e.puntos}:${e.cuenta}:${e.barra}` : ''}`
+      return `${f.claveLineas}|${e ? `${e.clave}:${e.puntos}:${e.cuenta}:${e.barra}` : ''}`
     })
     .join('/')
 }
@@ -233,6 +233,7 @@ export function PantallaLetra({
   obtenerTiempoAudio,
   idEstatico = null,
   reproduciendo,
+  enPausa = false,
   cuentaAtras,
   etiqueta,
   avisoTitulo,
@@ -245,7 +246,9 @@ export function PantallaLetra({
   movimiento,
   alAnunciarEspera,
   subrayado,
-  vistaPrevia = false
+  vistaPrevia = false,
+  talCual = false,
+  videoDirecto
 }: PantallaLetraProps) {
   const raiz = useRef<HTMLDivElement>(null)
   const nodos = useRef(new Map<string, HTMLElement>())
@@ -261,7 +264,10 @@ export function PantallaLetra({
   const fijo = tiempoFijoMs !== undefined
   const anunciada = useRef<string | null>(null)
   const anunciar = useRef(alAnunciarEspera)
-  const normalizado = useMemo(() => normalizarEstilo(estilo), [estilo])
+  const normalizado = useMemo(
+    () => normalizarEstilo({ ...estilo, fondo: fondoVisible(estilo) }),
+    [estilo]
+  )
   const { fondo, pantalla } = normalizado
   // Una vez por estilo resuelto, nunca por fotograma (ADR 0022 §4).
   const suelos = useMemo(() => suelosDeOpacidad(estilo, pantalla), [estilo, pantalla])
@@ -373,7 +379,7 @@ export function PantallaLetra({
         const porId = new Map(f.lineas.map((l) => [l.id, l]))
         for (const disp of bloque.lineas) {
           for (const copia of disp.copias) {
-            const nodo = escribir(claveNodo(zona.id, disp.id, copia.rol), {
+            const nodo = escribir(claveNodo(zona.id, disp.id), {
               '--k-y': `${copia.centroY}px`,
               '--k-escala': String(copia.escala),
               '--k-opacidad': String(copia.dibujar ? copia.opacidad : 0),
@@ -582,7 +588,7 @@ export function PantallaLetra({
     <div
       ref={raiz}
       aria-hidden="true"
-      className={`${estilos.raiz} ${barrido ? '' : estilos.sinBarrido} ${subrayar ? estilos.subrayado : ''} ${vistaPrevia ? estilos.vistaPrevia : ''} foco-doble ${className ?? ''}`}
+      className={`${estilos.raiz} ${barrido ? '' : estilos.sinBarrido} ${subrayar ? estilos.subrayado : ''} ${estilo.letra.contorno ? estilos.contorno : ''} ${estilo.letra.lectura ? estilos.lectura : ''} ${vistaPrevia ? estilos.vistaPrevia : ''} foco-doble ${className ?? ''}`}
       data-movimiento={reducido ? 'reducido' : 'completo'}
       style={
         {
@@ -592,9 +598,19 @@ export function PantallaLetra({
         } as CSSProperties
       }
     >
+      {(videoDirecto || estilo.fondo_medio) && (
+        <CapaFondo
+          medio={videoDirecto ? medioDirecto(duracionMs) : estilo.fondo_medio!}
+          url={videoDirecto}
+          reproduciendo={reproduciendo && !enPausa}
+          obtenerTiempoAudio={obtenerTiempoAudio}
+          tiempoFijoMs={tiempoFijoMs}
+          estatico={fondoEstatico || reducido}
+        />
+      )}
       {cuentaAtras ? (
         <div className={estilos.cuenta}>{cuentaAtras}</div>
-      ) : enTitulo ? (
+      ) : talCual && !cargando ? null : enTitulo ? (
         <div className={estilos.titulo}>
           <div>{fotogramas[0]!.titulo!.titulo}</div>
           <div className={estilos.artista}>{fotogramas[0]!.titulo!.artista}</div>
@@ -605,7 +621,7 @@ export function PantallaLetra({
           )}
           {cargando && (
             <div className={estilos.pildoraTitulo}>
-              <Icono icono={LoaderCircle} tamano={24} className={estilosComponentes.girando} />
+              <Icono icono={Shuriken} tamano={24} className={estilosComponentes.girando} />
               {textoCargando}
             </div>
           )}
@@ -686,55 +702,55 @@ export function PantallaLetra({
           return (
             <Fragment key={zona.id}>
               {indicadores}
-              {f.lineas.flatMap((linea) =>
-                copiasDe(f, linea).map((rol) => {
-                  const clave = claveNodo(zona.id, linea.id, rol)
-                  const original = lineasPorId.get(linea.id)
-                  const marca = reparto?.insignias.get(linea.id)
-                  const colorParte = colorDeLinea(linea, estilo, reparto?.partes)
-                  const colorTexto = barrido
-                    ? undefined
-                    : colorDeTextoListo(linea, estilo, reparto?.partes, variosCant)
-                  const contenido = (
-                    <TextoLinea
-                      texto={linea.texto}
-                      palabras={
-                        (original && palabrasVisibles(original)?.map((p) => p.texto)) || null
-                      }
-                      barrido={barrido}
-                      parentesis={reparto?.parentesis.has(linea.id)}
-                    />
-                  )
-                  return (
-                    <div
-                      key={clave}
-                      ref={registrar(clave)}
-                      data-linea={linea.id}
-                      data-zona={zona.id}
-                      data-copia={rol}
-                      className={marca ? `${estilos.linea} ${estilos.conInsignia}` : estilos.linea}
-                      style={
-                        {
-                          '--k-resaltado-linea': colorParte,
-                          ...(marca && { '--k-sobre-insignia': textoSobre(colorParte) }),
-                          ...(colorTexto && { '--k-color-linea': colorTexto })
-                        } as CSSProperties
-                      }
-                    >
-                      {marca ? (
-                        <>
-                          <Insignia valor={marca} />
-                          <span className={estilos.textoLinea} data-texto="">
-                            {contenido}
-                          </span>
-                        </>
-                      ) : (
-                        contenido
-                      )}
-                    </div>
-                  )
-                })
-              )}
+              {f.lineas.map((linea) => {
+                const clave = claveNodo(zona.id, linea.id)
+                const original = lineasPorId.get(linea.id)
+                const marca = reparto?.insignias.get(linea.id)
+                const colorParte = colorDeLinea(linea, estilo, reparto?.partes)
+                const colorTexto = barrido
+                  ? undefined
+                  : colorDeTextoListo(linea, estilo, reparto?.partes, variosCant)
+                const texto = (
+                  <TextoLinea
+                    texto={linea.texto}
+                    palabras={(original && palabrasVisibles(original)?.map((p) => p.texto)) || null}
+                    barrido={barrido}
+                    parentesis={reparto?.parentesis.has(linea.id)}
+                  />
+                )
+                const contenido = estilo.letra.lectura ? (
+                  <span className={estilos.caja}>{texto}</span>
+                ) : (
+                  texto
+                )
+                return (
+                  <div
+                    key={clave}
+                    ref={registrar(clave)}
+                    data-linea={linea.id}
+                    data-zona={zona.id}
+                    className={marca ? `${estilos.linea} ${estilos.conInsignia}` : estilos.linea}
+                    style={
+                      {
+                        '--k-resaltado-linea': colorParte,
+                        ...(marca && { '--k-sobre-insignia': textoSobre(colorParte) }),
+                        ...(colorTexto && { '--k-color-linea': colorTexto })
+                      } as CSSProperties
+                    }
+                  >
+                    {marca ? (
+                      <>
+                        <Insignia valor={marca} />
+                        <span className={estilos.textoLinea} data-texto="">
+                          {contenido}
+                        </span>
+                      </>
+                    ) : (
+                      contenido
+                    )}
+                  </div>
+                )
+              })}
             </Fragment>
           )
         })

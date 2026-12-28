@@ -209,13 +209,13 @@ describe('gris de la letra y suelos de opacidad (ADR 0022 §4)', () => {
     const estilo = estiloPredeterminado()
     estilo.fondo = { tipo: 'solido', color: '#777777' }
     estilo.letra.color = '#808080'
-    const suelos = suelosDeOpacidad(estilo, { lineas: 5, pasadas: 1, transicion: 'ninguna' })
+    const suelos = suelosDeOpacidad(estilo, { lineas: 5, pasadas: 1, transicion: 'estrofa' })
     expect(Object.values(suelos).every((v) => v === 1)).toBe(true)
   })
 
   it('el color de los suelos es un parámetro: otro color cambia el resultado', () => {
     const estilo = estiloPredeterminado()
-    const pantalla = { lineas: 5, pasadas: 1, transicion: 'ninguna' } as const
+    const pantalla = { lineas: 5, pasadas: 1, transicion: 'estrofa' } as const
     const conLetra = suelosDeOpacidad(estilo, pantalla)
     const conOscuro = suelosDeOpacidad(estilo, pantalla, '#444444')
     expect(conOscuro[2]).toBeGreaterThan(conLetra[2]!)
@@ -325,5 +325,15 @@ describe('contraste por parte', () => {
     for (const otro of [estilo.letra.color, estilo.letra.color_resaltado, '#35C6E8', '#FF9F1C']) {
       expect(deltaE76(sugerido, otro)).toBeGreaterThanOrEqual(25)
     }
+  })
+})
+
+describe('fondo de lectura (propuesta 033)', () => {
+  it('cuenta en el contraste: letra blanca sobre blanco pasa a leerse', () => {
+    const estilo = estiloPredeterminado()
+    estilo.fondo = { tipo: 'solido', color: '#FFFFFF' }
+    expect(evaluarContraste(estilo).avisos).toContain('letra')
+    estilo.letra.lectura = 0.7
+    expect(evaluarContraste(estilo).avisos).not.toContain('letra')
   })
 })

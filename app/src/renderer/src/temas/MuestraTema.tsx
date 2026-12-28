@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { Estilo } from '@shared/estilo'
+import { MiniaturaFondo } from '../karaoke/CapaFondo'
 import { variablesEstilo } from '../karaoke/estiloCss'
 import estilos from './temas.module.css'
 
@@ -18,7 +19,8 @@ export function MuestraTema({ estilo, tamano = 48 }: Props) {
       className={`${estilos.muestra} ${tamano === 64 ? estilos.m64 : estilos.m48}`}
       style={variablesEstilo(estilo) as CSSProperties}
     >
-      Aa
+      <MiniaturaFondo medio={estilo.fondo_medio} />
+      <span className={estilos.textoMuestra}>Aa</span>
     </span>
   )
 }

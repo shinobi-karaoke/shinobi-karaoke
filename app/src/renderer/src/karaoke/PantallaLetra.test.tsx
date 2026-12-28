@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { letra, linea } from '@shared/__fixtures__'
-import { estiloPredeterminado, normalizarEstilo } from '@shared/estilo'
+import { fondoVisible, estiloPredeterminado, normalizarEstilo } from '@shared/estilo'
 import { fondoCssEn } from './estiloCss'
 import { PantallaLetra } from './PantallaLetra'
 import estilos from './pantallaLetra.module.css'
@@ -18,6 +18,22 @@ const props = {
 
 let cajas: DOMRect[]
 
+/** Medidas que jsdom no calcula. El estilo calculado es de solo lectura, como en un navegador. */
+function medidas(fijas: Record<string, string>): void {
+  const obtener = window.getComputedStyle
+  vi.stubGlobal(
+    'getComputedStyle',
+    (nodo: Element) =>
+      new Proxy(obtener(nodo), {
+        get: (estilo, clave) => {
+          if (typeof clave === 'string' && clave in fijas) return fijas[clave]
+          const valor: unknown = Reflect.get(estilo, clave, estilo)
+          return typeof valor === 'function' ? valor.bind(estilo) : valor
+        }
+      })
+  )
+}
+
 beforeEach(() => {
   cajas = [new DOMRect(0, 0, 120, 20), new DOMRect(30, 24, 60, 20)]
   vi.spyOn(document, 'createRange').mockImplementation(
@@ -30,12 +46,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
     () => new DOMRect(0, 0, 120, 44)
   )
-  const obtenerEstilo = window.getComputedStyle
-  vi.stubGlobal('getComputedStyle', (nodo: Element) => {
-    const estilo = obtenerEstilo(nodo)
-    estilo.width = '120px'
-    return estilo
-  })
+  medidas({ width: '120px' })
 })
 
 afterEach(() => {
@@ -390,7 +401,7 @@ it('E1: con tiempo fijo no usa requestAnimationFrame y pinta fondo, barrido y en
   expect(actual.dataset.naceMs).toBeUndefined()
   expect(container.querySelectorAll('[data-nace-ms]')).toHaveLength(0)
   expect(fondoDe(container)).toBe(
-    fondoCssEn(normalizarEstilo(estiloFase5(true)).fondo, 3000, { estatico: false })
+    fondoCssEn(fondoVisible(normalizarEstilo(estiloFase5(true))), 3000, { estatico: false })
   )
 })
 
@@ -501,7 +512,7 @@ describe('Feature 1: puestos', () => {
   )
 
   it('R23: el instante fijo y el reproductor pintan lo mismo, también a mitad de un cambio', () => {
-    for (const transicion of ['desplazamiento', 'fundido'] as const) {
+    for (const transicion of ['desplazamiento', 'estrofa', 'cascada', 'corriente'] as const) {
       const estilo = estiloCon({ transicion })
       const fijo = render(fijoCon(5150, { estilo }))
       const esperado = vars(fijo.container)
@@ -522,22 +533,6 @@ describe('Feature 1: puestos', () => {
     }
   })
 
-  it('«Fundido»: las copias solo existen mientras dura el cambio', () => {
-    const estilo = estiloCon({ transicion: 'fundido' })
-    const copias = (t: number) => {
-      const v = render(fijoCon(t, { estilo }))
-      const n = v.container.querySelectorAll('[data-copia=saliente]').length
-      const entrantes = v.container.querySelectorAll('[data-copia=entrante]').length
-      v.unmount()
-      return [n, entrantes]
-    }
-    const [salientes, entrantes] = copias(5100)
-    expect(salientes).toBeGreaterThan(0)
-    expect(entrantes).toBe(salientes)
-    expect(copias(5400)).toEqual([0, 0])
-    expect(copias(6500)).toEqual([0, 0])
-  })
-
   it('R16: con movimiento reducido cada línea está siempre en un puesto entero', () => {
     const escalas = new Set(
       [4950, 5000, 5100, 5200, 5300, 5600].flatMap((t) => {
@@ -552,13 +547,7 @@ describe('Feature 1: puestos', () => {
 
   it('R17: una línea conserva su reducción por longitud y su nodo en todos los puestos', () => {
     // La línea larga no cabe en dos renglones hasta el 85 %; las demás sí.
-    const conAltura = window.getComputedStyle
-    vi.stubGlobal('getComputedStyle', (nodo: Element) => {
-      const estilo = conAltura(nodo)
-      estilo.width = '120px'
-      estilo.lineHeight = '20px'
-      return estilo
-    })
+    medidas({ width: '120px', lineHeight: '20px' })
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
       this: HTMLElement
     ) {
@@ -583,7 +572,7 @@ describe('Feature 1: puestos', () => {
     const reduccion = () => nodo.style.getPropertyValue('--k-reduccion')
     expect(reduccion()).toBe('0.85')
     const escalas: string[] = []
-    for (const t of [2500, 5400, 8400]) {
+    for (const t of [2800, 6000, 9500]) {
       pantalla.en(t)
       expect(pantalla.container.querySelector('[data-linea=b]')).toBe(nodo)
       expect(reduccion()).toBe('0.85')
@@ -619,7 +608,7 @@ describe('Feature 1: puestos', () => {
   })
 
   it('R21: Letra lista no tiene capa de resaltado ni a mitad de un cambio', () => {
-    for (const transicion of ['desplazamiento', 'fundido'] as const) {
+    for (const transicion of ['desplazamiento', 'estrofa', 'cascada', 'corriente'] as const) {
       const v = render(fijoCon(5150, { barrido: false, estilo: estiloCon({ transicion }) }))
       expect(v.container.querySelector(`.${estilos.resaltado}`)).toBeNull()
       expect(v.container.querySelector('[data-barrido]')).toBeNull()
@@ -690,13 +679,7 @@ describe('Feature 1: puestos', () => {
 describe('Feature 2: subrayado', () => {
   beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(ALTO)
-    const conTamano = window.getComputedStyle
-    vi.stubGlobal('getComputedStyle', (nodo: Element) => {
-      const estilo = conTamano(nodo)
-      estilo.width = '120px'
-      estilo.fontSize = '20px'
-      return estilo
-    })
+    medidas({ width: '120px', fontSize: '20px' })
   })
   const fijo = (extra = {}) => (
     <PantallaLetra

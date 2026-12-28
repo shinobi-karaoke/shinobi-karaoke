@@ -100,6 +100,13 @@ function buscar(c: HTMLElement, url = URL_BUENA) {
   fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
 }
 
+/** Primera pantalla: elige el tipo (si falta) y pasa a «Revisa los datos». */
+const siguiente = async (tipo = 'Con voz') => {
+  fireEvent.click(await screen.findByRole('radio', { name: tipo }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Siguiente' })).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+}
+
 describe('selector de origen', () => {
   it('se oculta si el módulo de YouTube está desactivado', async () => {
     const { api } = montar({ youtube: false })
@@ -201,6 +208,7 @@ describe('vista previa', () => {
     expect(await screen.findByText('Queen Official · 5:59')).toBeInTheDocument()
     expect(document.querySelector('img')).toHaveAttribute('src', 'data:image/jpeg;base64,AAAA')
     expect(screen.queryByTestId('miniatura-vacia')).toBeNull()
+    await siguiente()
     expect(screen.getByLabelText(/Título/)).toHaveValue('Bohemian Rhapsody')
     expect(screen.getByLabelText('Artista')).toHaveValue('Queen')
     expect(screen.getByRole('button', { name: 'Descargar y continuar' })).toBeInTheDocument()
@@ -230,6 +238,7 @@ describe('vista previa', () => {
       consulta: () => Promise.resolve(info({ duracionS: 760 }))
     })
     buscar(c)
+    await siguiente()
     expect(
       await screen.findByText(/Esta canción dura 12:40.*\(unos 14 minutos en tu equipo\)/)
     ).toBeInTheDocument()
@@ -239,6 +248,7 @@ describe('vista previa', () => {
     const { api, ir, campo: c } = await conCampo()
     buscar(c)
     await screen.findByText('Queen Official · 5:59')
+    await siguiente()
     fireEvent.change(screen.getByLabelText(/Título/), { target: { value: '  Otro título ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Descargar y continuar' }))
     await waitFor(() =>
@@ -255,6 +265,7 @@ describe('vista previa', () => {
     const { api, campo: c } = await conCampo()
     buscar(c)
     await screen.findByText('Queen Official · 5:59')
+    await siguiente()
     fireEvent.change(screen.getByLabelText(/Título/), { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: 'Descargar y continuar' }))
     expect(await screen.findByText('Escribe un título.')).toBeInTheDocument()
@@ -359,6 +370,7 @@ describe('errores', () => {
     api.fuente.confirmarYoutube.mockRejectedValueOnce({ codigo: 'SIN_ESPACIO', mensaje: 'x' })
     buscar(c)
     await screen.findByText('Queen Official · 5:59')
+    await siguiente()
     fireEvent.click(screen.getByRole('button', { name: 'Descargar y continuar' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('No queda espacio en el disco.')
     expect(screen.getByRole('button', { name: 'Descargar y continuar' })).toBeEnabled()

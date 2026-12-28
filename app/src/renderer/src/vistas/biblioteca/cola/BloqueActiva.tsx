@@ -1,15 +1,29 @@
-import { Pause, Play, Repeat, RotateCcw, SkipForward, TriangleAlert } from 'lucide-react'
+import {
+  FastForward,
+  Pause,
+  Play,
+  Repeat,
+  Rewind,
+  RotateCcw,
+  SkipForward,
+  TriangleAlert
+} from 'lucide-react'
+import { useState } from 'react'
 import type { ResumenCancionIpc } from '@shared/ipc'
 import { AvisoEnLinea } from '../../../componentes/AvisoEnLinea'
 import { Boton } from '../../../componentes/Boton'
+import { BotonIcono } from '../../../componentes/BotonIcono'
 import { Icono } from '../../../componentes/Icono'
 import { MenuContextual } from '../../../componentes/MenuContextual'
 import { useSesion } from '../../../sesion/ProveedorSesion'
-import { COLA, mmss, SES } from '../../../sesion/textos'
+import { COLA, MANDO, mmss, SES } from '../../../sesion/textos'
 import { textoSincronia } from '../tarjeta'
 import { useAgregarACola } from '../useAgregarACola'
+import { SALA } from '../../../sala/textos'
 import estilos from './panelCola.module.css'
-import { segundosRestantes, textoTiempoLargo, useAhora } from './tiempo'
+import { DialogoCanta } from './DialogoCanta'
+import { BarraPosicion, MandoSonido } from './Mando'
+import { segundosRestantes, useAhora } from './tiempo'
 import { copiarDetalles } from '../../../soporte/detalles'
 
 const sinAccion = (): void => undefined
@@ -33,6 +47,7 @@ export function BloqueActiva({ canciones }: { canciones: readonly ResumenCancion
   const sesion = estado?.sesion ?? null
   const transicion = sesion?.transicion ?? null
   const ahora = useAhora(transicion !== null && !transicion.congelada)
+  const [deCanta, setDeCanta] = useState(false)
   if (!estado || !sesion) return null
 
   const pendientes = estado.pendientes
@@ -161,18 +176,26 @@ export function BloqueActiva({ canciones }: { canciones: readonly ResumenCancion
   const viva = posicion && posicion.entradaId === activa.entradaId ? posicion : null
   const duracion = viva?.duracionMs ?? activa.duracionMs
   const pos = Math.max(0, viva?.posicionMs ?? activa.posicionMs)
-  const porcentaje = duracion > 0 ? Math.min(100, (pos / duracion) * 100) : 0
+  const cancion = canciones.find((c) => c.id === activa.cancionId)
   const sinSincronizar = lineasSinSincronizar(canciones, activa.cancionId)
   return (
     <div className={estilos.bloque} data-bloque-activa="reproduciendo">
       <div className={estilos.bloqueCabecera}>
         <div className={estilos.bloqueTitulo}>
           <p className="t-subtitulo">{activa.titulo}</p>
-          <p className={estilos.nota}>{activa.artista}</p>
+          <p className={estilos.nota}>
+            {activa.artista}
+            {activa.canta && ` · ${SALA.canta(activa.canta)}`}
+          </p>
         </div>
         <MenuContextual
           etiqueta={`Más acciones de «${activa.titulo}»`}
           items={[
+            {
+              id: 'canta',
+              etiqueta: COLA.menu.canta,
+              alSeleccionar: () => setDeCanta(true)
+            },
             {
               id: 'otraVez',
               etiqueta: COLA.otraVez,
@@ -189,17 +212,13 @@ export function BloqueActiva({ canciones }: { canciones: readonly ResumenCancion
       )}
       <div className={estilos.progreso}>
         <span className={estilos.tiempo}>{mmss(pos)}</span>
-        <div
-          className={estilos.barra}
-          role="progressbar"
-          aria-label={activa.titulo}
-          aria-valuemin={0}
-          aria-valuemax={Math.round(duracion / 1000)}
-          aria-valuenow={Math.round(pos / 1000)}
-          aria-valuetext={`${textoTiempoLargo(pos)} de ${textoTiempoLargo(duracion)}`}
-        >
-          <div className={estilos.barraRelleno} style={{ width: `${porcentaje}%` }} />
-        </div>
+        <BarraPosicion
+          titulo={activa.titulo}
+          posicionMs={pos}
+          duracionMs={duracion}
+          inactivo={esperando || sesion.fase === 'cargando' || sesion.fase === 'abriendo'}
+          alBuscar={(ms) => void acciones.buscar(activa.entradaId, ms).catch(sinAccion)}
+        />
         <span className={estilos.tiempo}>{mmss(duracion)}</span>
       </div>
       <div className={estilos.acciones}>
@@ -228,7 +247,22 @@ export function BloqueActiva({ canciones }: { canciones: readonly ResumenCancion
           <Icono icono={RotateCcw} tamano={16} />
           {COLA.reiniciar}
         </Boton>
+        {([-10_000, 10_000] as const).map((salto) => (
+          <BotonIcono
+            key={salto}
+            icono={salto < 0 ? Rewind : FastForward}
+            etiqueta={salto < 0 ? MANDO.atras : MANDO.adelante}
+            noDisponible={inactivo}
+            onClick={() =>
+              void acciones
+                .buscar(activa.entradaId, Math.min(duracion, pos + salto))
+                .catch(sinAccion)
+            }
+          />
+        ))}
       </div>
+      {deCanta && <DialogoCanta entrada={activa} alCerrar={() => setDeCanta(false)} />}
+      <MandoSonido sinVoz={cancion?.sinVoz === true} />
     </div>
   )
 }

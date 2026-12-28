@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ClipboardEvent,
@@ -8,7 +9,7 @@ import {
 } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { analizarUrlYoutube } from '@shared/youtube'
-import type { ApiShinobi, InfoYoutubeIpc } from '@shared/ipc'
+import type { ApiShinobi, InfoYoutubeIpc, ResultadoBusquedaIpc } from '@shared/ipc'
 import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
 import { Boton } from '../../componentes/Boton'
 import { AreaTexto } from '../../componentes/Campos'
@@ -20,7 +21,12 @@ import { formatearDuracion } from '../biblioteca/tarjeta'
 import { esErrorGenerico, textoDeError } from '../progreso/textos'
 import { AvisoBusqueda } from './AvisoBusqueda'
 import { guardarBorrador, leerBorrador, olvidarBorrador } from './borrador'
+import type { PortadaNueva } from '@shared/portada'
+import { SelectorPortadaNueva } from '../portada/SelectorPortada'
+import { POR } from '../portada/textos'
+import { mostrarToast } from '../../componentes/gestorToasts'
 import { CamposDatos, metadatosParaIpc, type ValoresDatos } from './CamposDatos'
+import { BuscadorYoutube, type Busqueda } from './BuscadorYoutube'
 import { Miniatura } from './Miniatura'
 import { AvisoLarga } from './AvisoLarga'
 import { clasificarEnlaces, type Enlace } from './lote/enlaces'
@@ -35,7 +41,8 @@ import {
   type TablaLote
 } from './lote/modelo'
 import { LOTE } from './lote/textosLote'
-import { TEXTO, TEXTO_YT as YT } from './textos'
+import { TEXTO, TEXTO_YT as YT, TIPO } from './textos'
+import type { PropsPasoAnadir } from './eleccion'
 import estilos from './anadir.module.css'
 import { copiarDetalles } from '../../soporte/detalles'
 
@@ -72,7 +79,7 @@ type SuscribirEstadoInfo = ApiShinobi['alCambiarEstadoInfo']
 const suscribirEstadoInfo = (): SuscribirEstadoInfo | undefined =>
   (window.shinobi as Partial<ApiShinobi>).alCambiarEstadoInfo
 
-interface PanelYoutubeProps {
+interface PanelYoutubeProps extends PropsPasoAnadir {
   /** Canción existente cuya fuente se sustituye ("Usar otro enlace"). */
   iniciales?: DatosInicialesAnadir
   /** Vuelve a la pestaña Archivo. */
@@ -81,13 +88,27 @@ interface PanelYoutubeProps {
   restaurar?: boolean
   /** Varios enlaces o una lista: pasa a la tabla de revisión (spec 03 · feature 7). */
   alLote?: (tabla: TablaLote) => void
+  /** Pegar enlaces o buscar (propuesta 050). */
+  modo?: 'enlace' | 'buscar'
 }
 
 /** Errores de la consulta que paran todo el lote (el resto deja una fila con ✕). */
 const PARAN_LOTE = new Set(['YOUTUBE_BLOQUEADO', 'SIN_CONEXION', 'CANCELADO'])
 
 /** Origen "Enlace de YouTube": aviso legal, enlace, vista previa y formulario "Revisar datos". */
-export function PanelYoutube({ iniciales, alUsarArchivo, restaurar, alLote }: PanelYoutubeProps) {
+export function PanelYoutube({
+  iniciales,
+  alUsarArchivo,
+  restaurar,
+  alLote,
+  paso,
+  tipo: tipoAudio,
+  alElegir,
+  alOcupar,
+  alAtras,
+  video,
+  modo = 'enlace'
+}: PanelYoutubeProps) {
   const { ir } = useNavegacion()
   // Lo recuperado de Ajustes (lectura sin consumir: sobrevive a un doble montaje).
   const [restaurado] = useState(() => {
@@ -110,11 +131,24 @@ export function PanelYoutube({ iniciales, alUsarArchivo, restaurar, alLote }: Pa
     null
   )
   const [url, setUrl] = useState(restaurado?.url ?? '')
+  const [buscado, setBuscado] = useState<{
+    texto: string
+    /** `null`: sin tocar; sigue al tipo de audio. */
+    karaoke: boolean | null
+    resultados: Busqueda['resultados']
+  }>({ texto: '', karaoke: null, resultados: null })
+  const busqueda: Busqueda = {
+    ...buscado,
+    karaoke: buscado.karaoke ?? tipoAudio === 'instrumental'
+  }
   const [buscando, setBuscando] = useState(false)
   const [actualizando, setActualizando] = useState(false)
   const [info, setInfo] = useState<InfoYoutubeIpc | null>(null)
+  /** Resultado elegido en el buscador: se enseña ya, mientras llegan sus datos completos. */
+  const [avance, setAvance] = useState<ResultadoBusquedaIpc | null>(null)
   const [error, setError] = useState<ErrorVista | null>(null)
   const [errorAviso, setErrorAviso] = useState(false)
+  const [portada, setPortada] = useState<PortadaNueva | null>(null)
   const [valores, setValores] = useState<ValoresDatos>({ titulo: '', artista: '', album: '' })
   const [errorTitulo, setErrorTitulo] = useState<string | undefined>()
   const [enviando, setEnviando] = useState(false)
@@ -200,12 +234,14 @@ export function PanelYoutube({ iniciales, alUsarArchivo, restaurar, alLote }: Pa
         )
         setErrorTitulo(undefined)
         setInfo(datos)
+        setAvance(null)
         setOfertaLista(listaId && !iniciales ? texto.trim() : null)
       } catch (err) {
         if (gen !== ref.current.gen) return
         ref.current.buscando = false
         setBuscando(false)
         setActualizando(false)
+        setAvance(null)
         setError(comoErrorVista(err))
       }
     },
@@ -365,6 +401,28 @@ export function PanelYoutube({ iniciales, alUsarArchivo, restaurar, alLote }: Pa
     void consultarLote([lista], { ignorados: 0, repetidos: 0 }, conservar)
   }
 
+  /** Busca en YouTube; elegir un resultado sigue como un enlace pegado. */
+  const buscarTexto = async (texto: string) => {
+    if (ref.current.buscando) return
+    const gen = ++ref.current.gen
+    ref.current.buscando = true
+    setError(null)
+    setBuscando(true)
+    setActualizando(false)
+    try {
+      const resultados = await window.shinobi.fuente.buscarYoutube(texto)
+      if (gen === ref.current.gen) setBuscado((b) => ({ ...b, resultados }))
+    } catch (err) {
+      if (gen === ref.current.gen) setError(comoErrorVista(err))
+    } finally {
+      if (gen === ref.current.gen) {
+        ref.current.buscando = false
+        setBuscando(false)
+        setActualizando(false)
+      }
+    }
+  }
+
   const cancelarBusqueda = useCallback(() => {
     ref.current.gen++
     ref.current.buscando = false
@@ -373,6 +431,7 @@ export function PanelYoutube({ iniciales, alUsarArchivo, restaurar, alLote }: Pa
     setActualizando(false)
     setProgresoLote(null)
     setError(null)
+    setAvance(null)
   }, [])
 
   // Esc cancela la búsqueda en curso o, si no hay, vuelve a la Biblioteca.
@@ -408,11 +467,26 @@ export function PanelYoutube({ iniciales, alUsarArchivo, restaurar, alLote }: Pa
     if (campoVisible) refUrl.current?.focus()
   }, [campoVisible])
   useEffect(() => {
-    if (hayInfo) {
+    if (hayInfo && paso === 'datos') {
       refTitulo.current?.focus()
       refTitulo.current?.select()
     }
-  }, [hayInfo])
+  }, [hayInfo, paso])
+  useLayoutEffect(() => {
+    alOcupar(buscando)
+    return () => alOcupar(false)
+  }, [alOcupar, buscando])
+  // Si los datos no llegan, se vuelve a elegir: sin fuente no hay segunda pantalla.
+  const habiaAvance = useRef(false)
+  useEffect(() => {
+    if (habiaAvance.current && !avance && !hayInfo) alAtras()
+    habiaAvance.current = avance !== null
+  }, [alAtras, avance, hayInfo])
+  const nombreVideo = info?.tituloOriginal ?? avance?.titulo ?? null
+  useLayoutEffect(() => {
+    alElegir(nombreVideo === null ? null : { nombre: nombreVideo, conVideo: true, deYoutube: true })
+    return () => alElegir(null)
+  }, [alElegir, nombreVideo])
   useEffect(() => {
     if (hayError) refError.current?.focus()
   }, [hayError, error])
@@ -450,6 +524,17 @@ export function PanelYoutube({ iniciales, alUsarArchivo, restaurar, alLote }: Pa
     }
   }
 
+  /** [Cambiar]: suelta el video y vuelve al campo con su enlace; el tipo de audio se conserva. */
+  const cambiarFuente = () => {
+    const id = ref.current.pendiente
+    ref.current.pendiente = null
+    if (id) void window.shinobi.fuente.cancelarInfo(id).catch(() => {})
+    setInfo(null)
+    setOfertaLista(null)
+    setError(null)
+    setTimeout(() => refUrl.current?.focus())
+  }
+
   const alPegar = (e: ClipboardEvent<HTMLTextAreaElement>) => {
     const texto = e.clipboardData.getData('text').trim()
     if (texto === '') return
@@ -472,10 +557,22 @@ export function PanelYoutube({ iniciales, alUsarArchivo, restaurar, alLote }: Pa
       const resumen = await window.shinobi.fuente.confirmarYoutube(
         info.consultaId,
         metadatosParaIpc(valores),
-        iniciales ? { cancionId: iniciales.cancionId } : undefined
+        iniciales
+          ? { cancionId: iniciales.cancionId }
+          : tipoAudio === 'instrumental'
+            ? { instrumental: true, ...(video ? { video } : {}) }
+            : video
+              ? { video }
+              : undefined
       )
       ref.current.pendiente = null
       olvidarBorrador()
+      // La canción ya existe: si la portada falla, se avisa y se puede poner desde su tarjeta.
+      if (portada) {
+        await window.shinobi.biblioteca
+          .guardarPortada(resumen.id, portada)
+          .catch(() => mostrarToast({ tipo: 'error', mensaje: POR.errorGuardar }))
+      }
       ir({ tipo: 'cancion', id: resumen.id, paso: 'progreso' })
     } catch (err) {
       setError(comoErrorVista(err))
@@ -512,67 +609,90 @@ export function PanelYoutube({ iniciales, alUsarArchivo, restaurar, alLote }: Pa
     )
   }
 
-  const duracion = info ? (formatearDuracion(Math.round(info.duracionS * 1000)) ?? '') : ''
+  const elegido = info ? { ...info, titulo: info.tituloOriginal } : avance
+  const duracion = elegido ? (formatearDuracion(Math.round(elegido.duracionS * 1000)) ?? '') : ''
   const sinFormulario = (e: FormEvent) => e.preventDefault()
 
   return (
     <div className={estilos.formulario}>
-      <form
-        className={estilos.formulario}
-        noValidate
-        onSubmit={(e) => {
-          sinFormulario(e)
-          if (!buscando) void buscar(url)
-        }}
-      >
-        <div className={estilos.campoEnlace}>
-          <AreaTexto
-            ref={refUrl}
-            etiqueta={YT.urlEtiqueta}
-            value={url}
-            rows={Math.min(6, Math.max(1, url.split('\n').length))}
-            className={estilos.areaEnlaces}
-            readOnly={buscando}
-            aria-describedby="anadir-url-ayuda"
-            onChange={(e) => setUrl(e.target.value)}
-            onPaste={alPegar}
-            onKeyDown={(e) => {
-              // Intro consulta; Mayús + Intro añade un renglón.
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                if (!buscando) void buscar(url)
-              }
-            }}
-          />
-          {buscando ? (
-            <Boton onClick={cancelarBusqueda}>{TEXTO.cancelar}</Boton>
-          ) : (
-            <Boton variante="primario" type="submit">
-              {YT.buscar}
-            </Boton>
-          )}
-        </div>
-        {actualizando ? (
-          <p id="anadir-url-ayuda" className={estilos.reintento} role="status">
-            <Icono icono={RefreshCw} tamano={16} />
-            <span>{YT.reintentoYtdlp}</span>
-          </p>
-        ) : (
-          <p id="anadir-url-ayuda" className={estilos.ayuda}>
+      {modo === 'buscar' && !elegido && (
+        <BuscadorYoutube
+          valor={busqueda}
+          buscando={buscando}
+          alCambiar={(b) =>
+            setBuscado({
+              ...b,
+              karaoke: b.karaoke === busqueda.karaoke ? buscado.karaoke : b.karaoke
+            })
+          }
+          alBuscar={(texto) => void buscarTexto(texto)}
+          alCancelar={cancelarBusqueda}
+          alElegir={(r) => {
+            const enlace = `https://www.youtube.com/watch?v=${r.id}`
+            setUrl(enlace)
+            setAvance(r)
+            void buscar(enlace)
+          }}
+        />
+      )}
+      {modo === 'enlace' && (!info || iniciales) && (
+        <form
+          className={estilos.formulario}
+          noValidate
+          onSubmit={(e) => {
+            sinFormulario(e)
+            if (!buscando) void buscar(url)
+          }}
+        >
+          <div className={estilos.campoEnlace}>
+            <AreaTexto
+              ref={refUrl}
+              etiqueta={YT.urlEtiqueta}
+              value={url}
+              rows={Math.min(6, Math.max(1, url.split('\n').length))}
+              className={estilos.areaEnlaces}
+              readOnly={buscando}
+              aria-describedby="anadir-url-ayuda"
+              onChange={(e) => setUrl(e.target.value)}
+              onPaste={alPegar}
+              onKeyDown={(e) => {
+                // Intro consulta; Mayús + Intro añade un renglón.
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  if (!buscando) void buscar(url)
+                }
+              }}
+            />
             {buscando ? (
-              <span role="status">
-                {progresoLote
-                  ? progresoLote.lista
-                    ? LOTE.consultandoLista
-                    : LOTE.consultandoEnlaces(progresoLote.i, progresoLote.n)
-                  : YT.buscando}
-              </span>
+              <Boton onClick={cancelarBusqueda}>{TEXTO.cancelar}</Boton>
             ) : (
-              YT.urlAyuda
+              <Boton variante="primario" type="submit">
+                {YT.buscar}
+              </Boton>
             )}
-          </p>
-        )}
-      </form>
+          </div>
+          {actualizando ? (
+            <p id="anadir-url-ayuda" className={estilos.reintento} role="status">
+              <Icono icono={RefreshCw} tamano={16} />
+              <span>{YT.reintentoYtdlp}</span>
+            </p>
+          ) : (
+            <p id="anadir-url-ayuda" className={estilos.ayuda}>
+              {buscando ? (
+                <span role="status">
+                  {progresoLote
+                    ? progresoLote.lista
+                      ? LOTE.consultandoLista
+                      : LOTE.consultandoEnlaces(progresoLote.i, progresoLote.n)
+                    : YT.buscando}
+                </span>
+              ) : (
+                YT.urlAyuda
+              )}
+            </p>
+          )}
+        </form>
+      )}
 
       {error && (
         <div ref={refError} tabIndex={-1} className={estilos.grupoError}>
@@ -604,18 +724,27 @@ export function PanelYoutube({ iniciales, alUsarArchivo, restaurar, alLote }: Pa
         </div>
       )}
 
-      {info && (
+      {elegido && (
         <>
+          {paso === 'fuente' && <h2 className="t-subtitulo">{TIPO.fuenteElegida}</h2>}
           <div className={estilos.resumen}>
-            <Miniatura url={info.miniaturaDataUrl} />
+            <Miniatura url={elegido.miniaturaDataUrl} />
             <div className={estilos.datosResumen}>
-              <span className={estilos.nombre}>{info.tituloOriginal}</span>
+              <span className={estilos.nombre}>{elegido.titulo}</span>
               <span>
-                {info.canal}
+                {elegido.canal}
                 {duracion && ` · ${duracion}`}
               </span>
             </div>
+            {paso === 'fuente' && (
+              <Boton onClick={info ? cambiarFuente : cancelarBusqueda}>{TIPO.cambiar}</Boton>
+            )}
           </div>
+          {!info && (
+            <p role="status" className={estilos.ayuda}>
+              {actualizando ? YT.reintentoYtdlp : YT.completando}
+            </p>
+          )}
           {ofertaLista && (
             <AvisoEnLinea
               tipo="info"
@@ -628,50 +757,64 @@ export function PanelYoutube({ iniciales, alUsarArchivo, restaurar, alLote }: Pa
               {LOTE.ofertaLista}
             </AvisoEnLinea>
           )}
-          <form
-            className={estilos.formulario}
-            noValidate
-            onSubmit={(e) => {
-              sinFormulario(e)
-              void continuar()
-            }}
-          >
-            <div>
-              <h2 className="t-subtitulo">{TEXTO.datosTitulo}</h2>
-              <p className={estilos.ayuda}>{TEXTO.datosAyuda}</p>
-            </div>
-            <CamposDatos
-              key={info.consultaId}
-              propuesta={iniciales || recuperado ? null : info.datos}
-              valores={valores}
-              onCambio={(v) => {
-                setValores(v)
-                if (errorTitulo && v.titulo.trim() !== '') setErrorTitulo(undefined)
+          {info && paso === 'datos' && (
+            <form
+              className={estilos.formulario}
+              noValidate
+              onSubmit={(e) => {
+                sinFormulario(e)
+                void continuar()
               }}
-              errorTitulo={errorTitulo}
-              refTitulo={refTitulo}
-              onIntroUltimo={() => void continuar()}
-            />
-            {!iniciales && (
-              <AvisoBusqueda
-                alCambiar={() => {
-                  guardarBorrador({ origen: 'youtube', url, valores })
-                  ir({ tipo: 'ajustes', origen: { tipo: 'anadir' }, seccion: 'preparacion' })
+            >
+              <div>
+                <h2 className="t-subtitulo">{TEXTO.datosTitulo}</h2>
+                <p className={estilos.ayuda}>{TEXTO.datosAyuda}</p>
+              </div>
+              <CamposDatos
+                key={info.consultaId}
+                propuesta={iniciales || recuperado ? null : info.datos}
+                valores={valores}
+                onCambio={(v) => {
+                  setValores(v)
+                  if (errorTitulo && v.titulo.trim() !== '') setErrorTitulo(undefined)
                 }}
+                errorTitulo={errorTitulo}
+                refTitulo={refTitulo}
+                onIntroUltimo={() => void continuar()}
               />
-            )}
-            {info.duracionS > UMBRAL_LARGA_S && (
-              <AvisoLarga duracion={duracion} duracionMs={Math.round(info.duracionS * 1000)} />
-            )}
-            <div className={estilos.acciones}>
-              <Boton variante="fantasma" onClick={() => ir({ tipo: 'biblioteca' })}>
-                {TEXTO.cancelar}
-              </Boton>
-              <Boton variante="primario" type="submit" cargando={enviando}>
-                {YT.descargar}
-              </Boton>
-            </div>
-          </form>
+              {!iniciales && (
+                <SelectorPortadaNueva
+                  valor={portada}
+                  miniatura={info.miniaturaDataUrl}
+                  alCambiar={setPortada}
+                />
+              )}
+              {!iniciales && (
+                <AvisoBusqueda
+                  alCambiar={() => {
+                    guardarBorrador({ origen: 'youtube', url, valores, tipo: tipoAudio })
+                    ir({ tipo: 'ajustes', origen: { tipo: 'anadir' }, seccion: 'preparacion' })
+                  }}
+                />
+              )}
+              {info.duracionS > UMBRAL_LARGA_S && tipoAudio !== 'instrumental' && (
+                <AvisoLarga duracion={duracion} duracionMs={Math.round(info.duracionS * 1000)} />
+              )}
+              <div className={estilos.acciones}>
+                {!iniciales && (
+                  <Boton className={estilos.atras} onClick={alAtras}>
+                    {TIPO.atras}
+                  </Boton>
+                )}
+                <Boton variante="fantasma" onClick={() => ir({ tipo: 'biblioteca' })}>
+                  {TEXTO.cancelar}
+                </Boton>
+                <Boton variante="primario" type="submit" cargando={enviando}>
+                  {YT.descargar}
+                </Boton>
+              </div>
+            </form>
+          )}
         </>
       )}
     </div>

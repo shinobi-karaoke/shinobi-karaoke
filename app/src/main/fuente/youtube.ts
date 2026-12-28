@@ -1,11 +1,14 @@
+import { extraDe } from '../../shared/datosExtra'
 import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
+  esDirecta,
   esRutaDeAudio,
   analizarUrlYoutube,
   esCodigoError,
   metadatosEditablesSchema,
+  resultadoBuscarYoutubeSchema,
   resultadoDescargarYoutubeSchema,
   resultadoInfoYoutubeSchema,
   type Cancion,
@@ -13,10 +16,15 @@ import {
   type OrigenDato,
   type OrigenMetadatos,
   type MetadatosEditables,
+  type OpcionesConfirmarFuente,
   type PropuestaDatos,
+  type ResultadoBusquedaIpc,
   type ResultadoInfoYoutube,
+  type UsoVideo,
   type ValoresDatosIpc
 } from '../../shared'
+import type { VideoSala } from '../../shared/sala'
+import { cambioPorVideo } from '../fondos/servicio'
 import { buscarAudio } from '../biblioteca/audio'
 import type { CambioCancion, DatosNuevaCancion, ResumenCancion } from '../biblioteca'
 import {
@@ -92,7 +100,12 @@ type Ejecutar = (
   opciones?: OpcionesConCerrojo
 ) => Promise<Record<string, unknown>>
 
-const COMANDOS_YTDLP = new Set(['info-youtube', 'info-lista-youtube', 'descargar-youtube'])
+const COMANDOS_YTDLP = new Set([
+  'info-youtube',
+  'info-lista-youtube',
+  'buscar-youtube',
+  'descargar-youtube'
+])
 
 /** Envuelve el cliente del worker: los comandos de yt-dlp pasan por el cerrojo de lectura. */
 export function ejecutarConCerrojo(ejecutar: Ejecutar, cerrojo: CerrojoYtdlp): Ejecutar {
@@ -309,7 +322,7 @@ export class ServicioYoutube {
    * sola vez (0050). Cancelar la consulta no aborta la actualización: sigue en silencio.
    */
   private async leer(
-    comando: 'info-youtube' | 'info-lista-youtube',
+    comando: 'info-youtube' | 'info-lista-youtube' | 'buscar-youtube',
     args: Record<string, unknown>,
     controlador: AbortController,
     consultaId: string
@@ -354,6 +367,87 @@ export class ServicioYoutube {
         terminar()
         if (this.lectura === propia) this.lectura = null
       }
+    }
+  }
+
+  /** `fuente.buscarYoutube` (propuesta 050): comparte la ranura de lectura, así que `cancelarInfo()` la cancela. */
+  async buscar(texto: string): Promise<ResultadoBusquedaIpc[]> {
+    if (this.deps.config.obtener().aviso_youtube_aceptado === null) {
+      throw argumentos('Falta aceptar el aviso legal de YouTube.')
+    }
+    const { controlador, cerrar } = await this.abrirLectura()
+    try {
+      return await this.buscarCon(texto, controlador)
+    } finally {
+      cerrar()
+    }
+  }
+
+  /** Como `buscar`, sin cancelar lo que esté consultando quien usa la app. */
+  buscarParaSala(texto: string): Promise<ResultadoBusquedaIpc[]> {
+    return this.buscarCon(texto, new AbortController())
+  }
+
+  /** Un karaoke en video pedido desde la sala: se ve tal cual y queda listo al descargarse. */
+  crearKaraoke(video: VideoSala, directo = false): Promise<ResumenCancion> {
+    const analisis = analizarUrlYoutube(`https://www.youtube.com/watch?v=${video.id}`)
+    if (!analisis.ok) throw new ErrorYoutube('URL_NO_VALIDA', 'El enlace no es de un vídeo.')
+    return this.crear(
+      {
+        idVideo: video.id,
+        urlCanonica: analisis.urlCanonica,
+        miniatura: video.miniatura
+          ? Buffer.from(video.miniatura.slice(video.miniatura.indexOf(',') + 1), 'base64')
+          : null
+      },
+      {
+        titulo: video.titulo.trim() || video.id,
+        artista: video.canal.trim(),
+        album: null,
+        duracion_ms: Math.max(1, video.duracionMs),
+        // Provisionales: los datos de música de la descarga los pueden mejorar.
+        origen: { titulo: 'nombre', artista: 'nombre' }
+      },
+      true,
+      'tal_cual',
+      directo
+    )
+  }
+
+  /** Descarga un karaoke que solo se reproducía (ADR 0042). */
+  async descargarDirecta(cancionId: string): Promise<void> {
+    const c = this.deps.biblioteca.obtener(cancionId)
+    if (!c || !esDirecta(c)) throw argumentos('Esa canción ya está descargada.')
+    await this.deps.biblioteca.actualizar(cancionId, {
+      directo: false,
+      pasos: {
+        fuente: { estado: 'pendiente', actualizado: this.ahora().toISOString(), error: null }
+      }
+    })
+    this.encolar(cancionId, c.fuente.url!)
+  }
+
+  private async buscarCon(
+    texto: string,
+    controlador: AbortController
+  ): Promise<ResultadoBusquedaIpc[]> {
+    try {
+      const bruto = await this.leer('buscar-youtube', { texto }, controlador, randomUUID())
+      if (controlador.signal.aborted) throw new ErrorYoutube('CANCELADO', 'Consulta cancelada.')
+      const r = resultadoBuscarYoutubeSchema.safeParse(bruto)
+      if (!r.success) {
+        throw new ErrorYoutube('ERROR_INTERNO', 'El worker devolvió un resultado no válido.')
+      }
+      return r.data.resultados.map((v) => ({
+        id: v.id,
+        titulo: v.titulo,
+        canal: v.canal,
+        duracionS: v.duracion_s,
+        miniaturaDataUrl:
+          v.miniatura_jpeg_base64 && `data:image/jpeg;base64,${v.miniatura_jpeg_base64}`
+      }))
+    } catch (e) {
+      throw this.aErrorYoutube(e, 'buscar-youtube')
     }
   }
 
@@ -446,7 +540,11 @@ export class ServicioYoutube {
    * Usa lo último consultado de ese vídeo (propuesta, miniatura y duración); sin consulta, la duración de
    * la lista o 1 ms (la descarga la corrige). El aviso legal de YouTube debe estar aceptado.
    */
-  async crearDeLote(idVideo: string, metadatos: MetadatosEditables): Promise<ResumenCancion> {
+  async crearDeLote(
+    idVideo: string,
+    metadatos: MetadatosEditables,
+    instrumental?: boolean
+  ): Promise<ResumenCancion> {
     if (this.deps.config.obtener().aviso_youtube_aceptado === null) {
       throw argumentos('Falta aceptar el aviso legal de YouTube.')
     }
@@ -471,8 +569,10 @@ export class ServicioYoutube {
           artista,
           album,
           duracion_ms: Math.max(1, Math.round(duracionS * 1000)),
+          ...extraDe(m.data),
           ...(origen ? { origen } : {})
-        }
+        },
+        instrumental
       )
     } catch (e) {
       throw this.aErrorYoutube(e, 'crear-de-lote')
@@ -525,7 +625,7 @@ export class ServicioYoutube {
   async confirmar(
     consultaId: string,
     metadatos: MetadatosEditables,
-    opciones?: { cancionId: string }
+    opciones?: OpcionesConfirmarFuente
   ): Promise<ResumenCancion> {
     this.purgar()
     const consulta = this.consultas.get(consultaId)
@@ -543,11 +643,12 @@ export class ServicioYoutube {
       artista,
       album,
       duracion_ms: Math.max(1, Math.round(consulta.info.duracion_s * 1000)),
+      ...extraDe(m.data),
       ...(origen ? { origen } : {})
     }
     consulta.confirmando = true
     try {
-      const resumen = opciones
+      const resumen = opciones?.cancionId
         ? await this.sustituir(opciones.cancionId, consulta, datos)
         : await this.crear(
             {
@@ -555,7 +656,9 @@ export class ServicioYoutube {
               urlCanonica: consulta.urlCanonica,
               miniatura: consulta.miniatura
             },
-            datos
+            datos,
+            opciones?.instrumental,
+            opciones?.video
           )
       this.consultas.delete(consultaId)
       return resumen
@@ -610,7 +713,10 @@ export class ServicioYoutube {
 
   private async crear(
     consulta: { idVideo: string; urlCanonica: string; miniatura: Buffer | null },
-    metadatos: DatosNuevaCancion['metadatos']
+    metadatos: DatosNuevaCancion['metadatos'],
+    instrumental?: boolean,
+    video?: UsoVideo,
+    directo = false
   ): Promise<ResumenCancion> {
     const { biblioteca } = this.deps
     let resumen = await biblioteca.crear({
@@ -622,7 +728,9 @@ export class ServicioYoutube {
         youtube_id: consulta.idVideo,
         mezcla: MEZCLA,
         miniatura: null,
-        ganancia_db: 0
+        ganancia_db: 0,
+        ...(instrumental ? { instrumental: true as const } : {}),
+        ...(video ? { video_pendiente: video } : {})
       },
       pasos: {
         fuente: { estado: 'pendiente', actualizado: this.ahora().toISOString(), error: null }
@@ -639,6 +747,7 @@ export class ServicioYoutube {
         this.deps.registrar?.('aviso', `no se pudo guardar la miniatura de ${id}: ${String(e)}`)
       }
     }
+    if (directo) return biblioteca.actualizar(id, { directo: true })
     this.encolar(id, consulta.urlCanonica)
     return resumen
   }
@@ -711,14 +820,15 @@ export class ServicioYoutube {
 
   private encolar(cancionId: string, url: string): void {
     const carpeta = this.carpeta(cancionId)
+    const uso = this.deps.biblioteca.obtener(cancionId)?.fuente.video_pendiente
     this.deps.gestor.encolar({
       cancionId,
       paso: 'fuente',
       cola: 'ligera',
       comando: 'descargar-youtube',
-      args: { url, salida: carpeta },
+      args: { url, salida: carpeta, ...(uso ? { video: true } : {}) },
       politicaReintento: politicaReintentoDescarga,
-      alResultado: (bruto) => {
+      alResultado: async (bruto) => {
         const r = resultadoDescargarYoutubeSchema.safeParse(bruto)
         if (!r.success || !esRutaDeAudio('mezcla', r.data.mezcla)) {
           throw new ErrorYoutube('ERROR_INTERNO', 'El worker devolvió un resultado no válido.')
@@ -738,7 +848,8 @@ export class ServicioYoutube {
         }
         return {
           fuente: { mezcla: r.data.mezcla, ganancia_db: r.data.ganancia_db },
-          ...(Object.keys(metadatos).length > 0 ? { metadatos } : {})
+          ...(Object.keys(metadatos).length > 0 ? { metadatos } : {}),
+          ...(await cambioPorVideo(this.deps.dirDatos, cancionId, uso, r.data.video))
         }
       },
       alDescartar: async () => {

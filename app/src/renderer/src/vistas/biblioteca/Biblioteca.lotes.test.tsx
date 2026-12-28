@@ -81,6 +81,7 @@ describe('barra de selección (F8-1, F8-2)', () => {
     const nombres = screen.getAllByRole('menuitem').map((m) => m.textContent)
     expect(nombres).toEqual([
       'A la cola (2 de 5)',
+      'Añadir a una lista…',
       'Exportar video… (2 de 5)',
       'Exportar paquete…',
       'Exportar la letra (.lrc)…',
@@ -251,9 +252,7 @@ describe('«Editar datos…» por lotes (F8-7)', () => {
     const d = await screen.findByRole('dialog', { name: 'Editar datos de 4 canciones' })
     const boton = within(d).getByRole('button', { name: /^Cambiar/ })
     expect(boton).toHaveAttribute('aria-disabled', 'true')
-    expect(
-      within(d).getAllByText('Marca el artista o el álbum para cambiarlo.').length
-    ).toBeGreaterThan(0)
+    expect(within(d).getAllByText('Marca un campo para cambiarlo.').length).toBeGreaterThan(0)
     fireEvent.change(within(d).getByLabelText('Álbum'), { target: { value: 'Disco nuevo' } })
     expect(within(d).getByRole('checkbox', { name: 'Cambiar el álbum' })).toBeChecked()
     expect(

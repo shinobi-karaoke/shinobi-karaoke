@@ -1,3 +1,5 @@
+import { extraDe } from '../../shared/datosExtra'
+import type { ServicioLote } from './lote'
 import { access, constants, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
@@ -6,6 +8,7 @@ import {
   resultadoImportarArchivoSchema,
   type CodigoError,
   type MetadatosEditables,
+  type OpcionesConfirmarFuente,
   type PropuestaDatos,
   type ResultadoImportarArchivo,
   type ValoresDatosIpc
@@ -59,6 +62,8 @@ export interface ImportacionLeida {
   datos: PropuestaDatos
   gananciaDb: number
   larga: boolean
+  /** El archivo tiene imagen: se puede guardar su video (ADR 0037). */
+  conVideo: boolean
 }
 
 /** Subconjunto del servicio de biblioteca que usa la importación. */
@@ -83,6 +88,8 @@ export interface DependenciasImportacion {
   valoresDatos?: () => ValoresDatosIpc
   /** ¿Hay un trabajo vivo (en cola o en curso) de esa canción? (gestor de trabajos). */
   hayTrabajoVivo?: (cancionId: string) => boolean
+  /** Crea la canción en la cola, con su video (ADR 0037). */
+  crearConVideo?: ServicioLote['crearConVideo']
   /** Se llama tras crear la canción con la fuente completada (encadena la separación, 0065). */
   alFuenteLista?: (cancionId: string) => void
   ahora?: () => Date
@@ -92,6 +99,8 @@ export interface DependenciasImportacion {
 interface Importacion {
   id: string
   ruta: string
+  /** Ruta comprobada del original. */
+  entrada: string
   controlador: AbortController
   estado: 'leyendo' | 'lista' | 'confirmando'
   resultado?: ResultadoImportarArchivo
@@ -131,7 +140,15 @@ export class ServicioImportacionArchivo {
       const controlador = new AbortController()
       let terminar = (): void => undefined
       const fin = new Promise<void>((r) => (terminar = r))
-      const nueva: Importacion = { id, ruta, controlador, estado: 'leyendo', fin, terminar }
+      const nueva: Importacion = {
+        id,
+        ruta,
+        entrada,
+        controlador,
+        estado: 'leyendo',
+        fin,
+        terminar
+      }
       this.actual = nueva
       return nueva
     })
@@ -168,7 +185,8 @@ export class ServicioImportacionArchivo {
         },
         datos: propuesta.datos,
         gananciaDb: r.data.ganancia_db,
-        larga: r.data.duracion_ms > UMBRAL_LARGA_MS
+        larga: r.data.duracion_ms > UMBRAL_LARGA_MS,
+        conVideo: r.data.con_video === true
       }
     } catch (e) {
       imp.terminar()
@@ -201,7 +219,7 @@ export class ServicioImportacionArchivo {
   async confirmar(
     id: string,
     metadatos: MetadatosEditables,
-    opciones?: { cancionId: string }
+    opciones?: OpcionesConfirmarFuente
   ): Promise<ResumenCancion> {
     const imp = this.actual
     if (!imp || imp.id !== id || imp.estado !== 'lista' || !imp.resultado) throw desconocida(id)
@@ -218,20 +236,22 @@ export class ServicioImportacionArchivo {
           album
         })
       : undefined
-    if (opciones && this.deps.hayTrabajoVivo?.(opciones.cancionId)) {
+    const cancionId = opciones?.cancionId
+    if (cancionId && this.deps.hayTrabajoVivo?.(cancionId)) {
       throw new ErrorImportacion('ARGUMENTOS_NO_VALIDOS', 'La canción tiene un trabajo en marcha.')
     }
     imp.estado = 'confirmando'
     try {
-      if (opciones) {
+      if (cancionId) {
         // Sustitución de la fuente de la misma canción (preguntas/0014 §3): conserva id, estilo y letra.
-        const resumen = await this.deps.biblioteca.sustituirFuente(opciones.cancionId, {
+        const resumen = await this.deps.biblioteca.sustituirFuente(cancionId, {
           mezclaOrigen: join(imp.ruta, r.mezcla),
           metadatos: {
             titulo: m.data.titulo.trim(),
             artista: m.data.artista.trim(),
             album: album === '' ? null : album,
             duracion_ms: r.duracion_ms,
+            ...extraDe(m.data),
             ...(origen ? { origen } : {})
           },
           fuente: {
@@ -247,7 +267,22 @@ export class ServicioImportacionArchivo {
         this.actual = null
         await this.borrarCarpeta(id)
         // Una canción de lote con el archivo perdido sigue su camino con el archivo nuevo (ADR 0026 §2).
-        this.deps.alFuenteLista?.(opciones.cancionId)
+        this.deps.alFuenteLista?.(cancionId)
+        return resumen
+      }
+      if (opciones?.video && imp.propuesta && this.deps.crearConVideo) {
+        const resumen = await this.deps.crearConVideo(
+          {
+            ruta: imp.entrada,
+            nombre: r.nombre_original,
+            duracionMs: r.duracion_ms,
+            propuesta: imp.propuesta
+          },
+          { titulo: m.data.titulo, artista: m.data.artista, album },
+          { video: opciones.video, ...(opciones.instrumental ? { instrumental: true } : {}) }
+        )
+        this.actual = null
+        await this.borrarCarpeta(id)
         return resumen
       }
       const resumen = await this.deps.biblioteca.materializar(id, {
@@ -256,6 +291,7 @@ export class ServicioImportacionArchivo {
           artista: m.data.artista.trim(),
           album: album === '' ? null : album,
           duracion_ms: r.duracion_ms,
+          ...extraDe(m.data),
           ...(origen ? { origen } : {})
         },
         fuente: {
@@ -265,7 +301,8 @@ export class ServicioImportacionArchivo {
           youtube_id: null,
           mezcla: r.mezcla,
           miniatura: null,
-          ganancia_db: r.ganancia_db
+          ganancia_db: r.ganancia_db,
+          ...(opciones?.instrumental ? { instrumental: true as const } : {})
         },
         pasos: {
           fuente: {

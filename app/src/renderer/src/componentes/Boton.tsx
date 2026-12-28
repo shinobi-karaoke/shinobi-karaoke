@@ -1,5 +1,6 @@
 import { useId, useState, type ComponentPropsWithRef } from 'react'
-import { LoaderCircle } from 'lucide-react'
+
+import { Shuriken } from './Shuriken'
 import { Icono } from './Icono'
 import { Tooltip } from './Tooltip'
 import estilos from './componentes.module.css'
@@ -54,6 +55,7 @@ export function Boton({
       {...resto}
       type={type}
       className={clases}
+      data-variante={variante}
       // Un `aria-disabled` propio (p. ej. acción bloqueada por la sesión) se respeta sin anular el clic.
       aria-disabled={inactivo || resto['aria-disabled'] || undefined}
       aria-busy={cargando || undefined}
@@ -83,7 +85,7 @@ export function Boton({
         <>
           <span className={estilos.contenidoOculto}>{children}</span>
           <span className={estilos.contenidoCargando}>
-            <Icono icono={LoaderCircle} tamano={16} className={estilos.girando} />
+            <Icono icono={Shuriken} tamano={16} className={estilos.girando} />
             {textoCargando ?? children}
           </span>
         </>

@@ -16,6 +16,8 @@ export const DURACION_RESALTE_MS = 2000
 export type Motivo =
   | { tipo: 'lineas'; pendientes: number }
   | { tipo: 'separacion' }
+  /** Canción instrumental: nunca habrá voz (ADR 0035). */
+  | { tipo: 'sinVoz' }
   | { tipo: 'preparando' }
   | { tipo: 'error' }
   | { tipo: 'noDisponible' }
@@ -24,6 +26,7 @@ export type Motivo =
 export interface EntradaMotivos {
   letra: Letra
   separacionDisponible: boolean
+  sinVoz?: boolean
   /** Estado de los picos si el editor los está leyendo (pestaña Sincronía); `null` si no se sabe. */
   picos: EstadoPicos['estado'] | null
   borradorTema: boolean
@@ -34,7 +37,8 @@ export function motivosSilencios(e: EntradaMotivos): Motivo[] {
   const motivos: Motivo[] = []
   const { sincronizadas, total } = contador(e.letra)
   if (total > sincronizadas) motivos.push({ tipo: 'lineas', pendientes: total - sincronizadas })
-  if (!e.separacionDisponible) motivos.push({ tipo: 'separacion' })
+  if (e.sinVoz) motivos.push({ tipo: 'sinVoz' })
+  else if (!e.separacionDisponible) motivos.push({ tipo: 'separacion' })
   else if (e.picos === 'generando') motivos.push({ tipo: 'preparando' })
   else if (e.picos === 'error') motivos.push({ tipo: 'error' })
   else if (e.picos === 'no_disponible') motivos.push({ tipo: 'noDisponible' })

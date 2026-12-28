@@ -130,8 +130,8 @@ describe('esquemas de la exportación', () => {
 
   it('el catálogo de perfiles marca los no soportados con su motivo', () => {
     const p = perfilesDePrueba((x) => (x.alto === 2160 ? 'memoria' : null))
-    expect(p.perfiles).toHaveLength(48)
-    expect(p.perfiles.filter((x) => !x.soportado)).toHaveLength(12)
+    expect(p.perfiles).toHaveLength(72)
+    expect(p.perfiles.filter((x) => !x.soportado)).toHaveLength(18)
   })
 })
 
@@ -321,7 +321,7 @@ describe('preloads de la exportación', () => {
 describe('API falsa', () => {
   it('registra llamadas, responde por defecto y emite eventos', async () => {
     const f = crearApiExportacionFalsa()
-    expect((await f.api.perfiles()).perfiles).toHaveLength(48)
+    expect((await f.api.perfiles()).perfiles).toHaveLength(72)
     const visto = vi.fn()
     const baja = f.api.alCambiar(visto)
     f.emitirCambio(exportacionEnCola())

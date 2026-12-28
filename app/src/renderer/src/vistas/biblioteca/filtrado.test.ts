@@ -1,4 +1,5 @@
-import { contarPorFiltro, filtrarCanciones, normalizarBusqueda } from './filtrado'
+import { agruparCanciones } from './agrupacion'
+import { contarPorFiltro, etiquetasEnUso, filtrarCanciones, normalizarBusqueda } from './filtrado'
 import { resumenPrueba } from './resumenPrueba'
 
 const lista = resumenPrueba({ id: 'a', titulo: 'Canción', artista: 'Ñandú', estado: 'lista' })
@@ -55,5 +56,40 @@ describe('filtrado', () => {
 
   it('mantiene visible la canción anclada aunque no coincida', () => {
     expect(filtrarCanciones(todas, 'todas', 'zzz', 'c').map((x) => x.id)).toEqual(['c'])
+  })
+})
+
+describe('género, etiquetas e invitados (ADR 0039)', () => {
+  const con = resumenPrueba({
+    id: 'a',
+    titulo: 'Tema',
+    extra: { invitados: ['Sol Inventado'], genero: 'Balada', anio: 1999, etiquetas: ['Fiesta'] }
+  })
+  const sin = resumenPrueba({ id: 'b', titulo: 'Otro' })
+
+  it('el buscador los encuentra y el filtro por etiqueta se suma', () => {
+    for (const q of ['sol inventado', 'balada', '1999', 'fiesta tema'])
+      expect(
+        filtrarCanciones([con, sin], 'todas', q).map((c) => c.id),
+        q
+      ).toEqual(['a'])
+    const porEtiqueta = (q: string) =>
+      filtrarCanciones([con, sin], 'todas', q, null, null, 'fiesta').map((c) => c.id)
+    expect(porEtiqueta('')).toEqual(['a'])
+    expect(porEtiqueta('otro')).toEqual([])
+  })
+
+  it('las etiquetas en uso no se repiten por mayúsculas y los géneros agrupan', () => {
+    const otra = resumenPrueba({
+      id: 'c',
+      extra: { etiquetas: ['fiesta', 'Dúo'], genero: 'balada' }
+    })
+    expect(etiquetasEnUso([con, sin, otra])).toEqual(['Dúo', 'Fiesta'])
+    const todas = [con, sin, otra]
+    const grupos = agruparCanciones(todas, todas, 'genero')
+    expect(grupos.map((g) => [g.tipo, g.total])).toEqual([
+      ['genero', 2],
+      ['sinGenero', 1]
+    ])
   })
 })

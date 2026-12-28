@@ -286,7 +286,7 @@ test.describe('capturas de revisión de la fase 3', () => {
           await t.getByRole('button', { name: 'Más acciones de «Doble dos»' }).click()
           await v.getByRole('menuitem', { name: 'Editar datos' }).dispatchEvent('click')
           const ed = v.getByRole('dialog', { name: 'Editar datos' })
-          await ed.getByLabel('Artista').fill('Queen')
+          await ed.getByLabel('Artista', { exact: true }).fill('Queen')
           await ed.getByRole('button', { name: /^Guardar/ }).click()
           await expect(tarjeta(v, 'Doble dos')).toBeFocused()
           await capturar('foco-tras-mover', { conFoco: true })

@@ -41,6 +41,7 @@ const api: ApiShinobi = {
     mostrarEnCarpeta: (id) => invocar(CANALES.biblioteca.mostrarEnCarpeta, id),
     valoresDatos: () => invocar(CANALES.biblioteca.valoresDatos),
     buscarEnLetra: (texto) => invocar(CANALES.biblioteca.buscarEnLetra, texto),
+    guardarPortada: (id, portada) => invocar(CANALES.biblioteca.guardarPortada, id, portada),
     editarDatosVarias: {
       previsualizar: (peticion) =>
         invocar(CANALES.biblioteca.editarDatosVariasPrevisualizar, peticion),
@@ -81,6 +82,7 @@ const api: ApiShinobi = {
     mostrar: () => invocar(CANALES.sesion.mostrar),
     moverAPantalla: (pantallaId) => invocar(CANALES.sesion.moverAPantalla, { pantallaId }),
     fijarPantallaCompleta: (activa) => invocar(CANALES.sesion.fijarPantallaCompleta, activa),
+    buscar: (entradaId, ms) => invocar(CANALES.sesion.buscar, { entradaId, ms }),
     transporte: (accion, entradaId) => invocar(CANALES.sesion.transporte, { accion, entradaId }),
     siguiente: (desdeEntradaId) => invocar(CANALES.sesion.siguiente, { desdeEntradaId }),
     empezar: (candidataId) => invocar(CANALES.sesion.empezar, { candidataId }),
@@ -94,7 +96,12 @@ const api: ApiShinobi = {
     cancelarCierre: () => invocar(CANALES.sesion.cancelarCierre)
   },
   cola: {
-    agregar: (cancionId, donde) => invocar(CANALES.cola.agregar, { cancionId, donde }),
+    agregar: (cancionId, donde, canta) =>
+      invocar(CANALES.cola.agregar, { cancionId, donde, ...(canta ? { canta } : {}) }),
+    canta: (entradaId, canta) => invocar(CANALES.cola.canta, { entradaId, canta }),
+    guardada: () => invocar(CANALES.cola.guardada),
+    recuperar: () => invocar(CANALES.cola.recuperar),
+    descartar: () => invocar(CANALES.cola.descartar),
     mover: (entradaId, antesDe) => invocar(CANALES.cola.mover, { entradaId, antesDe }),
     quitar: (entradaId) => invocar(CANALES.cola.quitar, { entradaId }),
     agregarVarias: (ids) => invocar(CANALES.cola.agregarVarias, { ids }),
@@ -165,7 +172,35 @@ const api: ApiShinobi = {
     estado: () => invocar(CANALES.almacenamiento.estado),
     liberar: () => invocar(CANALES.almacenamiento.liberar),
     detener: () => invocar(CANALES.almacenamiento.detener),
+    uso: () => invocar(CANALES.almacenamiento.uso),
+    vaciarCaches: () => invocar(CANALES.almacenamiento.vaciarCaches),
     alCambiar: (cb) => suscribir(CANALES.eventos.almacenamientoCambio, cb)
+  },
+  historial: {
+    obtener: () => invocar(CANALES.historial.obtener),
+    anotar: (id) => invocar(CANALES.historial.anotar, id),
+    borrar: () => invocar(CANALES.historial.borrar),
+    alCambiar: (cb) => suscribir(CANALES.eventos.historialCambio, cb)
+  },
+  listas: {
+    obtener: () => invocar(CANALES.listas.obtener),
+    cambiar: (op) => invocar(CANALES.listas.cambiar, op),
+    alCambiar: (cb) => suscribir(CANALES.eventos.listasCambio, cb)
+  },
+  sala: {
+    estado: () => invocar(CANALES.sala.estado),
+    abrir: () => invocar(CANALES.sala.abrir),
+    cerrar: () => invocar(CANALES.sala.cerrar),
+    configurar: (ajustes) => invocar(CANALES.sala.configurar, ajustes),
+    resolver: (id, aprobar) => invocar(CANALES.sala.resolver, { id, aprobar }),
+    expulsar: (id) => invocar(CANALES.sala.expulsar, id),
+    mostrarQr: (ver) => invocar(CANALES.sala.mostrarQr, ver),
+    alCambiar: (cb) => suscribir(CANALES.eventos.salaCambio, cb)
+  },
+  fondos: {
+    elegir: () => invocar(CANALES.fondos.elegir),
+    cancelar: () => invocar(CANALES.fondos.cancelar),
+    alProgreso: (cb) => suscribir(CANALES.eventos.fondosProgreso, cb)
   },
   alineacion: {
     estado: () => invocar(CANALES.alineacion.estado),
@@ -220,6 +255,7 @@ const api: ApiShinobi = {
     abrirEnlace: (url) => invocar(CANALES.sistema.abrirEnlace, url),
     textoLegal: (tipo) => invocar(CANALES.sistema.textoLegal, tipo),
     abrirCarpetaDatos: () => invocar(CANALES.sistema.abrirCarpetaDatos),
+    abrirRegistros: () => invocar(CANALES.sistema.abrirRegistros),
     elegirArchivoAudio: () => invocar(CANALES.sistema.elegirArchivoAudio)
   },
   fuente: {
@@ -246,6 +282,8 @@ const api: ApiShinobi = {
     leerArchivos: (rutas) =>
       invocar(CANALES.fuente.leerArchivos, rutas === undefined ? {} : { rutas }),
     leerCarpeta: (ruta) => invocar(CANALES.fuente.leerCarpeta, ruta === undefined ? {} : { ruta }),
+    descargarDirecta: (id) => invocar(CANALES.fuente.descargarDirecta, id),
+    buscarYoutube: (texto) => invocar(CANALES.fuente.buscarYoutube, texto),
     infoLista: (url) => invocar(CANALES.fuente.infoLista, { url }),
     lote: (lote) => invocar(CANALES.fuente.lote, lote),
     espacioLibre: () => invocar(CANALES.fuente.espacioLibre)

@@ -9,11 +9,13 @@
 }
 .cabecera {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--e-2);
 }
 .encabezado {
+  flex: 1 1 auto;
+  white-space: nowrap;
   margin: 0;
   font-size: var(--t-pequeno);
   line-height: var(--t-pequeno-lh);
@@ -160,4 +162,8 @@
   .fila {
     transition: background var(--transicion);
   }
+}
+
+.canta {
+  color: var(--texto-2);
 }

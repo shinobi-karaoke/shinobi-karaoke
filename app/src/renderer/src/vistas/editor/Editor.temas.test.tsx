@@ -14,6 +14,7 @@ import {
   temasFalsos
 } from '../biblioteca/temasFalsos'
 import { Editor } from './Editor'
+import { E } from './textos'
 import { apiEditorFalsa, cancionSincronizadaLrclib } from './fixturesApi'
 
 const motor = vi.hoisted(() => ({
@@ -315,6 +316,27 @@ describe('sección Tema del panel Estilo (0170)', () => {
 
     fireEvent.click(usar)
     expect(screen.getByText('Asignado a esta canción')).toBeVisible()
+  })
+
+  it('un estilo propio se puede guardar en un tema que ya existe; al cancelar, todo queda igual', async () => {
+    const r = await montar()
+    const elegir = () =>
+      fireEvent.change(screen.getByLabelText(E.tema.guardarEnTema), { target: { value: NEON } })
+    elegir()
+    let dialogo = await screen.findByRole('dialog', { name: /Neón/ })
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByLabelText(E.tema.guardarEnTema)).toBeInTheDocument()
+
+    elegir()
+    dialogo = await screen.findByRole('dialog', { name: /Neón/ })
+    const guardar = within(dialogo).getByRole('button', { name: 'Guardar en «Neón»' })
+    await waitFor(() => expect(guardar).toBeEnabled())
+    fireEvent.click(guardar)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // La canción pasa a usar ese tema.
+    expect(screen.queryByLabelText(E.tema.guardarEnTema)).toBeNull()
+    expect(r.cancion.id).toBeTruthy()
   })
 
   it('T21: Administrar temas… navega a Ajustes › Temas con el origen del editor', async () => {

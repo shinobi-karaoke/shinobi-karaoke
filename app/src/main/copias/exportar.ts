@@ -1,6 +1,6 @@
 import { open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
-import { VERSION_ESQUEMA_CANCION, type Cancion } from '../../shared'
+import { VERSION_ESQUEMA_CANCION, esInstrumental, type Cancion } from '../../shared'
 import type { ResultadoExportacionCopiaIpc } from '../../shared/ipc'
 import { ajustesDeConfig } from './ajustes'
 import type { Avance, PuertosCopias } from './contexto'
@@ -19,6 +19,7 @@ import {
   type CancionManifiesto,
   type Manifiesto
 } from './formato'
+import { escribirFondos, planificarFondos } from './fondos'
 import { catalogoParaPaquete } from './temas'
 import { ErrorCancelado, EscritorZip } from './zip'
 
@@ -83,7 +84,10 @@ function instantaneaConTrabajos(c: Cancion): Cancion {
       delete paso.progreso
     }
   }
-  if (c.pasos.separacion.estado === 'en_curso') {
+  if (esInstrumental(c)) {
+    // Sigue siendo instrumental aunque se esté separando: el paso no queda pendiente en la copia.
+    if (r.pasos.separacion.estado === 'pendiente') r.pasos.separacion.estado = 'completado'
+  } else if (c.pasos.separacion.estado === 'en_curso') {
     r.pistas = null
     r.estado = 'borrador'
     delete r.modalidad
@@ -120,7 +124,8 @@ export async function planificarCanciones(
     }
     const carpeta = join(p.dirBiblioteca, id)
     const fuenteLista = original.pasos.fuente.estado === 'completado'
-    const pistasListas = original.pasos.separacion.estado === 'completado'
+    const pistasListas =
+      original.pasos.separacion.estado === 'completado' && !esInstrumental(original)
     const nombres: ArchivoCancion[] = [
       ...(conAudio && fuenteLista ? [original.fuente.mezcla] : []),
       ...(conAudio && pistasListas
@@ -177,11 +182,17 @@ export async function exportarPaquete(
   if (plan.length === 0) {
     throw new ErrorPaquete('NADA_QUE_HACER', 'Ninguna canción se puede guardar ahora.')
   }
-  if (peticion.libreBytes !== null && peticion.libreBytes < bytesDelPlan(plan)) {
+  const catalogo = p.temas?.datos() ?? null
+  const temasDe = (canciones: Cancion[]) =>
+    !catalogo || peticion.tipo === 'copia' ? catalogo : catalogoParaPaquete(catalogo, canciones)
+  const instantaneas = plan.map((c) => c.cancion)
+  const fondos = await planificarFondos(p, instantaneas, temasDe(instantaneas), peticion.conAudio)
+  const total = bytesDelPlan(plan) + fondos.reduce((t, f) => t + f.bytes, 0)
+  if (peticion.libreBytes !== null && peticion.libreBytes < total) {
     throw new ErrorPaquete('SIN_ESPACIO', 'No cabe en el destino.')
   }
 
-  avance.total(bytesDelPlan(plan))
+  avance.total(total)
   let escritor: EscritorZip | null = null
   let enMarcha = false
   try {
@@ -235,13 +246,9 @@ export async function exportarPaquete(
     }
     avance.cancion(plan.length, plan.length, '')
 
+    const fondosEscritos = await escribirFondos(escritor, fondos)
     const extras: ArchivoManifiesto[] = []
-    const catalogo = p.temas?.datos() ?? null
-    const temasPaquete = catalogo
-      ? peticion.tipo === 'copia'
-        ? catalogo
-        : catalogoParaPaquete(catalogo, escritas)
-      : null
+    const temasPaquete = temasDe(escritas)
     if (temasPaquete && (peticion.tipo === 'copia' || temasPaquete.temas.length > 0)) {
       const e = await escritor.anadirBuffer(
         ENTRADA_TEMAS,
@@ -270,7 +277,9 @@ export async function exportarPaquete(
       con_audio: peticion.conAudio,
       canciones,
       temas: temasPaquete?.temas.map((t) => t.id) ?? [],
-      extras
+      extras,
+      fondos: fondosEscritos,
+      ...(peticion.tipo === 'copia' && p.listas ? { listas: p.listas.obtener() } : {})
     }
     await escritor.anadirBuffer(
       ENTRADA_MANIFIESTO,

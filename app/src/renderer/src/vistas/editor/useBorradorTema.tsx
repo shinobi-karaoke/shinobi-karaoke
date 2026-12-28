@@ -22,6 +22,8 @@ interface Opciones {
   alFoco(destino: DestinoFocoTema): void
   /** «Guardar como tema nuevo…» desde el borrador (lo abre el panel). */
   alGuardarNuevo(): void
+  /** `false`: no hay una canción abierta que mencionar al guardar (vista Estilos). */
+  incluidaEsta?: boolean
 }
 
 /**
@@ -34,12 +36,15 @@ export function useBorradorTema({
   anunciar,
   refrescarResumen,
   alFoco,
-  alGuardarNuevo
+  alGuardarNuevo,
+  incluidaEsta = true
 }: Opciones) {
   const [dialogo, setDialogo] = useState<Dialogos>(null)
   const salida = useRef<((salir: boolean) => void) | null>(null)
   const modificado = borradorModificado(borrador)
   const enSalida = useRef(false)
+  /** «Guardar en un tema…» desde una canción personalizada: si no se guarda, vuelve como estaba. */
+  const sobre = useRef(false)
   const hayCambios = useRef(false)
   useEffect(() => {
     hayCambios.current = modificado
@@ -92,12 +97,37 @@ export function useBorradorTema({
     })
   }
 
-  function entrar(tema: {
+  function deshacerSobre(): void {
+    if (!sobre.current) return
+    sobre.current = false
+    salirDeD3()
+    despachar({ tipo: 'deshacer' })
+  }
+
+  interface TemaEditable {
     id: string
     nombre: string
     revision: number
     estilo: BorradorTema['estilo']
-  }) {
+  }
+
+  /** La canción ya tiene asignado `tema`: propone escribirle este aspecto y pide confirmación. */
+  function guardarSobre(tema: TemaEditable, estilo: BorradorTema['estilo']): void {
+    sobre.current = true
+    despachar({
+      tipo: 'entrar_borrador',
+      borrador: {
+        temaId: tema.id,
+        nombre: tema.nombre,
+        revision: tema.revision,
+        base: tema.estilo,
+        estilo
+      }
+    })
+    setDialogo('impacto')
+  }
+
+  function entrar(tema: TemaEditable) {
     despachar({
       tipo: 'entrar_borrador',
       borrador: {
@@ -132,27 +162,33 @@ export function useBorradorTema({
       {abierto && dialogo === 'impacto' && borrador && (
         <DialogoImpactoTema
           abierto
-          variante={{ tipo: 'guardar', tema: borrador.nombre, incluidaEsta: true }}
+          variante={{ tipo: 'guardar', tema: borrador.nombre, incluidaEsta }}
           op={{
             tipo: 'editar',
             temaId: borrador.temaId,
             revisionTema: borrador.revision,
             estilo: borrador.estilo
           }}
-          onCancelar={() => setDialogo(enSalida.current ? 'salir' : null)}
+          onCancelar={() => {
+            setDialogo(enSalida.current ? 'salir' : null)
+            deshacerSobre()
+          }}
           onGuardarNuevo={() => {
             setDialogo(null)
             if (enSalida.current) resolverSalida(false)
+            deshacerSobre()
             alGuardarNuevo()
           }}
           onError={(err) => {
             setDialogo(null)
             if (enSalida.current) resolverSalida(false)
+            deshacerSobre()
             mostrarErrorGuardado(err)
           }}
           onHecho={() => {
             const nombre = borrador.nombre
             const desdeSalida = enSalida.current
+            sobre.current = false
             void refrescarResumen().finally(() => {
               salirDeD3()
               setDialogo(null)
@@ -229,6 +265,7 @@ export function useBorradorTema({
     modificado,
     pedirSalida,
     entrar,
+    guardarSobre,
     guardarEn: () => setDialogo('impacto'),
     descartar,
     salir: salirDeD3,

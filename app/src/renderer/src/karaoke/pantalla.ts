@@ -20,7 +20,14 @@ const OPACIDAD_PUESTO: Record<number, number> = {
 const SEPARACION_JUNTO_ACTIVA = 0.6
 const SEPARACION_ENTRE_DEMAS = 0.25
 const INTERLINEA = 1.2
-const DESPLAZAMIENTO_FUNDIDO = 0.3
+/** «Estrofa quieta»: la página va centrada, con sitio encima para la cuenta. */
+const ESCALA_PAGINA = 0.9
+const SEPARACION_PAGINA = 0.35
+const CENTRO_PAGINA = 0.53
+const ALTO_PAGINA = 0.66
+/** Una línea sin luz: su tamaño en «Corriente» y su opacidad en «Estrofa quieta». */
+const ESCALA_SIN_LUZ = 0.7
+const OPACIDAD_SIN_LUZ = 0.75
 const ANCLA_DOS_LINEAS = 0.45
 const CENTRO_BLOQUE = 0.47
 const LIMITE_SUPERIOR = 0.1
@@ -129,7 +136,7 @@ function apilar(
 }
 
 export interface CopiaDispuesta {
-  rol: 'unica' | 'saliente' | 'entrante'
+  rol: 'unica'
   /** Centro en píxeles de la ventana (ya con `y0Px`). */
   centroY: number
   escala: number
@@ -183,6 +190,106 @@ export interface EntradaBloque {
 
 const mezclar = (a: number, b: number, t: number) => a + (b - a) * t
 
+interface OpcionesPagina {
+  tamano: number
+  region: Region
+  limites: readonly [number, number]
+  altura(id: string): number
+  suelos: Readonly<Record<number, number>>
+  aparicion: number
+  /** «Por mitades»: lo que falta por cantar se lee entero, sin atenuar. */
+  porCantarEntera: boolean
+}
+
+/** Una línea quieta: solo cambian la luz y, un poco, el tamaño. */
+function enSuSitio(
+  l: LineaEnPantalla,
+  centroY: number,
+  cabe: number,
+  o: OpcionesPagina
+): LineaDispuesta {
+  const luz = l.luz ?? 0
+  const cantada = l.progreso >= 1
+  const sinLuz =
+    o.porCantarEntera && !cantada ? 1 : Math.max(OPACIDAD_SIN_LUZ, o.suelos[cantada ? -1 : 1] ?? 0)
+  const opacidad = mezclar(sinLuz, 1, luz) * l.retirada * o.aparicion
+  return {
+    id: l.id,
+    copias: [
+      {
+        rol: 'unica',
+        centroY,
+        escala: mezclar(ESCALA_PAGINA, 1, luz) * cabe,
+        opacidad,
+        mezclaGris: cantada ? 1 - luz : 0,
+        dibujar: opacidad > 0
+      }
+    ]
+  }
+}
+
+/** «Por mitades»: cada mitad crece desde el centro, así que renovar una no mueve la otra. */
+function disponerMitades(lineas: readonly LineaEnPantalla[], o: OpcionesPagina): BloqueDispuesto {
+  const centro = o.region.y0Px + CENTRO_PAGINA * o.region.altoPx
+  const separacion = SEPARACION_PAGINA * o.tamano
+  const sitios = new Map<string, LineaDispuesta>()
+  let arriba = centro
+  // Mientras una mitad se renueva hay tres grupos, pero nunca dos a la vez en el mismo lado.
+  for (const lado of [0, 1] as const) {
+    const suyas = lineas.filter((l) => l.pagina?.mitad === lado)
+    if (suyas.length === 0) continue
+    const altos = suyas.map((l) => o.altura(l.id) * ESCALA_PAGINA)
+    const total = altos.reduce((s, a) => s + a + separacion, 0) - separacion / 2
+    const cabe = Math.min(1, (ALTO_PAGINA * o.region.altoPx) / 2 / total)
+    let y = lado === 0 ? centro - total * cabe : centro + (separacion / 2) * cabe
+    if (lado === 0) arriba = y
+    suyas.forEach((l, i) => {
+      const alto = altos[i]! * cabe
+      sitios.set(l.id, enSuSitio(l, y + alto / 2, cabe, o))
+      y += alto + separacion * cabe
+    })
+  }
+  return {
+    ancla: centro,
+    tamano: o.tamano,
+    lineas: lineas.map((l) => sitios.get(l.id)!),
+    indicadores: {
+      barraY: arriba - 0.45 * o.tamano,
+      puntosY: arriba - 0.85 * o.tamano,
+      cuentaY: arriba - 1.6 * o.tamano
+    }
+  }
+}
+
+/** «Estrofa quieta»: todas en su sitio; solo cambian la luz y, un poco, el tamaño. */
+function disponerPagina(lineas: readonly LineaEnPantalla[], o: OpcionesPagina): BloqueDispuesto {
+  if (lineas.some((l) => l.pagina?.mitad !== undefined)) return disponerMitades(lineas, o)
+  const altos = lineas.map((l) => o.altura(l.id) * ESCALA_PAGINA)
+  const total =
+    altos.reduce((s, a) => s + a, 0) + SEPARACION_PAGINA * o.tamano * (lineas.length - 1)
+  // Si no cabe (muchas líneas o muchos renglones), se reduce entera: nunca se corta una línea.
+  const cabe = Math.min(1, (ALTO_PAGINA * o.region.altoPx) / total)
+  const centro = o.region.y0Px + CENTRO_PAGINA * o.region.altoPx
+  const arriba = centro - (total * cabe) / 2
+  let y = arriba
+  const dispuestas = lineas.map((l, i): LineaDispuesta => {
+    const alto = altos[i]! * cabe
+    const centroY = y + alto / 2
+    y += alto + SEPARACION_PAGINA * o.tamano * cabe
+    return enSuSitio(l, centroY, cabe, o)
+  })
+  return {
+    ancla: centro,
+    tamano: o.tamano,
+    lineas: dispuestas,
+    indicadores: {
+      barraY: arriba - 0.45 * o.tamano,
+      puntosY: arriba - 0.85 * o.tamano,
+      cuentaY: arriba - 1.6 * o.tamano
+    }
+  }
+}
+
 export function disponerBloque(entrada: EntradaBloque): BloqueDispuesto {
   const { lineas, alturas, pantalla, region, suelos = {}, aparicion = 1 } = entrada
   const tamano =
@@ -200,7 +307,17 @@ export function disponerBloque(entrada: EntradaBloque): BloqueDispuesto {
   // El suelo es de un puesto: una línea que se va (objetivo 0) sigue llegando a 0.
   const conSuelo = (c: Colocada, puesto: number, nivel: number) =>
     c.opacidad > 0 ? Math.max(c.opacidad * nivel, suelos[puesto] ?? 0) : 0
-  const fundido = entrada.cambio?.tipo === 'fundido'
+  if (lineas[0]?.pagina) {
+    return disponerPagina(lineas, {
+      tamano,
+      region,
+      limites,
+      altura,
+      suelos,
+      aparicion,
+      porCantarEntera: pantalla.transicion === 'mitades'
+    })
+  }
 
   const resultado = lineas.map((linea): LineaDispuesta => {
     const a = origen.get(linea.id)!
@@ -210,42 +327,35 @@ export function disponerBloque(entrada: EntradaBloque): BloqueDispuesto {
     const ob = conSuelo(b, linea.hacia, nivel)
     const factor = linea.retirada * aparicion
     const x = linea.avance
-    if (fundido && linea.desde !== linea.hacia) {
-      const salto = DESPLAZAMIENTO_FUNDIDO * tamano
-      return {
-        id: linea.id,
-        copias: [
-          {
-            rol: 'saliente',
-            centroY: a.centro - salto * x,
-            escala: a.escala,
-            opacidad: oa * (1 - x) * factor,
-            mezclaGris: a.gris,
-            dibujar: a.dibujar && oa * (1 - x) * factor > 0
-          },
-          {
-            rol: 'entrante',
-            centroY: b.centro + salto * (1 - x),
-            escala: b.escala,
-            opacidad: ob * x * factor,
-            mezclaGris: b.gris,
-            dibujar: b.dibujar && ob * x * factor > 0
-          }
-        ]
-      }
-    }
     // Una línea que deja de caber (o vuelve a caber) se funde con el avance.
     const visible = mezclar(a.dibujar ? 1 : 0, b.dibujar ? 1 : 0, x)
-    const opacidad = mezclar(oa, ob, x) * visible * factor
+    // Con luz propia, el tamaño y el brillo no siguen al puesto: la que suena sigue grande mientras sube.
+    const { luz } = linea
+    const apagada = (c: Colocada, puesto: number) =>
+      conSuelo(
+        { ...c, opacidad: Math.min(c.opacidad, 0.9 - 0.1 * Math.abs(puesto)) },
+        puesto,
+        nivel
+      )
+    const base =
+      luz === undefined
+        ? mezclar(oa, ob, x)
+        : mezclar(mezclar(apagada(a, linea.desde), apagada(b, linea.hacia), x), 1, luz)
+    const escala = (c: Colocada, puesto: number) => (puesto === 0 ? ESCALA_SIN_LUZ : c.escala)
+    const opacidad = base * visible * factor
     return {
       id: linea.id,
       copias: [
         {
           rol: 'unica',
           centroY: mezclar(a.centro, b.centro, x),
-          escala: mezclar(a.escala, b.escala, x),
+          escala:
+            luz === undefined
+              ? mezclar(a.escala, b.escala, x)
+              : mezclar(mezclar(escala(a, linea.desde), escala(b, linea.hacia), x), 1, luz),
           opacidad,
-          mezclaGris: mezclar(a.gris, b.gris, x),
+          mezclaGris:
+            luz === undefined ? mezclar(a.gris, b.gris, x) : linea.progreso >= 1 ? 1 - luz : 0,
           dibujar: (a.dibujar || b.dibujar) && opacidad > 0
         }
       ]

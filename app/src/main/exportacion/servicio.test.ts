@@ -120,7 +120,8 @@ function montar(o: Opciones = {}) {
         Promise.resolve({
           formatos: {
             mkv_av1: { disponible: true, max_16_9: true, max_4_3: true },
-            webm_vp9: { disponible: true, max_16_9: true, max_4_3: true }
+            webm_vp9: { disponible: true, max_16_9: true, max_4_3: true },
+            mp4_h264: { disponible: true, max_16_9: true, max_4_3: true }
           }
         })
       )
@@ -783,7 +784,7 @@ describe('perfiles', () => {
   it('con 7,5 GiB se ofrece 2160 líneas y con 6 GiB sale motivo memoria', async () => {
     const con = await montar({ memoria: 7.5 * GIB }).servicio.perfiles()
     const grande = (p: (typeof con.perfiles)[number]) => p.alto === 2160
-    expect(con.perfiles).toHaveLength(48)
+    expect(con.perfiles).toHaveLength(72)
     expect(con.perfiles.filter(grande).every((p) => p.soportado && p.motivo === null)).toBe(true)
     const sin = await montar({ memoria: 6 * GIB }).servicio.perfiles()
     expect(sin.perfiles.filter(grande).every((p) => !p.soportado && p.motivo === 'memoria')).toBe(
@@ -797,7 +798,8 @@ describe('perfiles', () => {
       capacidades: async () => ({
         formatos: {
           mkv_av1: { disponible: true, max_16_9: false, max_4_3: true },
-          webm_vp9: { disponible: false, max_16_9: false, max_4_3: false }
+          webm_vp9: { disponible: false, max_16_9: false, max_4_3: false },
+          mp4_h264: { disponible: false, max_16_9: false, max_4_3: false }
         }
       })
     })
@@ -819,7 +821,8 @@ describe('perfiles', () => {
         return {
           formatos: {
             mkv_av1: { disponible: true, max_16_9: true, max_4_3: true },
-            webm_vp9: { disponible: true, max_16_9: true, max_4_3: true }
+            webm_vp9: { disponible: true, max_16_9: true, max_4_3: true },
+            mp4_h264: { disponible: true, max_16_9: true, max_4_3: true }
           }
         }
       }

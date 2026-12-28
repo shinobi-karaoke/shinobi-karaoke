@@ -10,14 +10,16 @@ import {
   type ReactNode
 } from 'react'
 import { createPortal } from 'react-dom'
-import { ListMusic, Mic, MonitorUp, SquareCheck } from 'lucide-react'
+import { ListMusic, MonitorUp, SquareCheck } from 'lucide-react'
 import { vistaAlContinuar } from '@shared/derivados'
+import { extraDe } from '@shared/datosExtra'
 import type { ResumenCancionIpc } from '@shared/ipc'
 import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
+import { Shuriken } from '../../componentes/Shuriken'
 import { Boton } from '../../componentes/Boton'
 import { ControlSegmentado } from '../../componentes/ControlSegmentado'
 import { Icono } from '../../componentes/Icono'
-import { MenuContextual } from '../../componentes/MenuContextual'
+import { MenuContextual, type ItemMenu } from '../../componentes/MenuContextual'
 import { mostrarToast } from '../../componentes/gestorToasts'
 import { useExportaciones } from '../../exportacion/contexto'
 import { EXP_ELIMINAR_EXTRA } from '../../exportacion/dialogo/textosProgreso'
@@ -27,12 +29,13 @@ import { useNavegacion, type Vista } from '../../navegacion/estado'
 import { progresoVisto } from '../../navegacion/progresoVisto'
 import { useSesion } from '../../sesion/ProveedorSesion'
 import { ATRIBUTO_BOTON_COLA } from '../../sesion/foco'
-import { BIB_COLA, COLA, SES } from '../../sesion/textos'
+import { BIB_COLA, BIB_VIDEO, COLA, MANDO, SES } from '../../sesion/textos'
 import { useTrabajosVivos } from '../../trabajos/useTrabajos'
 import { useTandaPreparacion } from '../../trabajos/useTandaPreparacion'
 import { useCatalogoTemas } from '../../temas/useCatalogoTemas'
 import { datosLrclibDe } from '../anadir/CamposDatos'
 import { DialogoConfirmar, DialogoEditarDatos, type InicialEditar } from './DialogosCancion'
+import { DialogoPortada } from '../portada/DialogoPortada'
 import { BandejaPendientes } from './BandejaPendientes'
 import { BarraSeleccion } from './BarraSeleccion'
 import { Buscador } from './Buscador'
@@ -54,9 +57,16 @@ import { ACC, MOTIVO } from './acciones/textos'
 import { useAgregarVarias } from './acciones/useAgregarVarias'
 import { useAvisoReanudacion } from './avisoReanudacion'
 import { DialogoResultadoPreparacion } from './DialogoResultadoPreparacion'
+import { ID_FAVORITOS } from '@shared/listas'
+import { CabeceraLista } from '../../listas/CabeceraLista'
+import { DialogoLista, type PedidoLista } from '../../listas/DialogoLista'
+import { haceCuanto, LIS } from '../../listas/textos'
+import { useHistorial } from '../../listas/useHistorial'
+import { useListas } from '../../listas/useListas'
 import { CasillaGrupo } from './CasillaGrupo'
 import { DialogoAplicarTema, type SalidaLote } from './DialogoAplicarTema'
 import { EncabezadoGrupo } from './EncabezadoGrupo'
+import { AvisoColaGuardada } from './cola/AvisoColaGuardada'
 import { PanelColaHost } from './cola/PanelColaHost'
 import { ID_PANEL_COLA } from './cola/PanelCola'
 import { DialogoPantallasPedido } from './sesion/DialogoPantallas'
@@ -68,6 +78,7 @@ import {
   casillaDe,
   contarBandeja,
   contarPorFiltro,
+  etiquetasEnUso,
   filtrarCanciones,
   type FiltroBiblioteca
 } from './filtrado'
@@ -116,7 +127,7 @@ function EstadoVacio() {
   const { ir } = useNavegacion()
   return (
     <div className={estilos.vacio}>
-      <Icono icono={Mic} tamano={64} className={estilos.vacioIcono} />
+      <Shuriken size={88} className={estilos.vacioIcono} />
       <h1 id="titulo-vista" className="t-display" tabIndex={-1} data-foco-inicial>
         Tu biblioteca está vacía
       </h1>
@@ -147,6 +158,9 @@ function EstadoVacio() {
 let filtroDeSesion: FiltroBiblioteca = 'todas'
 // La casilla de la bandeja de pendientes también dura la sesión (spec 02 · Feature 5).
 let casillaDeSesion: CasillaBandeja | null = null
+let listaDeSesion: string | null = null
+/** «Cantadas hace poco» se elige como una lista, pero no lo es. */
+const ID_HISTORIAL = 'historial'
 // Los grupos plegados también viven solo en la sesión (no se guardan; al reiniciar, todo desplegado).
 let plegadosDeSesion: ReadonlySet<string> = new Set()
 /** Espera tras la última pulsación antes de anunciar el recuento (`bib.anuncio.resultados`). */
@@ -155,6 +169,7 @@ export const RETRASO_ANUNCIO_MS = 500
 export function reiniciarFiltroDeSesion(): void {
   filtroDeSesion = 'todas'
   casillaDeSesion = null
+  listaDeSesion = null
   plegadosDeSesion = new Set()
   reiniciarAgruparDeSesion()
   reiniciarSeleccionDeSesion()
@@ -162,6 +177,7 @@ export function reiniciarFiltroDeSesion(): void {
 
 type DialogoActivo =
   | { tipo: 'datos'; id: string; inicial: InicialEditar }
+  | { tipo: 'portada'; id: string }
   | { tipo: 'borrador'; id: string }
   | { tipo: 'eliminar'; id: string }
   | { tipo: 'cancelar'; id: string; paso: 'fuente' | 'separacion'; trabajoId: string }
@@ -254,10 +270,47 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
   const [resaltada, setResaltada] = useState<EnfoqueBiblioteca | null>(null)
   // Las importadas de un paquete se resaltan juntas 2 s con borde `info` (spec 02 · Feature 9).
   const [resaltadasInfo, setResaltadasInfo] = useState<ReadonlySet<string>>(new Set())
-  const [agrupar, cambiarAgrupar] = useAgrupar()
+  const datosListas = useListas()
+  const { listas, cambiar: cambiarLista } = datosListas
+  const [listaElegida, setListaElegida] = useState<string | null>(listaDeSesion)
+  const elegirLista = (id: string | null) => {
+    listaDeSesion = id
+    setListaElegida(id)
+    setAnclada(null)
+    setCambioDeVista((n) => n + 1)
+  }
+  /** Lista abierta; si se elimina, vuelven todas las canciones. */
+  const listaAbierta = listas.find((l) => l.id === listaElegida) ?? null
+  const historial = useHistorial()
+  const enHistorial = listaElegida === ID_HISTORIAL
+  const cantadas = useMemo(
+    () => (enHistorial ? new Map(historial.map((h) => [h.cancion, h])) : null),
+    [enHistorial, historial]
+  )
+  const [borrandoHistorial, setBorrandoHistorial] = useState(false)
+  const [pedidoLista, setPedidoLista] = useState<PedidoLista | null>(null)
+  const [eliminandoLista, setEliminandoLista] = useState(false)
+  const favoritas = useMemo(
+    () => new Set(listas.find((l) => l.id === ID_FAVORITOS)?.canciones),
+    [listas]
+  )
+  // Con una lista abierta, solo sus canciones y en su orden.
+  const enLista = useMemo(() => {
+    const ids = cantadas ? [...cantadas.keys()] : listaAbierta?.canciones
+    if (!ids) return canciones
+    const porId = new Map(canciones.map((c) => [c.id, c]))
+    return ids.flatMap((id) => porId.get(id) ?? [])
+  }, [canciones, listaAbierta, cantadas])
+  const [agruparElegido, cambiarAgrupar] = useAgrupar()
+  const agrupar = listaAbierta || enHistorial ? 'ninguno' : agruparElegido
   const [plegados, setPlegados] = useState<ReadonlySet<string>>(plegadosDeSesion)
   // Canción que sigue visible tras «Editar datos» aunque ya no coincida, hasta el siguiente cambio.
   const [anclada, setAnclada] = useState<string | null>(null)
+  const etiquetas = useMemo(() => etiquetasEnUso(canciones), [canciones])
+  const [etiquetaElegida, setEtiquetaElegida] = useState<string | null>(null)
+  // Si la etiqueta deja de usarse, el filtro se quita solo.
+  const etiqueta =
+    etiquetaElegida !== null && etiquetas.includes(etiquetaElegida) ? etiquetaElegida : null
   const [movida, setMovida] = useState<{ id: string; grupoId: string; titulo: string } | null>(null)
   const [anuncio, setAnuncio] = useState('')
   const [cambioDeVista, setCambioDeVista] = useState(0)
@@ -282,8 +335,8 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
   } | null>(null)
 
   const visibles = useMemo(
-    () => filtrarCanciones(canciones, filtro, busqueda, anclada, casilla),
-    [canciones, filtro, busqueda, anclada, casilla]
+    () => filtrarCanciones(enLista, filtro, busqueda, anclada, casilla, etiqueta),
+    [enLista, filtro, busqueda, anclada, casilla, etiqueta]
   )
   const { buscando, coincidencias } = useBusquedaLetra(busqueda, canciones)
   // Solo las que no están ya en la rejilla, en el orden de la biblioteca y con el mismo filtro.
@@ -291,13 +344,13 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
     if (coincidencias.length === 0) return []
     const porId = new Map(coincidencias.map((c) => [c.id, c]))
     const arriba = new Set(visibles.map((c) => c.id))
-    return filtrarCanciones(canciones, filtro, '', null, casilla).flatMap((resumen) => {
+    return filtrarCanciones(enLista, filtro, '', null, casilla, etiqueta).flatMap((resumen) => {
       const coincidencia = porId.get(resumen.id)
       return coincidencia && !resumen.danada && !arriba.has(resumen.id)
         ? [{ resumen, coincidencia }]
         : []
     })
-  }, [coincidencias, visibles, canciones, filtro, casilla])
+  }, [coincidencias, visibles, enLista, filtro, casilla, etiqueta])
   // Los grupos por fecha se calculan al mostrar la vista (no bajo el cursor ni al pasar la medianoche).
   const [ahora] = useState(() => new Date())
   const grupos = useMemo(
@@ -496,7 +549,7 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
       setAnuncio(letra > 0 ? BUS.letraAnuncio(recuento, letra) : recuento)
     }, RETRASO_ANUNCIO_MS)
     return () => clearTimeout(plazo)
-  }, [busqueda, filtro, agrupar])
+  }, [busqueda, filtro, agrupar, etiqueta])
 
   // «Editar datos» movió la canción de grupo: se despliega el grupo, se enfoca y se anuncia.
   useEffect(() => {
@@ -605,6 +658,7 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
           titulo: m.titulo,
           artista: m.artista,
           album: m.album,
+          ...extraDe(m),
           lrclib: datosLrclibDe(cancion)
         }
       })
@@ -819,7 +873,20 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
       agregarSiguiente: (id) => void agregarACola(id, tituloDe(id), 'siguiente'),
       reproducirEnOtraPantalla: (id) => abrirDialogoPantallas({ inicio: { cancionId: id } }),
       editarDatos: (id) => void abrirEditarDatos(id),
+      cambiarPortada: (id) => setDialogo({ tipo: 'portada', id }),
+      alternarFavorita: (id) =>
+        void cambiarLista({
+          tipo: favoritas.has(id) ? 'quitar' : 'agregar',
+          id: ID_FAVORITOS,
+          canciones: [id]
+        }),
+      anadirALista: (id) =>
+        setPedidoLista({ tipo: 'anadir', canciones: [id], titulo: tituloDe(id) }),
       volverABorrador: (id) => setDialogo({ tipo: 'borrador', id }),
+      descargarDirecta: (id) =>
+        void window.shinobi.fuente
+          .descargarDirecta(id)
+          .then(() => mostrarToast({ tipo: 'info', mensaje: MANDO.descargando }), avisarError),
       reintentar: (id) => void reintentarPaso(id),
       cancelarTrabajo,
       resepararPistas: (id) => void resepararPistas(id),
@@ -845,9 +912,39 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
       temasUsables,
       probar,
       preparar,
-      ajustarFines.pedir
+      ajustarFines.pedir,
+      favoritas,
+      cambiarLista
     ]
   )
+
+  const lineaCantada = (id: string): string | undefined => {
+    const h = cantadas?.get(id)
+    return h && LIS.cantada(h.veces, haceCuanto(h.fecha), h.canta)
+  }
+
+  /** Entradas del ⋯ con una lista abierta: se mueve respecto a las vecinas que se ven. */
+  const itemsDeLista = (id: string): ItemMenu[] | undefined => {
+    if (!listaAbierta) return undefined
+    const { id: lista, nombre } = listaAbierta
+    const orden = visibles.map((c) => c.id)
+    const i = orden.indexOf(id)
+    const mover = (antesDe: string | null) => () =>
+      void cambiarLista({ tipo: 'mover', id: lista, cancion: id, antesDe })
+    return [
+      ...(i > 0
+        ? [{ id: 'listaSubir', etiqueta: LIS.subir, alSeleccionar: mover(orden[i - 1]!) }]
+        : []),
+      ...(i < orden.length - 1
+        ? [{ id: 'listaBajar', etiqueta: LIS.bajar, alSeleccionar: mover(orden[i + 2] ?? null) }]
+        : []),
+      {
+        id: 'listaQuitar',
+        etiqueta: LIS.quitarDe(nombre),
+        alSeleccionar: () => void cambiarLista({ tipo: 'quitar', id: lista, canciones: [id] })
+      }
+    ]
+  }
 
   const seleccionablesVisibles = () => ordenVisual.filter(esSeleccionable).map((c) => c.id)
 
@@ -1003,6 +1100,9 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
         activa={c.id === idActiva}
         alEnfocar={setActiva}
         vivo={trabajoVivoDe(c.id, vivos)}
+        favorita={favoritas.has(c.id)}
+        lineaCantada={lineaCantada(c.id)}
+        itemsDeLista={itemsDeLista(c.id)}
         seleccion={
           sel.activo
             ? {
@@ -1129,9 +1229,10 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
     )
   }
 
+  const idsDeTodas = new Set(canciones.map((c) => c.id))
   const pendientesCola = sesion.estado?.pendientes.length ?? 0
   const cuentas = contarPorFiltro(canciones)
-  const filtrando = filtro !== 'todas' || busqueda.trim() !== ''
+  const filtrando = filtro !== 'todas' || busqueda.trim() !== '' || etiqueta !== null
   const texto = busqueda.trim()
   const agrupacion = AGRUPACIONES.find((a) => a.valor === agrupar) ?? AGRUPACIONES[0]!
 
@@ -1217,6 +1318,9 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
               cuentas={cuentasAcciones}
               alAccion={ejecutarAccion}
               alAplicar={abrirAplicarLote}
+              alAnadirALista={() =>
+                setPedidoLista({ tipo: 'anadir', canciones: ordenadas.map((r) => r.id) })
+              }
               alSeleccionarVisibles={() => sel.anadir(seleccionablesVisibles())}
               alQuitar={sel.vaciar}
               alTerminar={() => {
@@ -1243,16 +1347,65 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
               />
               <div className={estilos.finHerramientas}>
                 <MenuContextual
-                  etiqueta={BUS.agruparMenu}
-                  textoBoton={BUS.agrupar(agrupacion.etiqueta, agrupar === 'ninguno')}
-                  ariaBoton={`${BUS.agruparMenu}: ${agrupacion.etiqueta}`}
-                  items={AGRUPACIONES.map((a) => ({
-                    id: a.valor,
-                    etiqueta: a.etiqueta,
-                    marcado: a.valor === agrupar,
-                    alSeleccionar: () => setAgrupacion(a.valor)
-                  }))}
+                  etiqueta={LIS.menu}
+                  textoBoton={LIS.boton(
+                    enHistorial ? LIS.historial : (listaAbierta?.nombre ?? null)
+                  )}
+                  items={[
+                    {
+                      id: 'todas',
+                      etiqueta: LIS.todas,
+                      marcado: listaAbierta === null && !enHistorial,
+                      alSeleccionar: () => elegirLista(null)
+                    },
+                    {
+                      id: ID_HISTORIAL,
+                      etiqueta: LIS.historial,
+                      marcado: enHistorial,
+                      alSeleccionar: () => elegirLista(ID_HISTORIAL)
+                    },
+                    ...listas.map((l) => ({
+                      id: l.id,
+                      etiqueta: LIS.opcion(
+                        l.nombre,
+                        l.canciones.filter((id) => idsDeTodas.has(id)).length
+                      ),
+                      marcado: l.id === listaAbierta?.id,
+                      alSeleccionar: () => elegirLista(l.id)
+                    })),
+                    {
+                      id: 'nueva',
+                      etiqueta: LIS.nueva,
+                      separadorAntes: true,
+                      alSeleccionar: () => setPedidoLista({ tipo: 'crear', canciones: [] })
+                    }
+                  ]}
                 />
+                {etiquetas.length > 0 && (
+                  <MenuContextual
+                    etiqueta={BUS.etiquetaMenu}
+                    textoBoton={BUS.etiqueta(etiqueta)}
+                    items={[null, ...etiquetas].map((e) => ({
+                      id: e ?? '',
+                      etiqueta: e ?? BUS.etiquetaTodas,
+                      marcado: e === etiqueta,
+                      alSeleccionar: () => setEtiquetaElegida(e)
+                    }))}
+                  />
+                )}
+                {!listaAbierta && !enHistorial && (
+                  <MenuContextual
+                    etiqueta={BUS.agruparMenu}
+                    textoBoton={BUS.agrupar(agrupacion.etiqueta, agrupar === 'ninguno')}
+                    ariaBoton={`${BUS.agruparMenu}: ${agrupacion.etiqueta}`}
+                    items={AGRUPACIONES.map((a) => ({
+                      id: a.valor,
+                      etiqueta: a.etiqueta,
+                      marcado: a.valor === agrupar,
+                      alSeleccionar: () => setAgrupacion(a.valor)
+                    }))}
+                  />
+                )}
                 <Boton ref={botonSeleccionar} onClick={entrarSeleccion}>
                   <Icono icono={SquareCheck} tamano={16} />
                   {SEL.boton}
@@ -1261,6 +1414,7 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
             </div>
           )}
         </div>
+        <AvisoColaGuardada />
         {reanudacion.aviso && (
           <div className={estilos.avisosPrep}>
             <AvisoEnLinea
@@ -1289,6 +1443,40 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
             </AvisoEnLinea>
           </div>
         )}
+        {enHistorial && !sel.activo && (
+          <CabeceraLista
+            lista={{ id: ID_HISTORIAL, nombre: LIS.historial }}
+            canciones={enLista}
+            alEncolar={(ids) => void agregarVarias(ids)}
+            alRenombrar={() => undefined}
+            alEliminar={() => undefined}
+            alSalir={() => elegirLista(null)}
+            alBorrarHistorial={() => setBorrandoHistorial(true)}
+          />
+        )}
+        {borrandoHistorial && (
+          <DialogoConfirmar
+            titulo={LIS.dialogoBorrar}
+            cuerpo={LIS.cuerpoBorrar}
+            etiquetaConfirmar={LIS.confirmarBorrar}
+            destructivo
+            alCancelar={() => setBorrandoHistorial(false)}
+            alConfirmar={async () => {
+              await window.shinobi.historial.borrar().catch(avisarError)
+              setBorrandoHistorial(false)
+            }}
+          />
+        )}
+        {listaAbierta && !sel.activo && (
+          <CabeceraLista
+            lista={listaAbierta}
+            canciones={enLista}
+            alEncolar={(ids) => void agregarVarias(ids)}
+            alRenombrar={() => setPedidoLista({ tipo: 'renombrar', lista: listaAbierta })}
+            alEliminar={() => setEliminandoLista(true)}
+            alSalir={() => elegirLista(null)}
+          />
+        )}
         {visibles.length === 0 ? (
           <div
             className={estilos.sinResultados}
@@ -1298,7 +1486,21 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
             {enLetra.length > 0 && !sel.activo ? (
               <p>{BUS.letraSolo(texto)}</p>
             ) : (
-              !buscando && <p>{textoSinResultados(filtro, texto)}</p>
+              !buscando && (
+                <p>
+                  {enHistorial && enLista.length === 0
+                    ? LIS.vacioHistorial
+                    : listaAbierta || enHistorial
+                      ? enLista.length > 0
+                        ? LIS.sinCoincidencias
+                        : listaAbierta?.id === ID_FAVORITOS
+                          ? LIS.vaciaFavoritos
+                          : LIS.vacia
+                      : etiqueta !== null && texto === ''
+                        ? BUS.sinEtiqueta(etiqueta)
+                        : textoSinResultados(filtro, texto)}
+                </p>
+              )
             )}
             {texto !== '' && enLetra.length === 0 && !buscando && (
               <div className={estilos.accionesVacio}>
@@ -1375,6 +1577,27 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
           </div>
         )}
         {!sel.activo && <ResultadosLetra key={texto} resultados={enLetra} acciones={acciones} />}
+        {pedidoLista && (
+          <DialogoLista
+            pedido={pedidoLista}
+            datos={datosListas}
+            alCerrar={() => setPedidoLista(null)}
+            alCrear={(id) => pedidoLista.tipo === 'crear' && elegirLista(id)}
+          />
+        )}
+        {eliminandoLista && listaAbierta && (
+          <DialogoConfirmar
+            titulo={LIS.dialogoEliminar(listaAbierta.nombre)}
+            cuerpo={LIS.cuerpoEliminar}
+            etiquetaConfirmar={LIS.confirmarEliminar}
+            destructivo
+            alCancelar={() => setEliminandoLista(false)}
+            alConfirmar={async () => {
+              await cambiarLista({ tipo: 'eliminar', id: listaAbierta.id })
+              setEliminandoLista(false)
+            }}
+          />
+        )}
         {marcarRevision.dialogos}
         {ajustarFines.dialogo}
         {dialogo?.tipo === 'datos' && (
@@ -1389,11 +1612,14 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
             }}
           />
         )}
+        {dialogo?.tipo === 'portada' && dialogoResumen && (
+          <DialogoPortada resumen={dialogoResumen} alCerrar={() => setDialogo(null)} />
+        )}
         {dialogo?.tipo === 'borrador' && dialogoResumen && (
           <DialogoConfirmar
-            titulo="¿Volver a borrador?"
-            cuerpo={`«${tituloDeTarjeta(dialogoResumen)}» dejará de poder reproducirse hasta que la marques como lista otra vez. No se pierde nada.${estaEnCola ? ` ${BIB_COLA.dialogoBorrador}` : ''}`}
-            etiquetaConfirmar="Volver a borrador"
+            titulo={dialogoResumen.talCual ? BIB_VIDEO.dialogo : '¿Volver a borrador?'}
+            cuerpo={`${dialogoResumen.talCual ? BIB_VIDEO.cuerpo : ''}«${tituloDeTarjeta(dialogoResumen)}» dejará de poder reproducirse hasta que la marques como lista otra vez. No se pierde nada.${estaEnCola ? ` ${BIB_COLA.dialogoBorrador}` : ''}`}
+            etiquetaConfirmar={dialogoResumen.talCual ? BIB_VIDEO.confirmar : 'Volver a borrador'}
             alCancelar={() => setDialogo(null)}
             alConfirmar={() => confirmarBorrador(dialogo.id)}
           />

@@ -1,3 +1,5 @@
+import { historialSchema, type EntradaHistorial } from './historial'
+import { listasSchema, operacionListaSchema, type Lista, type OperacionLista } from './listas'
 import { z } from 'zod'
 import { MAX_BUSQUEDA_LETRA } from './busqueda'
 import { CANALES } from './canales'
@@ -10,10 +12,20 @@ import {
   NOMBRES_PASO,
   PASOS_PREPARACION,
   RESULTADOS_BUSQUEDA,
+  USOS_VIDEO,
   MOTIVOS_NO_ELIGE
 } from './cancion'
 import { CODIGOS_ERROR } from './errores'
 import { compilacionSchema } from './compilacion'
+import { portadaNuevaSchema, portadaSchema, type PortadaNueva } from './portada'
+import { camposExtraEditables, datosExtraSchema } from './datosExtra'
+import {
+  VIDEOS_SALA,
+  ajustesSalaSchema,
+  estadoSalaSchema,
+  type AjustesSala,
+  type EstadoSala
+} from './sala'
 import { estiloSchema } from './estilo'
 import {
   AUDIOS_EXPORTACION,
@@ -42,6 +54,8 @@ import { letraSchema } from './letra'
 import { nombreTemaSchema, type Procedencia } from './temas'
 import {
   AGRUPACIONES_BIBLIOTECA,
+  TIPOS_MUSICA,
+  ANCHO_COLA,
   TRANSICION_S,
   configSchema,
   precisoParcialSchema,
@@ -60,6 +74,7 @@ import {
   abrirSesionSchema,
   agregarColaResSchema,
   agregarColaSchema,
+  cantaColaSchema,
   confirmarCierreSesionSchema,
   detenerTransicionSchema,
   empezarSesionSchema,
@@ -78,6 +93,7 @@ import {
   solicitudCierreSchema,
   type SolicitudCierreIpc,
   siguienteSesionSchema,
+  buscarSesionSchema,
   transporteSesionSchema,
   vaciarColaSchema,
   type AbrirSesion,
@@ -165,7 +181,8 @@ const MAX_IDS_LOTE = 500
 export const metadatosEditablesSchema = z.strictObject({
   titulo: textoCorto.refine((t) => t.trim().length > 0, 'El título no puede estar vacío'),
   artista: textoCorto,
-  album: textoCorto.nullable()
+  album: textoCorto.nullable(),
+  ...camposExtraEditables
 })
 export type MetadatosEditables = z.infer<typeof metadatosEditablesSchema>
 
@@ -547,7 +564,11 @@ export const resumenCancionSchema = z.object({
   /** Álbum visible (`null` si no tiene) y claves de identidad para agrupar en el renderer. */
   album: z.string().nullable(),
   claves: clavesCancionSchema,
+  /** Invitados, año, género y etiquetas, si los tiene (ADR 0039). */
+  extra: datosExtraSchema.optional(),
   apariencia: aparienciaResumenSchema,
+  /** Portada propia: sus imágenes son `shinobi-media://fondos/<hash>.jpg` (ADR 0040). */
+  portada: portadaSchema.optional(),
   /** URL `shinobi-media://<id>/fuente/miniatura.jpg`, nunca una ruta del disco. */
   miniatura: z.string().nullable(),
   pasos: z.record(z.enum(NOMBRES_PASO), pasoResumenSchema).nullable(),
@@ -557,6 +578,11 @@ export const resumenCancionSchema = z.object({
   lineasConTiempo: z.number().optional(),
   /** Origen del audio (`Falta descargar el audio` frente a `Falta preparar el audio`); ausente en versiones anteriores. */
   fuenteTipo: z.enum(['archivo', 'youtube']).optional(),
+  /** Añadida como instrumental: no hay voz separada (ADR 0035). */
+  sinVoz: z.literal(true).optional(),
+  /** Karaoke en video que se ve tal cual, sin letra encima (ADR 0037). */
+  talCual: z.literal(true).optional(),
+  directa: z.literal(true).optional(),
   danada: z.boolean(),
   motivo: z.enum(['json', 'pistas']).nullable(),
   /** Dañada por pistas y sin `fuente/mezcla.flac`: no se puede re-separar (0070). */
@@ -678,7 +704,23 @@ export const configParcialRendererSchema = z.strictObject({
   // cambian `aceptarYUsarRapido` y `volverACalidad` (0057).
   // `estilo_predeterminado` (0.1.0) ya no lo escribe el renderer: el predeterminado es un tema (0170).
   // «Agrupar por» de la Biblioteca (ADR 0016 §9): enum estricto, sin `.catch`.
-  biblioteca: z.strictObject({ agrupar: z.enum(AGRUPACIONES_BIBLIOTECA) }).optional(),
+  biblioteca: z
+    .strictObject({
+      agrupar: z.enum(AGRUPACIONES_BIBLIOTECA).optional(),
+      ancho_cola: z.number().int().min(ANCHO_COLA.min).max(ANCHO_COLA.max).nullable().optional()
+    })
+    .optional(),
+  sala: z
+    .strictObject({ youtube: z.boolean().optional(), videos: z.enum(VIDEOS_SALA).optional() })
+    .optional(),
+  // Música entre canciones (ADR 0045).
+  musica: z
+    .strictObject({
+      tipo: z.enum(TIPOS_MUSICA).optional(),
+      id: z.string().min(1).max(200).nullable().optional(),
+      volumen: z.number().min(0).max(1).optional()
+    })
+    .optional(),
   aviso_youtube_aceptado: z.iso.datetime().nullable().optional(),
   // Preferencias de paneles del editor (0155): estrictas y sin `.catch`; un valor inválido se rechaza.
   // 0.2.3 (ADR 0030 §5): la casilla «Incluir la voz en los coros» del diálogo de exportación.
@@ -831,7 +873,9 @@ export const importacionLeidaSchema = z.object({
   datos: propuestaDatosSchema.optional(),
   gananciaDb: z.number(),
   /** Más de 10 min: la UI muestra el aviso (no es un error). */
-  larga: z.boolean()
+  larga: z.boolean(),
+  /** El archivo tiene imagen: se puede guardar su video (ADR 0037). */
+  conVideo: z.boolean().optional()
 })
 export type ImportacionLeidaIpc = z.infer<typeof importacionLeidaSchema>
 
@@ -1036,7 +1080,9 @@ export const listoExportacionSchema = z.strictObject({
 })
 
 export const perfilesIpcSchema = z.object({
-  formatos: z.array(z.object({ id: formatoExportacionSchema, extension: z.enum(['mkv', 'webm']) })),
+  formatos: z.array(
+    z.object({ id: formatoExportacionSchema, extension: z.enum(['mkv', 'webm', 'mp4']) })
+  ),
   perfiles: z.array(
     z.object({
       formato: formatoExportacionSchema,
@@ -1071,7 +1117,8 @@ export const instantaneaExportacionSchema = z.object({
   estilo: estiloSchema,
   modalidad: z.enum(MODALIDADES),
   gananciaDb: z.number(),
-  vozDisponible: z.boolean()
+  vozDisponible: z.boolean(),
+  talCual: z.literal(true).optional()
 }) satisfies z.ZodType<InstantaneaExportacion>
 
 export const progresoExportacionSchema = z.object({
@@ -1229,6 +1276,7 @@ export const tandaPreparacionSchema = z.object({
       resultado: z
         .enum([
           'lista_para_revisar',
+          'lista',
           'elige_letra',
           'sin_letra',
           'letra_pendiente',
@@ -1290,6 +1338,16 @@ export const leerArchivosSchema = z.strictObject({
   rutas: z.array(z.string().min(1).max(4096)).min(1).max(500).optional()
 })
 export const leerCarpetaSchema = z.strictObject({ ruta: z.string().min(1).max(4096).optional() })
+/** Búsqueda en YouTube (propuesta 050): lo que se muestra de cada resultado. */
+export const MAX_BUSQUEDA_YOUTUBE = 200
+export const resultadoBusquedaSchema = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
+  titulo: z.string(),
+  canal: z.string(),
+  duracionS: z.number().nonnegative(),
+  miniaturaDataUrl: z.string().nullable()
+})
+export type ResultadoBusquedaIpc = z.infer<typeof resultadoBusquedaSchema>
 export const infoListaSchema = z.strictObject({ url: z.string().min(1).max(2048) })
 export const listaYoutubeSchema = z.object({
   titulo: z.string(),
@@ -1315,10 +1373,30 @@ export const entradaLoteSchema = z.discriminatedUnion('tipo', [
   z.strictObject({ tipo: z.literal('archivo'), ref: z.uuid() }),
   z.strictObject({ tipo: z.literal('youtube'), id: z.string().min(1).max(64) })
 ])
+/** Al confirmar una fuente: sustituir la de una canción sin audio, o crear una que ya es instrumental. */
+export const opcionesConfirmarFuenteSchema = z
+  .strictObject({
+    cancionId: idCancionSchema.optional(),
+    instrumental: z.literal(true).optional(),
+    /** Guardar también el video (ADR 0037). */
+    video: z.enum(USOS_VIDEO).optional()
+  })
+  .refine(
+    (o) => !(o.cancionId && (o.instrumental || o.video)),
+    'Al sustituir se conserva el tipo de audio'
+  )
+  .refine(
+    (o) => o.video !== 'tal_cual' || o.instrumental,
+    'Un video tal cual no tiene voz que separar'
+  )
+export type OpcionesConfirmarFuente = z.infer<typeof opcionesConfirmarFuenteSchema>
+
 export const loteSchema = z
   .strictObject({
     entradas: z.array(entradaLoteSchema).min(1).max(MAX_LOTE),
-    metadatos: z.array(metadatosEditablesSchema).min(1).max(MAX_LOTE)
+    metadatos: z.array(metadatosEditablesSchema).min(1).max(MAX_LOTE),
+    /** Todas son instrumentales: no se separan (ADR 0035). */
+    instrumental: z.literal(true).optional()
   })
   .refine((l) => l.entradas.length === l.metadatos.length, 'Una entrada por cada metadato')
   .refine((l) => {
@@ -1332,7 +1410,15 @@ export const resultadoLoteSchema = z.object({
 })
 
 /** Acciones por lotes en la Biblioteca (ADR 0026 §4): previsualizar, ejecutar con `version`. */
+const valorDatoSchema = z.object({
+  valor: z.string(),
+  clave: z.string(),
+  canciones: z.number().int()
+})
 export const valoresDatosSchema = z.object({
+  /** Géneros y etiquetas ya usados (ADR 0039). */
+  generos: z.array(valorDatoSchema).optional(),
+  etiquetas: z.array(valorDatoSchema).optional(),
   artistas: z.array(
     z.object({ valor: z.string(), clave: z.string(), canciones: z.number().int() })
   ),
@@ -1354,11 +1440,15 @@ export const coincidenciaLetraSchema = z.object({
   hasta: z.number().int()
 })
 export type CoincidenciaLetraIpc = z.infer<typeof coincidenciaLetraSchema>
+export type ValorDatoIpc = z.infer<typeof valorDatoSchema>
 export type ValoresDatosIpc = z.infer<typeof valoresDatosSchema>
 const datosVariasForma = {
   ids: idsCancionSchema,
   artista: textoCorto.optional(),
-  album: textoCorto.nullable().optional()
+  album: textoCorto.nullable().optional(),
+  genero: camposExtraEditables.genero,
+  /** Se añaden a las que ya tenga cada una. */
+  anadirEtiquetas: camposExtraEditables.etiquetas
 }
 export const previsualizarDatosVariasSchema = z.strictObject(datosVariasForma)
 export const ejecutarDatosVariasSchema = z.strictObject({
@@ -1646,6 +1736,23 @@ export const estadoAlmacenamientoSchema = z.object({
   proceso: procesoAlmacenamientoSchema.nullable()
 })
 export type EstadoAlmacenamientoIpc = z.infer<typeof estadoAlmacenamientoSchema>
+/** Bytes que ocupa cada parte de la app, aparte de las canciones. */
+export const usoAlmacenamientoSchema = z.object({
+  motor: z.number().nonnegative(),
+  modelos: z.number().nonnegative(),
+  fondos: z.number().nonnegative(),
+  caches: z.number().nonnegative()
+})
+export type UsoAlmacenamientoIpc = z.infer<typeof usoAlmacenamientoSchema>
+
+/** Imagen o video de fondo ya guardado (ADR 0036): lo que el estilo necesita para usarlo. */
+export const medioElegidoSchema = z.object({
+  id: z.string().regex(/^[0-9a-f]{64}$/),
+  tipo: z.enum(['imagen', 'video']),
+  fps: z.number().positive().max(30).optional(),
+  duracion_ms: z.number().int().positive().optional()
+})
+export type MedioElegidoIpc = z.infer<typeof medioElegidoSchema>
 
 /** Sincronía con la voz (ADR 0028 §3; canales y formas confirmados en la pregunta 0166). */
 export const estadoAlineacionSchema = z.object({
@@ -1786,6 +1893,7 @@ export const CONTRATO = {
   [CANALES.sistema.abrirEnlace]: { args: z.tuple([enlaceSchema]), res: z.void() },
   [CANALES.sistema.textoLegal]: { args: z.tuple([textoLegalSchema]), res: z.string() },
   [CANALES.sistema.abrirCarpetaDatos]: { args: vacio, res: z.void() },
+  [CANALES.sistema.abrirRegistros]: { args: vacio, res: z.void() },
   [CANALES.sistema.elegirArchivoAudio]: { args: vacio, res: z.string().nullable() },
   [CANALES.fuente.importarArchivo]: {
     // Una ruta (arrastre) o la `ref` de una fila de la lectura del lote (0390): main resuelve la ruta.
@@ -1801,11 +1909,7 @@ export const CONTRATO = {
     // Tercer argumento opcional: sustituye la fuente de esa canción en lugar de crear otra (0042).
     args: z.union([
       z.tuple([idCancionSchema, metadatosEditablesSchema]),
-      z.tuple([
-        idCancionSchema,
-        metadatosEditablesSchema,
-        z.strictObject({ cancionId: idCancionSchema })
-      ])
+      z.tuple([idCancionSchema, metadatosEditablesSchema, opcionesConfirmarFuenteSchema])
     ]),
     res: resumenCancionSchema
   },
@@ -1816,11 +1920,7 @@ export const CONTRATO = {
   [CANALES.fuente.confirmarYoutube]: {
     args: z.union([
       z.tuple([z.string().min(1).max(200), metadatosEditablesSchema]),
-      z.tuple([
-        z.string().min(1).max(200),
-        metadatosEditablesSchema,
-        z.strictObject({ cancionId: idCancionSchema })
-      ])
+      z.tuple([z.string().min(1).max(200), metadatosEditablesSchema, opcionesConfirmarFuenteSchema])
     ]),
     res: resumenCancionSchema
   },
@@ -1895,6 +1995,7 @@ export const CONTRATO = {
     args: z.tuple([transporteSesionSchema]),
     res: estadoSesionIpcSchema
   },
+  [CANALES.sesion.buscar]: { args: z.tuple([buscarSesionSchema]), res: z.void() },
   [CANALES.sesion.siguiente]: { args: z.tuple([siguienteSesionSchema]), res: estadoDelRolSchema },
   [CANALES.sesion.empezar]: { args: z.tuple([empezarSesionSchema]), res: estadoDelRolSchema },
   [CANALES.sesion.detenerTransicion]: {
@@ -1922,6 +2023,10 @@ export const CONTRATO = {
   [CANALES.cola.agregar]: { args: z.tuple([agregarColaSchema]), res: agregarColaResSchema },
   [CANALES.cola.mover]: { args: z.tuple([moverColaSchema]), res: estadoSesionIpcSchema },
   [CANALES.cola.quitar]: { args: z.tuple([quitarColaSchema]), res: quitarColaResSchema },
+  [CANALES.cola.guardada]: { args: vacio, res: z.number().int().min(0) },
+  [CANALES.cola.recuperar]: { args: vacio, res: z.number().int().min(0) },
+  [CANALES.cola.descartar]: { args: vacio, res: z.void() },
+  [CANALES.cola.canta]: { args: z.tuple([cantaColaSchema]), res: estadoSesionIpcSchema },
   [CANALES.cola.vaciar]: { args: z.tuple([vaciarColaSchema]), res: estadoSesionIpcSchema },
   // --- Fase 6 (ADR 0019 §10) ---
   [CANALES.exportacion.perfiles]: { args: vacio, res: perfilesIpcSchema },
@@ -1995,6 +2100,10 @@ export const CONTRATO = {
     args: z.tuple([leerCarpetaSchema]),
     res: lecturaLoteSchema.nullable()
   },
+  [CANALES.fuente.buscarYoutube]: {
+    args: z.tuple([z.string().trim().min(1).max(MAX_BUSQUEDA_YOUTUBE)]),
+    res: z.array(resultadoBusquedaSchema)
+  },
   [CANALES.fuente.infoLista]: { args: z.tuple([infoListaSchema]), res: listaYoutubeSchema },
   [CANALES.fuente.lote]: { args: z.tuple([loteSchema]), res: resultadoLoteSchema },
   [CANALES.fuente.espacioLibre]: { args: z.tuple([]), res: espacioLibreSchema },
@@ -2002,6 +2111,10 @@ export const CONTRATO = {
   [CANALES.biblioteca.buscarEnLetra]: {
     args: z.tuple([z.string().max(MAX_BUSQUEDA_LETRA)]),
     res: z.array(coincidenciaLetraSchema)
+  },
+  [CANALES.biblioteca.guardarPortada]: {
+    args: z.tuple([idCancionSchema, portadaNuevaSchema.nullable()]),
+    res: resumenCancionSchema
   },
   [CANALES.biblioteca.editarDatosVariasPrevisualizar]: {
     args: z.tuple([previsualizarDatosVariasSchema]),
@@ -2075,6 +2188,26 @@ export const CONTRATO = {
   [CANALES.almacenamiento.estado]: { args: vacio, res: estadoAlmacenamientoSchema },
   [CANALES.almacenamiento.liberar]: { args: vacio, res: z.void() },
   [CANALES.almacenamiento.detener]: { args: vacio, res: z.void() },
+  [CANALES.almacenamiento.uso]: { args: vacio, res: usoAlmacenamientoSchema },
+  [CANALES.almacenamiento.vaciarCaches]: { args: vacio, res: usoAlmacenamientoSchema },
+  [CANALES.historial.obtener]: { args: vacio, res: historialSchema },
+  [CANALES.historial.anotar]: { args: z.tuple([idCancionSchema]), res: z.void() },
+  [CANALES.historial.borrar]: { args: vacio, res: z.void() },
+  [CANALES.listas.obtener]: { args: vacio, res: listasSchema },
+  [CANALES.listas.cambiar]: { args: z.tuple([operacionListaSchema]), res: listasSchema },
+  [CANALES.sala.estado]: { args: vacio, res: estadoSalaSchema.nullable() },
+  [CANALES.fuente.descargarDirecta]: { args: z.tuple([idCancionSchema]), res: z.void() },
+  [CANALES.sala.abrir]: { args: vacio, res: estadoSalaSchema },
+  [CANALES.sala.cerrar]: { args: vacio, res: z.void() },
+  [CANALES.sala.configurar]: { args: z.tuple([ajustesSalaSchema]), res: z.void() },
+  [CANALES.sala.resolver]: {
+    args: z.tuple([z.strictObject({ id: z.uuid(), aprobar: z.boolean() })]),
+    res: z.void()
+  },
+  [CANALES.sala.mostrarQr]: { args: z.tuple([z.boolean()]), res: z.void() },
+  [CANALES.sala.expulsar]: { args: z.tuple([z.uuid()]), res: z.void() },
+  [CANALES.fondos.elegir]: { args: vacio, res: medioElegidoSchema.nullable() },
+  [CANALES.fondos.cancelar]: { args: vacio, res: z.void() },
   [CANALES.alineacion.estado]: { args: vacio, res: estadoAlineacionSchema },
   [CANALES.alineacion.descargarModelo]: { args: z.tuple([idiomaAlineacionSchema]), res: z.void() },
   [CANALES.alineacion.cancelarDescarga]: { args: z.tuple([idiomaAlineacionSchema]), res: z.void() },
@@ -2118,6 +2251,8 @@ export interface ApiShinobi {
     valoresDatos(): Promise<ValoresDatosIpc>
     /** Canciones con `texto` seguido en un verso; vacío con menos de 3 letras. */
     buscarEnLetra(texto: string): Promise<CoincidenciaLetraIpc[]>
+    /** `null` la quita. */
+    guardarPortada(id: string, portada: PortadaNueva | null): Promise<ResumenCancionIpc>
     editarDatosVarias: {
       previsualizar(
         peticion: z.infer<typeof previsualizarDatosVariasSchema>
@@ -2174,6 +2309,8 @@ export interface ApiShinobi {
       accion: 'pausar' | 'reanudar' | 'reiniciar',
       entradaId: string
     ): Promise<EstadoSesionIpc>
+    /** Mueve la canción que suena a `ms`. */
+    buscar(entradaId: string, ms: number): Promise<void>
     siguiente(desdeEntradaId: string): Promise<EstadoSesionIpc>
     empezar(candidataId: string): Promise<EstadoSesionIpc>
     detenerTransicion(transicionId: string): Promise<EstadoSesionIpc>
@@ -2185,12 +2322,47 @@ export interface ApiShinobi {
     confirmarCierre(cola: 'eliminar' | 'conservar', revision: number): Promise<void>
     cancelarCierre(): Promise<void>
   }
+  /** Sala para pedir canciones desde el celular (ADR 0038). */
+  /** Lo cantado, de lo más antiguo a lo más reciente (ADR 0044). */
+  historial: {
+    obtener(): Promise<EntradaHistorial[]>
+    /** Cantada en el reproductor de esta ventana; la otra pantalla la anota main. */
+    anotar(cancionId: string): Promise<void>
+    borrar(): Promise<void>
+    alCambiar(cb: (entradas: EntradaHistorial[]) => void): () => void
+  }
+  /** Listas de reproducción; «Favoritos» siempre es la primera (ADR 0043). */
+  listas: {
+    obtener(): Promise<Lista[]>
+    cambiar(op: OperacionLista): Promise<Lista[]>
+    alCambiar(cb: (listas: Lista[]) => void): () => void
+  }
+  sala: {
+    /** `null`: no hay sala. */
+    estado(): Promise<EstadoSala | null>
+    abrir(): Promise<EstadoSala>
+    cerrar(): Promise<void>
+    configurar(ajustes: AjustesSala): Promise<void>
+    resolver(peticionId: string, aprobar: boolean): Promise<void>
+    expulsar(invitadoId: string): Promise<void>
+    /** Enseña unos segundos (o quita) el QR sobre la canción, en la otra pantalla. */
+    mostrarQr(ver: boolean): Promise<void>
+    alCambiar(cb: (estado: EstadoSala | null) => void): () => void
+  }
   /** Cola de reproducción; las entradas se refieren por id (ADR 0017 §6). */
   cola: {
     agregar(
       cancionId: string,
-      donde: DondeAgregar
+      donde: DondeAgregar,
+      canta?: string
     ): Promise<{ estado: EstadoSesionIpc; entradaId: string }>
+    /** Quién canta una pendiente o la que suena; vacío, nadie en concreto. */
+    canta(entradaId: string, canta: string): Promise<EstadoSesionIpc>
+    /** Pendientes que quedaron al cerrar la app (ADR 0046). */
+    guardada(): Promise<number>
+    /** Las devuelve a la cola; resuelve con cuántas. */
+    recuperar(): Promise<number>
+    descartar(): Promise<void>
     mover(entradaId: string, antesDe: string | null): Promise<EstadoSesionIpc>
     quitar(entradaId: string): Promise<{ estado: EstadoSesionIpc; antesDe: string | null }>
     vaciar(contexto: boolean): Promise<EstadoSesionIpc>
@@ -2283,6 +2455,17 @@ export interface ApiShinobi {
     liberar(): Promise<void>
     detener(): Promise<void>
     alCambiar(cb: (proceso: ProcesoAlmacenamientoIpc) => void): () => void
+    /** Motor, modelos, fondos y cachés; recorre las carpetas. */
+    uso(): Promise<UsoAlmacenamientoIpc>
+    /** Borra lo que se vuelve a generar solo y devuelve el uso nuevo. */
+    vaciarCaches(): Promise<UsoAlmacenamientoIpc>
+  }
+  /** Imagen o video de fondo (ADR 0036). */
+  fondos: {
+    /** Diálogo del sistema y conversión; `null` si se cancela cualquiera de los dos. */
+    elegir(): Promise<MedioElegidoIpc | null>
+    cancelar(): Promise<void>
+    alProgreso(cb: (valor: number | null) => void): () => void
   }
   /** Sincronía con la voz (ADR 0028; canales confirmados en la pregunta 0166). */
   alineacion: {
@@ -2357,6 +2540,8 @@ export interface ApiShinobi {
     /** Texto completo de `LICENSE` (`gpl`) o `THIRD_PARTY_NOTICES.md` (`terceros`), sin conexión. */
     textoLegal(tipo: TextoLegal): Promise<string>
     abrirCarpetaDatos(): Promise<void>
+    /** Abre la carpeta de `app.log`. */
+    abrirRegistros(): Promise<void>
     /** Diálogo nativo "Audio y vídeo" / "Todos los archivos"; `null` si se cancela. */
     elegirArchivoAudio(): Promise<string | null>
   }
@@ -2370,7 +2555,7 @@ export interface ApiShinobi {
       importacionId: string,
       metadatos: MetadatosEditables,
       /** Con `cancionId`, sustituye la fuente de esa canción (sin audio) en vez de crear otra. */
-      opciones?: { cancionId: string }
+      opciones?: OpcionesConfirmarFuente
     ): Promise<ResumenCancionIpc>
     /** Abandona la importación (Cancelar, ‹ Biblioteca, Esc) y borra su carpeta. */
     descartarImportacion(importacionId: string): Promise<void>
@@ -2382,7 +2567,7 @@ export interface ApiShinobi {
     confirmarYoutube(
       consultaId: string,
       metadatos: MetadatosEditables,
-      opciones?: { cancionId: string }
+      opciones?: OpcionesConfirmarFuente
     ): Promise<ResumenCancionIpc>
     /** Vuelve a encolar la descarga de una canción de YouTube con el paso `fuente` sin completar. */
     reintentar(cancionId: string): Promise<void>
@@ -2390,6 +2575,10 @@ export interface ApiShinobi {
     leerArchivos(rutas?: string[]): Promise<LecturaLoteIpc | null>
     /** Recorre una carpeta (3 niveles, 500 elementos); sin ruta abre el diálogo. */
     leerCarpeta(ruta?: string): Promise<LecturaLoteIpc | null>
+    /** Busca videos en YouTube (exige el aviso legal); `cancelarInfo()` la cancela. */
+    /** Descarga un karaoke de YouTube que solo se reproducía (ADR 0042). */
+    descargarDirecta(cancionId: string): Promise<void>
+    buscarYoutube(texto: string): Promise<ResultadoBusquedaIpc[]>
     /** Lee una lista o álbum de YouTube sin descargar nada (exige el aviso legal de listas). */
     infoLista(url: string): Promise<ListaYoutubeIpc>
     /** Crea las canciones del lote con la fuente pendiente y encola su preparación. */

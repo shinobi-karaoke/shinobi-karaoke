@@ -309,6 +309,38 @@ describe('ida y vuelta de un paquete', () => {
     expect(await readdir(join(destino.biblio, '.importando'))).toEqual([])
   })
 
+  it('INS-7: una instrumental viaja con su audio y llega lista, sin pedir la separación', async () => {
+    const origen = await nuevo()
+    await sembrarCancion(origen.biblio, ID_A, {
+      titulo: 'Pista sin voz',
+      conPistas: false,
+      mutar: (c) => {
+        c.fuente.instrumental = true
+        c.pistas = null
+        c.estado = 'lista'
+        c.modalidad = 'karaoke'
+        c.pasos.separacion = { estado: 'completado', actualizado: null, error: null }
+      }
+    })
+    await origen.biblioteca.escanear()
+    const { ruta } = await exportarA(origen, { tipo: 'canciones', ids: [ID_A], conAudio: true })
+
+    const destino = await nuevo({ baseIdTemas: 1900 })
+    const res = await importar(destino, ruta)
+    expect(res.resultados[0]).toMatchObject({ resultado: 'importada' })
+    expect(await leerCancionDeDisco(destino.biblio, ID_A)).toMatchObject({
+      estado: 'lista',
+      pistas: null,
+      fuente: { instrumental: true },
+      pasos: { separacion: { estado: 'completado' } }
+    })
+    expect(destino.biblioteca.obtenerResumen(ID_A)).toMatchObject({
+      estado: 'lista',
+      danada: false,
+      sinVoz: true
+    })
+  })
+
   it('ligero en otro equipo: borrador sin audio con la fuente pendiente y la letra intacta', async () => {
     const origen = await nuevo()
     await sembrarCancion(origen.biblio, ID_A, {

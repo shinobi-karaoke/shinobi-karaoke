@@ -29,11 +29,12 @@ La primera vez, tu sistema mostrará un aviso porque la app aún no está firmad
 
 ## Qué hace
 
-- **Separa la voz:** divide la canción en voz e instrumental, sin enviarla a ningún servidor.
+- **Separa la voz:** divide la canción en voz e instrumental, sin enviarla a ningún servidor. También admite pistas instrumentales y karaokes en video.
 - **Pone la letra a tiempo:** la busca y la sincroniza por ti; lo que haga falta se ajusta en la línea de tiempo.
 - **Dúos, grupos y coros:** hasta cuatro cantantes, cada uno con su color, su zona y su aviso de entrada.
 - **Tu propio estilo:** fondos, colores, tipos de letra y temas para aplicar a varias canciones.
 - **Segunda pantalla y cola:** la letra va a la tele mientras tú eliges lo que sigue.
+- **Sala con celulares:** tus invitados escanean un código y piden canciones desde la misma wifi.
 - **Exporta a video:** guarda el karaoke para verlo sin la app.
 
 <p align="center">

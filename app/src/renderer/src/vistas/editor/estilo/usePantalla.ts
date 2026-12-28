@@ -1,7 +1,6 @@
 import { type ActionDispatch } from 'react'
 import type { Estilo } from '@shared/estilo'
 import type { Pantalla } from '@shared/pantalla'
-import type { ResumenCancionIpc } from '@shared/ipc'
 import type { VistaTema } from '../aparienciaVista'
 import type { AccionEditor, AparienciaEditor } from '../estado'
 import { pantallaVisible } from './pantallaEfectiva'
@@ -10,7 +9,6 @@ import { T_PANTALLA as T } from './textosPantalla'
 
 interface OpcionesControl {
   vista: VistaTema
-  resumen: ResumenCancionIpc
   apariencia: AparienciaEditor
   /** Estilo visible: el propio (D2), el borrador (D3) o el del tema (D1, D4). */
   estilo: Estilo

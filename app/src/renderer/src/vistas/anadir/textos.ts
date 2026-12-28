@@ -1,5 +1,21 @@
 /** Textos de la vista 03 (docs/ux/03 "Microcopy"); los `add.error.*` salen de `progreso/textos.ts`. */
 
+/** Datos opcionales de la canción (spec 03, claves `add.extra.*`). */
+export const TEXTO_EXTRA = {
+  invitados: 'Artistas invitados (opcional)',
+  invitadosAyuda: 'Escribe un nombre y pulsa Intro.',
+  seVera: (texto: string): string => `Se verá como «${texto}».`,
+  anio: 'Año (opcional)',
+  genero: 'Género (opcional)',
+  etiquetas: 'Etiquetas (opcional)',
+  etiquetasAyuda: 'Para encontrarla después: «fiesta», «para dúo»… Pulsa Intro tras cada una.',
+  lleno: (max: number): string => `Has llegado al máximo de ${max}.`,
+  quitar: (valor: string): string => `Quitar «${valor}»`,
+  reparto: (artista: string, invitados: readonly string[]): string =>
+    `Parece una colaboración: ${artista}, con ${invitados.join(', ')}.`,
+  repartir: 'Separar invitados'
+} as const
+
 export const TEXTO = {
   titulo: 'Añadir canción',
   pregunta: '¿Qué quieres añadir?',
@@ -72,6 +88,7 @@ export const TEXTO_YT = {
     'Pega el enlace de un video, varios enlaces (uno por renglón) o el de una lista de reproducción o un álbum.',
   buscar: 'Buscar',
   buscando: 'Buscando…',
+  completando: 'Completando título, artista y álbum. Puedes seguir eligiendo.',
   reintentoYtdlp:
     'Actualizando el descargador de YouTube y volviendo a buscar… Puede tardar hasta medio minuto.',
   descargar: 'Descargar y continuar',
@@ -84,6 +101,52 @@ export const TEXTO_YT = {
   interrumpidoTitulo: 'La descarga se interrumpió',
   interrumpidoCuerpo: 'porque se cerró la aplicación.',
   errorAceptar: 'No se pudo guardar tu respuesta. Vuelve a intentarlo.'
+} as const
+
+/** Primera pantalla (docs/ux/03 · «Ya es instrumental»: `add.tipo.*`). */
+export const TIPO = {
+  titulo: '¿Qué tipo de audio es?',
+  fuente: '¿De dónde viene?',
+  siguiente: 'Siguiente',
+  atras: 'Atrás',
+  fuenteElegida: 'Fuente',
+  cambiar: 'Cambiar',
+  voz: 'Con voz',
+  vozAyuda: 'Separaremos la voz para que puedas cantar encima.',
+  musica: 'Instrumental',
+  musicaAyuda: 'Ya no tiene voz: pasas directo a la letra. No tendrá voz guía.',
+  sugerencia: 'Por el nombre, parece que ya no tiene voz.',
+  sugerenciaUsar: 'Cambiar a «Instrumental»',
+  faltaTodo: 'Elige el tipo de audio y de dónde viene.',
+  faltaTipo: 'Falta elegir el tipo de audio.',
+  faltaArchivo: 'Falta elegir un archivo.',
+  faltaVideo: 'Falta elegir un video.',
+  lote: 'Todas son instrumentales, sin voz'
+} as const
+
+export const BUSCAR = {
+  origen: 'Buscar en YouTube',
+  etiqueta: 'Título o artista',
+  buscar: 'Buscar',
+  buscando: 'Buscando…',
+  cancelar: 'Cancelar',
+  karaoke: 'Buscar versión karaoke',
+  ayuda: 'Lo que escribas se envía a YouTube solo al pulsar «Buscar».',
+  vacio: 'Escribe qué buscar.',
+  nada: 'No hay resultados. Prueba con otras palabras o pega el enlace del video.',
+  resultados: 'Resultados de YouTube',
+  n: (n: number): string => (n === 1 ? '1 resultado' : `${n} resultados`)
+} as const
+
+export const TRATO = {
+  titulo: '¿Qué hacemos con el video?',
+  youtube: { audio: 'Descargar solo el audio', video: 'Descargar el video' },
+  local: { audio: 'Usar solo el audio', video: 'Usar el video' },
+  audioAyuda: 'Lo que ocupa menos. La letra se ve con el estilo que elijas.',
+  videoAyuda: 'Se guarda en tu equipo y se reproduce sin internet. Ocupa más espacio.',
+  talCual: 'El video ya muestra la letra: reproducirlo tal cual',
+  talCualSi: 'Quedará lista para cantar, sin buscar la letra.',
+  talCualNo: 'El video irá de fondo, con la letra de la app encima.'
 } as const
 
 export const textoLeido = (nombre: string, duracion: string): string =>

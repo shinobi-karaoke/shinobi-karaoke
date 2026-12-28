@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Mic, Plus, Settings } from 'lucide-react'
+import { Palette, Plus, Settings } from 'lucide-react'
 import { Boton } from '../componentes/Boton'
 import { BotonIcono } from '../componentes/BotonIcono'
 import { Icono } from '../componentes/Icono'
+import { Logo } from '../componentes/Logo'
 import { hayPunto } from '../vistas/acerca/modeloActualizaciones'
 import { AJACT } from '../vistas/acerca/textosActualizaciones'
 import { useActualizaciones } from '../vistas/acerca/useActualizaciones'
@@ -64,14 +65,18 @@ export function Marco({ bibliotecaVacia, children }: MarcoProps) {
       {conBarra && (
         <header className={estilos.barra} role="banner">
           <button type="button" className={estilos.logo} onClick={() => ir({ tipo: 'biblioteca' })}>
-            <Icono icono={Mic} />
-            Shinobi Karaoke
+            <Logo entrada />
           </button>
           <div ref={setCentro} className={estilos.contexto} />
           <div className={estilos.acciones}>
             <div ref={setHuecoAcciones} className={estilos.huecoAcciones} />
             <IndicadorSesion />
             <IndicadorActividad />
+            <BotonIcono
+              icono={Palette}
+              etiqueta="Estilos"
+              onClick={() => ir({ tipo: 'estilos' })}
+            />
             <span className={estilos.envoltorioAjustes}>
               <BotonIcono
                 icono={Settings}
