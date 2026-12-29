@@ -131,6 +131,6 @@ def test_paquete_sin_tamano_invalida_la_salida(tmp_path):
 def test_requisitos_reales_se_leen():
     for nombre, obj in md.OBJETIVOS.items():
         reqs, indices = md.leer_requisitos(md.REQUISITOS / obj.archivo)
-        minimo = 15 if nombre.endswith("-basico") else 50
+        minimo = 15 if nombre.endswith("-basico") else 5 if nombre.endswith("-voz") else 50
         assert len(reqs) > minimo and all(r.hashes for r in reqs), nombre
         assert indices.principal == "https://pypi.org/simple"

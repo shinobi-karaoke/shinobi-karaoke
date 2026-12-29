@@ -354,6 +354,11 @@ const funcionesSchema = objetoTolerante({
   modelos: z.array(z.enum(['separar', 'sincronizar', 'transcribir'])).catch([])
 })
 
+/** Última versión cuyas novedades se enseñaron (docs/ux/14). */
+const novedadesSchema = objetoTolerante({
+  vista: z.string().max(40).nullable().catch(null)
+})
+
 export const configSchema = z.object({
   esquema: z.literal(VERSION_ESQUEMA_CONFIG).default(VERSION_ESQUEMA_CONFIG),
   instalacion: instalacionSchema,
@@ -363,6 +368,7 @@ export const configSchema = z.object({
   biblioteca: bibliotecaSchema,
   sala: salaSchema,
   musica: musicaSchema,
+  novedades: novedadesSchema,
   exportacion: exportacionSchema,
   aviso_youtube_aceptado: z.iso.datetime().nullable().default(null),
   /** Aviso legal propio de las listas de YouTube (ADR 0026 §3, 0.2.2). */

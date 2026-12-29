@@ -101,7 +101,7 @@ type ApiEditor = {
   | 'actualizaciones'
   | 'preparacion'
   | 'copias'
-  | 'alineacion'
+  | 'voz'
 > & {
     ventana: ReturnType<typeof ventanaFalsa>
   }

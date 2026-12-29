@@ -1,14 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import {
-  ArrowUpRight,
-  CircleAlert,
-  Clock,
-  Download,
-  HardDrive,
-  Wifi,
-  type LucideIcon
-} from 'lucide-react'
-import type { RequisitosRuntimeIpc } from '@shared/ipc'
+import { ArrowUpRight } from 'lucide-react'
+import type { FuncionId } from '@shared/funciones'
+import type { EstadoFuncionesIpc, RequisitosRuntimeIpc } from '@shared/ipc'
 import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
 import { BarraProgreso } from '../../componentes/BarraProgreso'
 import { Boton } from '../../componentes/Boton'
@@ -20,17 +13,9 @@ import { DialogoAcercaDe } from '../acerca/DialogoAcercaDe'
 import { WEB_PROYECTO } from '../acerca/textos'
 import { PA_ACTUALIZACIONES } from '../acerca/textosActualizaciones'
 import { useActualizaciones } from '../acerca/useActualizaciones'
-import {
-  detallesEquipo,
-  enfocar,
-  espacioInsuficiente,
-  formatearGb,
-  formatearGbLibre,
-  minimoMacos,
-  nombreProcesador,
-  nombreSo,
-  textoDescargaGenerica
-} from './modelo'
+import { detallesEquipo, enfocar, minimoMacos, nombreProcesador, nombreSo } from './modelo'
+import { BienvenidaFunciones } from '../funciones/BienvenidaFunciones'
+import { FN } from '../funciones/textos'
 import { ENLACE_ACTUALIZAR_MACOS, PA } from './textos'
 import estilos from './primerArranque.module.css'
 import { copiarDetalles } from '../../soporte/detalles'
@@ -52,23 +37,6 @@ function PiePagina({ alLicencias }: { alLicencias: () => void }) {
         {PA.licencias}
       </button>
     </p>
-  )
-}
-
-function Fila({
-  icono,
-  error,
-  children
-}: {
-  icono: LucideIcon
-  error?: boolean
-  children: ReactNode
-}) {
-  return (
-    <li className={`${estilos.filaReq} ${error ? estilos.filaError : ''}`}>
-      <Icono icono={error ? CircleAlert : icono} tamano={18} />
-      <span>{children}</span>
-    </li>
   )
 }
 
@@ -117,7 +85,9 @@ export function Comprobando() {
 // --- B1 / B5 ----------------------------------------------------------------------
 
 interface BienvenidaProps {
-  requisitos: RequisitosRuntimeIpc
+  funciones: EstadoFuncionesIpc
+  elegidas: FuncionId[]
+  alElegir: (ids: FuncionId[]) => void
   alPreparar: () => void
   alComprobar: () => void
   comprobando: boolean
@@ -125,46 +95,31 @@ interface BienvenidaProps {
 }
 
 export function Bienvenida({
-  requisitos,
+  funciones,
+  elegidas,
+  alElegir,
   alPreparar,
   alComprobar,
   comprobando,
   alLicencias
 }: BienvenidaProps) {
-  const insuficiente = espacioInsuficiente(requisitos)
-  const req = formatearGb(requisitos.espacioRequerido)
-  const libre = formatearGbLibre(requisitos.espacioLibre)
   // Las compilaciones locales no comprueban nada: no lo mencionan (ux/01 · F3).
   const menciona = useActualizaciones().estado?.canal === 'publicada'
   return (
-    <section className={estilos.pantalla} aria-labelledby="pa-titulo">
+    <section className={`${estilos.pantalla} ${estilos.bienvenida}`} aria-labelledby="pa-titulo">
       <Logotipo />
-      <h1 id="pa-titulo" className={`t-titulo ${estilos.titulo}`}>
-        {PA.bienvenidaTitulo}
+      <h1 id="pa-titulo" className={`t-titulo ${estilos.titulo}`} tabIndex={-1} ref={enfocar}>
+        {FN.titulo}
       </h1>
-      <p className={estilos.texto}>{PA.bienvenidaCuerpo}</p>
-      <ul className={estilos.caja}>
-        <Fila icono={Download}>
-          {requisitos.bytesDescarga === null
-            ? textoDescargaGenerica(requisitos.rangoDescarga ?? null)
-            : PA.reqDescarga(formatearGb(requisitos.bytesDescarga))}
-        </Fila>
-        <Fila icono={Clock}>{PA.reqTiempo}</Fila>
-        <Fila icono={HardDrive} error={insuficiente}>
-          {insuficiente ? PA.reqEspacioInsuficiente(req, libre) : PA.reqEspacio(req, libre)}
-        </Fila>
-        <Fila icono={Wifi}>{PA.reqConexion}</Fila>
-      </ul>
+      <BienvenidaFunciones
+        estado={funciones}
+        elegidas={elegidas}
+        alElegir={alElegir}
+        alInstalar={alPreparar}
+        alComprobar={alComprobar}
+        comprobando={comprobando}
+      />
       <p className={estilos.texto}>{PA.bienvenidaNota}</p>
-      <Boton
-        variante="primario"
-        tamano="grande"
-        ref={enfocar}
-        cargando={comprobando}
-        onClick={insuficiente ? alComprobar : alPreparar}
-      >
-        {insuficiente ? PA.botonComprobar : PA.botonPreparar}
-      </Boton>
       {menciona && <p className={estilos.actualizaciones}>{PA_ACTUALIZACIONES}</p>}
       <PiePagina alLicencias={alLicencias} />
     </section>

@@ -30,7 +30,7 @@ def test_cabecera_termina_en_linea_en_blanco_y_se_puede_separar():
 
 
 def test_perfiles_cubren_las_seis_combinaciones_y_torch_es_exacto():
-    completos = [p for p in cr.PERFILES if p.basico_de is None]
+    completos = [p for p in cr.PERFILES if not p.basico_de and not p.voz_de]
     assert {p.nombre for p in completos} == {
         "darwin-arm64-mps",
         "darwin-x64-cpu",
@@ -68,13 +68,29 @@ def test_el_motor_basico_es_un_subconjunto_exacto_de_cada_perfil_completo():
         completos = [
             p
             for p in cr.PERFILES
-            if not p.basico_de and not p.no_soportado and p.nombre.startswith(plataforma)
+            if not p.basico_de
+            and not p.voz_de
+            and not p.no_soportado
+            and p.nombre.startswith(plataforma)
         ]
         assert completos
         for c in completos:
             completo = _fijados(c.nombre)
             for paquete, datos in fijados.items():
                 assert completo.get(paquete) == datos, (b.nombre, c.nombre, paquete)
+
+
+def test_la_voz_solo_anade_paquetes_nuevos_a_cada_perfil():
+    voces = [p for p in cr.PERFILES if p.voz_de]
+    assert len(voces) == 3
+    for v in voces:
+        nuevos = _fijados(v.nombre).keys()
+        assert {"espeakng-loader", "faster-whisper", "ctranslate2", "tokenizers"} <= nuevos
+        plataforma = v.nombre.removesuffix("-voz")
+        for p in cr.PERFILES:
+            if p.voz_de or p.no_soportado or not p.nombre.startswith(plataforma):
+                continue
+            assert not nuevos & _fijados(p.nombre).keys(), (v.nombre, p.nombre)
 
 
 def test_los_archivos_versionados_llevan_la_cabecera_del_script():

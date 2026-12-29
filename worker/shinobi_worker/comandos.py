@@ -129,6 +129,18 @@ def separar(args: dict[str, Any]) -> None:
     comando(args)
 
 
+def alinear_letra(args: dict[str, Any]) -> None:
+    from .alineacion import alinear_letra as comando
+
+    comando(args)
+
+
+def transcribir_voz(args: dict[str, Any]) -> None:
+    from .transcripcion import transcribir_voz as comando
+
+    comando(args)
+
+
 def generar_picos(args: dict[str, Any]) -> None:
     from .picos import generar_picos as comando
 
@@ -172,6 +184,8 @@ COMANDOS: dict[str, Callable[[dict[str, Any]], None]] = {
     "importar-archivo-cola": importar_archivo_cola,
     "descargar-youtube": descargar_youtube,
     "separar": separar,
+    "alinear-letra": alinear_letra,
+    "transcribir-voz": transcribir_voz,
     "generar-picos": generar_picos,
     "comprimir-audio": comprimir_audio,
     "importar-fondo": importar_fondo,

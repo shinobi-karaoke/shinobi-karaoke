@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { FuncionId } from '@shared/funciones'
 import type { EstadoRuntimeIpc, EstimacionSeparacion, RequisitosRuntimeIpc } from '@shared/ipc'
 import { mostrarToast } from '../../componentes/gestorToasts'
 import { useNavegacion } from '../../navegacion/estado'
@@ -25,6 +26,7 @@ import {
 import { DialogoAvisoRapido } from '../aviso-rapido/DialogoAvisoRapido'
 import { RAPIDO } from '../aviso-rapido/textos'
 import { DialogoPausar, ErrorInstalacion, Instalando, TodoListo } from './PantallasInstalacion'
+import { useFunciones } from '../funciones/useFunciones'
 import { PA } from './textos'
 import estilos from './primerArranque.module.css'
 
@@ -54,6 +56,8 @@ export function PrimerArranque() {
   const [estimacion, setEstimacion] = useState<EstimacionSeparacion>(null)
   const estimacionRef = useRef<EstimacionSeparacion>(null)
   const licencias = useLicencias()
+  const { estado: funciones, releer } = useFunciones()
+  const [elegidas, setElegidas] = useState<FuncionId[]>([])
 
   const pantalla: Pantalla = decidirPantalla({ estado, requisitos, sesion, iniciando })
   const pantallaRef = useRef(pantalla)
@@ -191,25 +195,28 @@ export function PrimerArranque() {
   }, [pantalla, api, rebaja, perfilEstimacion])
 
   const rapidoPendiente = estado?.rapidoPendiente === true
-  const lanzar = useCallback(() => {
-    setSesion(true)
-    setIniciando(true)
-    setAcumulado((a) => ({ ...a, inicio: null }))
-    if (rapidoPendiente) {
-      // Ya aceptó Rápido y la descarga no terminó: se repite sin pedir otra vez el consentimiento
-      // (ux/01, criterio 21). Responde al terminar; un fallo de la descarga llega como estado (B4).
-      api.runtime.aceptarYUsarRapido('primer_arranque').catch((e: { codigo?: string }) => {
+  const lanzar = useCallback(
+    (nuevas?: FuncionId[]) => {
+      setSesion(true)
+      setIniciando(true)
+      setAcumulado((a) => ({ ...a, inicio: null }))
+      if (rapidoPendiente) {
+        // Ya aceptó Rápido y la descarga no terminó: se repite sin pedir otra vez el consentimiento
+        // (ux/01, criterio 21). Responde al terminar; un fallo de la descarga llega como estado (B4).
+        api.runtime.aceptarYUsarRapido('primer_arranque').catch((e: { codigo?: string }) => {
+          setIniciando(false)
+          if (e.codigo === 'ARGUMENTOS_NO_VALIDOS')
+            mostrarToast({ tipo: 'error', mensaje: PA.errorGenerico.titulo })
+        })
+        return
+      }
+      api.runtime.instalar(nuevas).catch(() => {
         setIniciando(false)
-        if (e.codigo === 'ARGUMENTOS_NO_VALIDOS')
-          mostrarToast({ tipo: 'error', mensaje: PA.errorGenerico.titulo })
+        mostrarToast({ tipo: 'error', mensaje: PA.errorGenerico.titulo })
       })
-      return
-    }
-    api.runtime.instalar().catch(() => {
-      setIniciando(false)
-      mostrarToast({ tipo: 'error', mensaje: PA.errorGenerico.titulo })
-    })
-  }, [api, rapidoPendiente])
+    },
+    [api, rapidoPendiente]
+  )
 
   // "Usar el modelo Rápido" del diálogo es el consentimiento (ux/01, criterio 20).
   const aceptarRapido = useCallback(() => {
@@ -227,11 +234,10 @@ export function PrimerArranque() {
 
   const comprobar = useCallback(() => {
     setComprobando(true)
-    api.runtime
-      .requisitos({ recalcularEspacio: true })
-      .then(setRequisitos, () => undefined)
+    Promise.all([api.runtime.requisitos({ recalcularEspacio: true }).then(setRequisitos), releer()])
+      .catch(() => undefined)
       .finally(() => setComprobando(false))
-  }, [api])
+  }, [api, releer])
 
   const confirmarPausa = useCallback(() => {
     const origen = pausaRef.current
@@ -254,14 +260,20 @@ export function PrimerArranque() {
       contenido = <Comprobando />
       break
     case 'b1':
-      contenido = requisitos && (
+      contenido = funciones ? (
         <Bienvenida
-          requisitos={requisitos}
-          alPreparar={lanzar}
+          funciones={funciones}
+          elegidas={elegidas}
+          alElegir={setElegidas}
+          alPreparar={() => lanzar(elegidas)}
           alComprobar={comprobar}
           comprobando={comprobando}
           alLicencias={licencias.abrir}
         />
+      ) : (
+        <section className={estilos.pantalla}>
+          <Logotipo />
+        </section>
       )
       break
     case 'b5continuar':
@@ -270,7 +282,7 @@ export function PrimerArranque() {
         <Reanudar
           reparar={pantalla === 'b5reparar'}
           bytesRestantes={estado?.bytesRestantes ?? null}
-          alAccion={lanzar}
+          alAccion={() => lanzar()}
           alLicencias={licencias.abrir}
         />
       )
@@ -290,7 +302,8 @@ export function PrimerArranque() {
         <Instalando
           fases={progreso ? progreso.estados : estado.fases}
           acumulado={acumulado}
-          mensajeModo={mensajeModo(modo, perfil, rebaja, estimacion)}
+          mensajeModo={estado.basico ? null : mensajeModo(modo, perfil, rebaja, estimacion)}
+          basico={estado.basico}
           rebajaResaltada={rebajaResaltada}
           alPausar={() => setPausa('local')}
           modo={modo}
@@ -300,8 +313,9 @@ export function PrimerArranque() {
     case 'b3':
       contenido = (
         <TodoListo
-          modo={nombreModoFinal(modo, perfil)}
-          tiempo={textoTiempoListo(estimacion)}
+          funciones={estado?.basico || (elegidas.length > 0 && funciones) ? funciones : null}
+          modo={estado?.basico ? null : nombreModoFinal(modo, perfil)}
+          tiempo={estado?.basico ? null : textoTiempoListo(estimacion)}
           rapido={modo === 'rapido'}
           alEmpezar={() => ir({ tipo: 'biblioteca' })}
         />
@@ -320,7 +334,8 @@ export function PrimerArranque() {
             estado.ofrecerRapido ? textoOfertaRapido(codigo, requisitos?.bytesRapido ?? null) : null
           }
           alRapido={() => setDialogoRapido(true)}
-          alReintentar={lanzar}
+          alReintentar={() => lanzar()}
+          basico={estado.basico}
           alSalir={() => void api.app.salir().catch(() => undefined)}
         />
       )

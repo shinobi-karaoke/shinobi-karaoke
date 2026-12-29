@@ -1359,3 +1359,116 @@ describe('fines aplazados con el editor abierto (0394)', () => {
     expect(mensajes().some((m) => m.includes('aplazados'))).toBe(false)
   })
 })
+
+describe('escribir y sincronizar la letra con la voz (ADR 0047)', () => {
+  const eleccion = {
+    idioma: null,
+    mezcla: false,
+    letra: 'buscar' as const,
+    transcribir_si_falta: true,
+    sincronizar: true
+  }
+  const transcrita = {
+    idioma: 'es' as const,
+    seguridad_idioma: 0.9,
+    lineas: CANTOS.map(([a, b], i) => ({
+      texto: `Frase oída ${String(i + 1)}`,
+      inicio_ms: a,
+      fin_ms: b,
+      dudosa: i === 1
+    }))
+  }
+  const oir = (): NonNullable<DependenciasPreparacion['voz']> => ({
+    disponible: () => true,
+    transcribir: vi.fn(() => Promise.resolve(structuredClone(transcrita))),
+    sincronizar: vi.fn((_id: string, pedidas: { id: string; texto: string }[]) =>
+      Promise.resolve(
+        pedidas.map((l, i) => {
+          const [a, b] = CANTOS[i]!
+          return {
+            id: l.id,
+            inicio_ms: a + 50,
+            fin_ms: b,
+            confianza: 0.8,
+            palabras: l.texto.split(' ').map((_, k) => ({
+              inicio_ms: a + 50 + k * 400,
+              fin_ms: a + 400 + k * 400,
+              confianza: 0.8
+            }))
+          }
+        })
+      )
+    )
+  })
+
+  it('con letra encontrada, sincroniza cada palabra en vez de ajustar los fines', async () => {
+    const voz = oir()
+    servicio = montar({ voz })
+    await separar()
+    await preparar()
+    expect(voz.transcribir).not.toHaveBeenCalled()
+    expect(registro()).toMatchObject({
+      estado: 'lista_para_revisar',
+      fines: { metodo: 'alineacion', lineas: 6 }
+    })
+    const l = cancion().letra!.lineas[0]!
+    expect(l).toMatchObject({ inicio_ms: 3050, origen_palabras: 'auto', origen_fin: 'alineacion' })
+    expect(l.palabras).toHaveLength(3)
+  })
+
+  it('si la letra no aparece, la escribe, la sincroniza y deja señalado lo dudoso', async () => {
+    const voz = oir()
+    servicio = montar({ voz })
+    await biblioteca.actualizar(id, { fuente: { eleccion } })
+    respuestas = [sinResultado('sin_letra', 'LETRA_NO_ENCONTRADA') as never]
+    await separar()
+    await preparar()
+    expect(cancion().letra!.lineas.map((l) => l.texto)[0]).toBe('Frase oída 1')
+    expect(registro()).toMatchObject({ estado: 'lista_para_revisar' })
+    expect(cancion().letra!.lineas[1]!.alineacion).toEqual({ confianza: 0 })
+    expect(registro()!.dudosas).toBeGreaterThanOrEqual(1)
+  })
+
+  it('«escribirla desde la voz» no busca en internet', async () => {
+    servicio = montar({ voz: oir() })
+    await biblioteca.actualizar(id, {
+      fuente: { eleccion: { ...eleccion, letra: 'transcribir' } }
+    })
+    await separar()
+    await preparar()
+    expect(buscarParaPreparacion).not.toHaveBeenCalled()
+    expect(cancion().letra!.lineas).toHaveLength(6)
+  })
+
+  it('si no se entiende nada, queda sin letra; si falla la sincronía, ajusta los fines', async () => {
+    const muda = oir()
+    muda.transcribir = () => Promise.reject({ codigo: 'LETRA_NO_ENCONTRADA' })
+    servicio = montar({ voz: muda })
+    await biblioteca.actualizar(id, {
+      fuente: { eleccion: { ...eleccion, letra: 'transcribir' } }
+    })
+    await separar()
+    await preparar()
+    expect(registro()!.estado).toBe('sin_letra')
+
+    const rota = oir()
+    rota.sincronizar = () => Promise.reject({ codigo: 'MEMORIA_INSUFICIENTE' })
+    servicio = montar({ voz: rota })
+    await biblioteca.actualizar(id, { fuente: { eleccion } })
+    await preparar()
+    expect(registro()).toMatchObject({
+      estado: 'lista_para_revisar',
+      fines: { metodo: 'silencios' }
+    })
+  })
+
+  it('sin la función de separar no espera la voz ni deja la canción preparándose', async () => {
+    const encolar = vi.fn(() => Promise.resolve())
+    servicio = montar({
+      separacion: { hayTrabajo: () => false, encolar, disponible: () => false }
+    })
+    await preparar()
+    expect(encolar).not.toHaveBeenCalled()
+    expect(registro()!.estado).not.toBe('en_curso')
+  })
+})

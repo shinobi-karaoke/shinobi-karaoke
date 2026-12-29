@@ -20,6 +20,7 @@ import { useArrastrarArchivo } from './navegacion/useArrastrarArchivo'
 import { useAtajosGlobales } from './navegacion/useAtajosGlobales'
 import { useAvisosPreparacion } from './navegacion/useAvisosPreparacion'
 import { useAvisosTrabajos } from './navegacion/useAvisosTrabajos'
+import { NovedadesAlAbrir } from './vistas/novedades/Novedades'
 import { ProveedorSesion, useSesion } from './sesion/ProveedorSesion'
 import { TrabajosContexto, useEstadoTrabajos } from './trabajos/useTrabajos'
 import { Biblioteca } from './vistas/biblioteca/Biblioteca'
@@ -48,6 +49,7 @@ function Contenido({ vista }: { vista: Vista }) {
     case 'anadir':
       return (
         <AnadirCancion
+          empezar={vista.empezar}
           key={vista.iniciales?.cancionId ?? vista.archivo ?? vista.archivos?.join('|') ?? 'nueva'}
           archivo={vista.archivo}
           archivos={vista.archivos}
@@ -124,6 +126,7 @@ function Aplicacion({ inicial }: { inicial: Vista }) {
               </Marco>
               <CapaReproductor />
             </ProveedorReproductor>
+            <NovedadesAlAbrir instalada={inicial.tipo !== 'primer-arranque'} />
             <DialogoCierre vista={vista} />
             <ControladorPaquetes />
           </ProveedorExportacion>

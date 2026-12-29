@@ -81,6 +81,26 @@
       "espacio_requerido": 1000000000
     }
   },
+  "voz": {
+    "win32-x64": {
+      "requisitos": "worker/requisitos/win32-x64-voz.txt",
+      "sha256_requisitos": "5076b4dccda68bd80e68558e2af831dbce73e696a6386f3ec2f526934fce0385",
+      "bytes_descarga": 43373392,
+      "espacio_requerido": 500000000
+    },
+    "linux-x64": {
+      "requisitos": "worker/requisitos/linux-x64-voz.txt",
+      "sha256_requisitos": "b6c18e0f09d790fbee38af7f85c164e4cb23663341b366c6ee3f4dc4e1bd2e25",
+      "bytes_descarga": 51067279,
+      "espacio_requerido": 500000000
+    },
+    "darwin-arm64": {
+      "requisitos": "worker/requisitos/darwin-arm64-voz.txt",
+      "sha256_requisitos": "6e9a7b782adeda590ad700027b6eb2acf00de51cff3c086db70f2c9d84dc19ec",
+      "bytes_descarga": 21024150,
+      "espacio_requerido": 500000000
+    }
+  },
   "modelos_funciones": [
     {
       "funcion": "sincronizar",

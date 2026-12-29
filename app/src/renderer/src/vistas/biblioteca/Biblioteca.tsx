@@ -102,6 +102,7 @@ import {
   type BibliotecaDatos
 } from './useBiblioteca'
 import { abrirExportarPaquete, abrirImportarPaquete } from './paquete/almacen'
+import { useFunciones } from '../funciones/useFunciones'
 import { exportarLetras } from './paquete/letras'
 import { PAQ } from './paquete/textos'
 import estilos from './biblioteca.module.css'
@@ -123,27 +124,55 @@ function Esqueletos() {
   )
 }
 
+/** Biblioteca vacía (docs/ux/02 · Funciones opcionales): tres caminos, dos de ellos sin ningún modelo. */
+const VACIA = {
+  ayuda: 'Elige cómo empezar.',
+  karaoke: 'Buscar un karaoke en YouTube',
+  karaokeAyuda: 'Con la letra ya en el video. Lo cantas al momento.',
+  karaokeBoton: 'Buscar karaoke',
+  instrumental: 'Añadir un instrumental',
+  instrumentalAyuda: 'Un archivo tuyo sin voz. Buscamos la letra.',
+  instrumentalBoton: 'Elegir instrumental',
+  cancion: 'Convertir una canción en karaoke',
+  cancionAyuda: 'Desde un archivo, una carpeta o YouTube. Separamos la voz por ti.',
+  cancionSin:
+    'Necesita la función «Separar la voz del instrumental». Puedes descargarla al añadirla.'
+} as const
+
 function EstadoVacio() {
   const { ir } = useNavegacion()
+  const { estado: funciones } = useFunciones()
+  const sinSeparar = funciones !== null && !funciones.instaladas.includes('separar')
   return (
     <div className={estilos.vacio}>
       <Shuriken size={88} className={estilos.vacioIcono} />
       <h1 id="titulo-vista" className="t-display" tabIndex={-1} data-foco-inicial>
         Tu biblioteca está vacía
       </h1>
-      <p>
-        Añade tu primera canción desde un archivo de tu ordenador o un enlace de YouTube, o varias a
-        la vez desde una carpeta o una lista. Shinobi Karaoke separará la voz para que puedas cantar
-        encima.
-      </p>
-      <Boton
-        variante="primario"
-        tamano="grande"
-        data-anadir-cancion
-        onClick={() => ir({ tipo: 'anadir' })}
-      >
-        Añadir canción
-      </Boton>
+      <p>{VACIA.ayuda}</p>
+      <ul className={estilos.caminos}>
+        <li>
+          <strong>{VACIA.karaoke}</strong>
+          <span>{VACIA.karaokeAyuda}</span>
+          <Boton onClick={() => ir({ tipo: 'anadir', empezar: 'karaoke' })}>
+            {VACIA.karaokeBoton}
+          </Boton>
+        </li>
+        <li>
+          <strong>{VACIA.instrumental}</strong>
+          <span>{VACIA.instrumentalAyuda}</span>
+          <Boton onClick={() => ir({ tipo: 'anadir', empezar: 'instrumental' })}>
+            {VACIA.instrumentalBoton}
+          </Boton>
+        </li>
+        <li>
+          <strong>{VACIA.cancion}</strong>
+          <span>{sinSeparar ? VACIA.cancionSin : VACIA.cancionAyuda}</span>
+          <Boton variante="primario" data-anadir-cancion onClick={() => ir({ tipo: 'anadir' })}>
+            Añadir canción
+          </Boton>
+        </li>
+      </ul>
       <Boton variante="fantasma" onClick={() => abrirImportarPaquete()}>
         {PAQ.vacioEnlace}
       </Boton>

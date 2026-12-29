@@ -448,6 +448,7 @@ export class ServicioBiblioteca {
       const candidata = structuredClone(previa) as Cancion
       candidata.fuente = structuredClone(datos.fuente)
       if (esInstrumental(previa)) candidata.fuente.instrumental = true
+      if (previa.fuente.eleccion) candidata.fuente.eleccion = previa.fuente.eleccion
       // Cambiar el audio no borra invitados, género ni etiquetas.
       candidata.metadatos = { ...extraDe(previa.metadatos), ...structuredClone(datos.metadatos) }
       candidata.pasos.fuente = {

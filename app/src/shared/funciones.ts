@@ -18,7 +18,7 @@ const REQUIERE: Record<FuncionId, readonly FuncionId[]> = {
 }
 
 /** Funciones que esta versión ya sabe ejecutar: las demás no se ofrecen ni se descargan. */
-export const FUNCIONES_LISTAS: readonly FuncionId[] = ['separar']
+export const FUNCIONES_LISTAS: readonly FuncionId[] = FUNCIONES
 
 const enOrden = (ids: Iterable<FuncionId>): FuncionId[] => {
   const s = new Set(ids)
@@ -47,6 +47,15 @@ export function funcionesInstaladas(
     ...(c.separacion.modelos_descargados.length > 0 ? (['separar'] as const) : []),
     ...c.funciones.modelos.filter((f) => f !== 'separar')
   ])
+}
+
+/**
+ * ¿Se puede encolar una separación? Una instalación anterior (`elegidas: null`) conserva el camino de
+ * siempre, que vuelve a bajar el modelo si falta. Quien no eligió la función nunca la descarga sin querer.
+ */
+export function puedeSeparar(c: Pick<Config, 'instalacion' | 'separacion' | 'funciones'>): boolean {
+  if (c.instalacion.nivel !== 'ia') return false
+  return c.funciones.elegidas === null || funcionesInstaladas(c).includes('separar')
 }
 
 const bytesSeparacion = (m: Manifiesto): number => {

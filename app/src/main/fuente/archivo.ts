@@ -279,7 +279,11 @@ export class ServicioImportacionArchivo {
             propuesta: imp.propuesta
           },
           { titulo: m.data.titulo, artista: m.data.artista, album },
-          { video: opciones.video, ...(opciones.instrumental ? { instrumental: true } : {}) }
+          {
+            video: opciones.video,
+            ...(opciones.instrumental ? { instrumental: true } : {}),
+            ...(opciones.eleccion ? { eleccion: opciones.eleccion } : {})
+          }
         )
         this.actual = null
         await this.borrarCarpeta(id)
@@ -302,7 +306,8 @@ export class ServicioImportacionArchivo {
           mezcla: r.mezcla,
           miniatura: null,
           ganancia_db: r.ganancia_db,
-          ...(opciones?.instrumental ? { instrumental: true as const } : {})
+          ...(opciones?.instrumental ? { instrumental: true as const } : {}),
+          ...(opciones?.eleccion ? { eleccion: opciones.eleccion } : {})
         },
         pasos: {
           fuente: {

@@ -1,3 +1,4 @@
+import { aplicarSincronia, type LineaAlineada } from '../../shared/sincronia'
 import { randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { basename } from 'node:path'
@@ -400,6 +401,29 @@ export class ServicioLetras {
     return puestos
   }
 
+  /**
+   * Pone los tiempos escuchados con la voz (ADR 0047). `null`: el editor tiene abierta la canción y no se
+   * escribió. Lo hecho a mano se respeta (`aplicarSincronia`).
+   */
+  async aplicarSincronia(
+    cancionId: string,
+    alineadas: readonly LineaAlineada[],
+    dudosas: ReadonlySet<string> = new Set()
+  ): Promise<{ lineas: number } | null> {
+    if (this.visita?.cancionId === cancionId) return null
+    const cancion = this.biblioteca.obtener(cancionId)
+    if (!cancion?.letra) return { lineas: 0 }
+    const r = aplicarSincronia(cancion.letra, alineadas, {
+      duracionMs: cancion.metadatos.duracion_ms,
+      dudosas
+    })
+    if (r.cambiadas.length === 0) return { lineas: 0 }
+    const nueva = letraSchema.safeParse(r.letra)
+    if (!nueva.success) return { lineas: 0 }
+    await this.escribirTiempos(cancionId, nueva.data, false)
+    return { lineas: r.cambiadas.length }
+  }
+
   /** El editor tiene abierta la letra de esa canción. */
   enEdicion(cancionId: string): boolean {
     return this.visita?.cancionId === cancionId
@@ -439,13 +463,23 @@ export class ServicioLetras {
     const cambiaDesfase = offset_ms !== letra.offset_ms
     const lineas = letra.lineas.map((guardada, i): ElementoLetra => {
       const inicial = referencia.lineas[i]!
-      const { inicio_ms, fin_ms, palabras, origen_palabras, origen_fin, revisada, parte } =
-        tiempos[i]!
+      const {
+        inicio_ms,
+        fin_ms,
+        palabras,
+        origen_palabras,
+        origen_fin,
+        revisada,
+        parte,
+        alineacion
+      } = tiempos[i]!
       // `origen_palabras` solo se escribe con palabras manuales: en cualquier otro caso se quita.
       // `origen_fin` y `revisada` son el estado completo de la línea: ausentes = a mano / sin revisar.
       const linea = sinPalabras(guardada)
       delete linea.origen_fin
       delete linea.revisada
+      delete linea.alineacion
+      if (alineacion) linea.alineacion = alineacion
       // `parte` ausente = `c1` (el editor envía el reparto completo); una pausa no la lleva (ADR 0029 §1).
       delete linea.parte
       if (parte && linea.tipo === 'linea') linea.parte = parte
@@ -461,13 +495,13 @@ export class ServicioLetras {
         return { ...linea, inicio_ms, fin_ms, palabras: null }
       }
       if (palabras === null) return { ...linea, inicio_ms, fin_ms, palabras }
-      if (origen_palabras === 'manual') {
-        // Palabras hechas a mano: se validan contra el texto guardado y el fin de la línea (el fijado o,
+      if (origen_palabras === 'manual' || origen_palabras === 'auto') {
+        // Palabras hechas a mano o por la sincronía: se validan contra el texto guardado y el fin de la línea (el fijado o,
         // si no hay, el inicio del siguiente elemento); no se comparan con la referencia.
         const tope = fin_ms ?? tiempos[i + 1]?.inicio_ms ?? null
         if (validarPalabrasManuales({ texto: linea.texto, inicio_ms, palabras }, tope).length > 0)
           throw noValido('Las palabras no son válidas para la línea.')
-        return { ...linea, inicio_ms, fin_ms, palabras, origen_palabras: 'manual' }
+        return { ...linea, inicio_ms, fin_ms, palabras, origen_palabras }
       }
       const originales = inicial.palabras
       if (

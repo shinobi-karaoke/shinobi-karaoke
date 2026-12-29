@@ -137,8 +137,10 @@ export const tiempoElementoSchema = z.strictObject({
   inicio_ms: z.number().int().min(0).nullable(),
   fin_ms: z.number().int().min(0).nullable(),
   palabras: z.array(palabraSchema).min(1).max(500).nullable(),
-  /** `"manual"`: palabras hechas en el editor preciso (ADR 0021 §6); ausente = las de la referencia. */
-  origen_palabras: z.literal('manual').optional(),
+  /** `"manual"`: hechas en el editor preciso (ADR 0021 §6); `"auto"`: de la sincronía; ausente = las de la referencia. */
+  origen_palabras: z.enum(['manual', 'auto']).optional(),
+  /** Confianza de la sincronía con la voz (ADR 0028 §3.3); ausente = no la hizo la app. */
+  alineacion: z.strictObject({ confianza: z.number().min(0).max(1) }).optional(),
   /** Quién fijó el fin (ADR 0024 §4); ausente = a mano. Main lo retira si `fin_ms` es null. */
   origen_fin: z.enum(ORIGENES_FIN).optional(),
   /** Instantánea de «dada por buena»; ausente = sin revisar. Main la retira si deja de coincidir. */

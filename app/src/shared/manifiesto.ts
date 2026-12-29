@@ -92,6 +92,8 @@ export const manifiestoSchema = z.object({
   runtime: z.partialRecord(plataformaSchema, z.partialRecord(perfilSchema, requisitosPerfilSchema)),
   /** Ausentes en manifiestos anteriores al ADR 0047; añadirlos no sube `version` (obligaría a reparar). */
   basico: z.partialRecord(plataformaSchema, motorBasicoSchema).default({}),
+  /** Paquetes de sincronizar y escribir la letra: se añaden encima de los componentes de IA. */
+  voz: z.partialRecord(plataformaSchema, motorBasicoSchema).default({}),
   modelos_funciones: z.array(modeloFuncionSchema).default([]),
   modelos: z.array(modeloManifiestoSchema).min(1),
   /** Minutos de proceso por minuto de audio medidos: `[min, max]` o `null` (sin medir). */

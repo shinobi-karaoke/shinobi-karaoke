@@ -23,8 +23,11 @@ export const PARAMETROS_DUDOSAS = {
   cpsMax: 25,
   cpsMin: 2,
   lentaMinMs: 6000,
-  /** `reconocimiento`: confianza de la alineación forzada por debajo de esto (feature 10). */
-  confianzaMinima: 0.5
+  /**
+   * `reconocimiento`: confianza de la sincronía por debajo de esto. Medido el 2026-12-29 con 947 tramos
+   * marcados a mano: detecta los 17 con más de 300 ms de error y señala el 1 % (es) y el 12 % (en).
+   */
+  confianzaMinima: 0.2
 } as const
 
 export type ParametrosDudosas = { -readonly [K in keyof typeof PARAMETROS_DUDOSAS]: number }

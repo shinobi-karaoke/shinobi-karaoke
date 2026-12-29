@@ -41,6 +41,8 @@ export type Vista =
       iniciales?: DatosInicialesAnadir
       /** Vuelve de Ajustes («Cambiar en Ajustes», spec 03 · F6-N8): recupera lo escrito. */
       restaurar?: true
+      /** Atajo de la biblioteca vacía (docs/ux/02): origen y tipo ya elegidos. */
+      empezar?: 'karaoke' | 'instrumental'
     }
   /** `pestana`: pestaña con la que abre el editor (al volver de Ajustes, `estilo`; 0175). `buscarOtra`: la vista Letra abre en «Buscar otra letra» (A) aunque ya haya letra. */
   | {

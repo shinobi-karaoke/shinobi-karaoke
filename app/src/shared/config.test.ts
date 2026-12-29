@@ -21,6 +21,7 @@ describe('configSchema (lectura tolerante)', () => {
         version_manifiesto: null,
         hardware: { gpu: null, vram_mb: null }
       },
+      novedades: { vista: null },
       funciones: { elegidas: null, modelos: [] },
       separacion: {
         modo: 'calidad',

@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
   FASES_RUNTIME,
+  type FuncionId,
   esCodigoError,
   estimarSegundosSeparacion,
   rangoDescargaPlataforma,
@@ -46,7 +47,7 @@ export interface ServicioRuntime {
   instalando(): boolean
   requisitos(recalcularEspacio: boolean): Promise<RequisitosRuntimeIpc>
   /** Lanza la instalación y vuelve al momento. */
-  instalar(): void
+  instalar(funciones?: FuncionId[]): void
   marcarDanada(motivo: 'componentes'): Promise<void>
   pausar(): Promise<void>
   detalles(): Promise<string>
@@ -258,6 +259,7 @@ export function crearServicioRuntime(deps: DependenciasServicioRuntime): Servici
       bytesRestantes,
       rapidoPendiente: esRapidoPendiente(c),
       ofrecerRapido: await calcularOfrecerRapido(c, previos),
+      basico: c.instalacion.nivel === 'basico',
       volverACalidad: volver
     }
   }
@@ -268,13 +270,14 @@ export function crearServicioRuntime(deps: DependenciasServicioRuntime): Servici
     plataforma: RequisitosRuntimeIpc['plataforma']
   ): number | null {
     if (plataforma === null) return null
-    const req = requisitosDe(deps.manifiesto, plataforma, perfil)
+    const basico = c.instalacion.nivel === 'basico' ? deps.manifiesto.basico[plataforma] : undefined
+    const req = basico ?? requisitosDe(deps.manifiesto, plataforma, perfil)
     if (req === null) return null
     const modelo = deps.manifiesto.modelos.find((m) => m.id === modoSeparacionVigente(c))
     const total = {
       motor: deps.manifiesto.python.bytes_descarga[plataforma] ?? 0,
       componentes: req.bytes_descarga,
-      modelo: modelo ? modelo.bytes + modelo.extra.reduce((a, e) => a + e.bytes, 0) : 0
+      modelo: modelo && !basico ? modelo.bytes + modelo.extra.reduce((a, e) => a + e.bytes, 0) : 0
     }
     return FASES_RUNTIME.reduce(
       (a, f) => a + (c.instalacion.fases[f] === 'completada' ? 0 : total[f]),
@@ -443,8 +446,8 @@ export function crearServicioRuntime(deps: DependenciasServicioRuntime): Servici
         calidadDescargado: deps.config.obtener().separacion.modelos_descargados.includes('calidad')
       }
     },
-    instalar() {
-      const p = deps.gestor.instalar()
+    instalar(funciones) {
+      const p = deps.gestor.instalar(funciones ? { funciones } : {})
       notificar()
       p.then(alTerminar, (e: unknown) => {
         deps.registrar?.('error', `runtime: la instalación terminó con una excepción: ${String(e)}`)

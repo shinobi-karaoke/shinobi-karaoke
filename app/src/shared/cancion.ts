@@ -1,3 +1,4 @@
+import { IDIOMAS_VOZ } from './idioma'
 import { z } from 'zod'
 import { portadaSchema } from './portada'
 import { camposExtraGuardados } from './datosExtra'
@@ -39,6 +40,16 @@ export const metadatosSchema = z.object({
 export const USOS_VIDEO = ['tal_cual', 'fondo'] as const
 export type UsoVideo = (typeof USOS_VIDEO)[number]
 
+export const eleccionVozSchema = z.object({
+  /** `null` = detectarlo; `otro` = uno que las funciones de voz no admiten. */
+  idioma: z.enum([...IDIOMAS_VOZ, 'otro']).nullable(),
+  mezcla: z.boolean(),
+  letra: z.enum(['buscar', 'pegar', 'transcribir']),
+  transcribir_si_falta: z.boolean(),
+  sincronizar: z.boolean()
+})
+export type EleccionVoz = z.infer<typeof eleccionVozSchema>
+
 export const fuenteSchema = z.object({
   tipo: z.enum(['archivo', 'youtube']),
   nombre_original: z.string().nullable(),
@@ -53,6 +64,8 @@ export const fuenteSchema = z.object({
    * consta como hecha. Lectura tolerante; las versiones anteriores lo descartan y ven la canción sin pistas.
    */
   instrumental: z.literal(true).optional().catch(undefined),
+  /** Cómo se eligió prepararla en «Añadir canción» (ADR 0047 §5); ausente = lo de siempre. */
+  eleccion: eleccionVozSchema.optional().catch(undefined),
   /** Karaoke que ya viene en video (ADR 0037): se ve `estilo.fondo_medio` tal cual, sin letra encima. */
   tal_cual: z.literal(true).optional().catch(undefined),
   /** Karaoke de YouTube sin descargar (ADR 0042): su imagen y su sonido llegan en directo por `url`. */
@@ -121,7 +134,9 @@ export const PASOS_PREPARACION = [
   'buscando_letra',
   'esperando_separacion',
   'comprobando',
-  'ajustando_fines'
+  'ajustando_fines',
+  'transcribiendo',
+  'sincronizando'
 ] as const
 export type PasoPreparacion = (typeof PASOS_PREPARACION)[number]
 /** Por qué la elección automática no eligió (ADR 0025 §3, revisión de 0235): mismo catálogo que `let.prep.motivo.*`. */

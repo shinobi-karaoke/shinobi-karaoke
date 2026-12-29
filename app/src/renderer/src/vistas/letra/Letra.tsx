@@ -9,6 +9,7 @@ import { useNavegacion } from '../../navegacion/estado'
 import { CabeceraCancion } from '../cancion/CabeceraCancion'
 import { BusquedaLetra } from './BusquedaLetra'
 import { AvisoEleccion } from './AvisoEleccion'
+import { EscribirDesdeVoz } from './EscribirDesdeVoz'
 import { LetraElegida } from './LetraElegida'
 import { LP } from './preparacion'
 import { segundosDe } from './textosComprobacion'
@@ -207,6 +208,20 @@ export function Letra({ id }: { id: string }) {
           }}
         />
       )}
+
+      {carga.estado === 'listo' &&
+        elegida === null &&
+        !pegando &&
+        separada &&
+        cancion?.fuente?.eleccion?.idioma !== 'otro' && (
+          <EscribirDesdeVoz
+            cancionId={id}
+            alEscribir={(texto) => {
+              setTextoPegado(texto)
+              setPegando(true)
+            }}
+          />
+        )}
 
       {carga.estado === 'listo' && elegida !== null && textoEleccion && (
         <AvisoEleccion

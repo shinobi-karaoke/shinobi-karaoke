@@ -26,13 +26,20 @@ MARCADOR_FIN = "<!-- fin:dependencias-python -->"
 
 # Cualquier excepción requiere nombre, licencia verificada y motivo revisado por el arquitecto.
 REVISIONES_MANUALES: dict[str, dict[str, str]] = {
+    "espeakng-loader==0.2.4": {
+        "licencia": "MIT AND GPL-3.0-or-later",
+        "motivo": (
+            "PyPI no declara licencia; el repositorio del cargador es MIT y el paquete "
+            "incluye la biblioteca y los datos de eSpeak NG, GPL-3.0-or-later"
+        ),
+    },
     "cuda-toolkit==12.8.1": {
         "licencia": "Licencia de NVIDIA (no redistribuida)",
         "motivo": (
             "PyPI no declara licencia; los metadatos identifican al NVIDIA Kitmaker Team "
             "el paquete como meta-package sin software que instala componentes nvidia-*"
         ),
-    }
+    },
 }
 
 CLASIFICADORES = {
@@ -124,10 +131,16 @@ def canonicalizar(nombre: str) -> str:
 def leer_requisitos(carpeta: Path = REQUISITOS) -> dict[tuple[str, str], set[str]]:
     """Devuelve cada nombre/versión y los perfiles donde aparece."""
     perfiles: dict[tuple[str, str], set[str]] = {}
-    archivos = sorted(p for p in carpeta.glob("*.txt") if p.name != "exclusiones.txt")
-    if len(archivos) != 5:
+    # Las listas del motor básico son un subconjunto exacto de las completas: no aportan paquetes.
+    archivos = sorted(
+        p
+        for p in carpeta.glob("*.txt")
+        if p.name != "exclusiones.txt" and not p.stem.endswith("-basico")
+    )
+    completos = [p for p in archivos if not p.stem.endswith("-voz")]
+    if len(completos) != 5:
         raise ErrorLicencia(
-            f"Se esperaban 5 archivos de requisitos en {carpeta}; hay {len(archivos)}"
+            f"Se esperaban 5 archivos de requisitos en {carpeta}; hay {len(completos)}"
         )
     for archivo in archivos:
         texto = archivo.read_text(encoding="utf-8").replace("\\\n", " ")

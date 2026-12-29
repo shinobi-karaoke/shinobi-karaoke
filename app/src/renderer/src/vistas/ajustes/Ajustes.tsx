@@ -1,8 +1,10 @@
 import { useEffect } from 'react'
 import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
 import { Boton } from '../../componentes/Boton'
+import { FuncionesAjustes } from '../funciones/FuncionesAjustes'
 import { useNavegacion, vistaDeOrigen } from '../../navegacion/estado'
 import { AcercaDe } from '../acerca/AcercaDe'
+import { BloqueNovedades } from '../novedades/Novedades'
 import { ID_TITULO_ACTUALIZACIONES } from '../acerca/BloqueActualizaciones'
 import { hayNueva } from '../acerca/modeloActualizaciones'
 import { AJACT } from '../acerca/textosActualizaciones'
@@ -12,7 +14,6 @@ import { AlmacenamientoAjustes } from './AlmacenamientoAjustes'
 import { CopiaAjustes } from './CopiaAjustes'
 import { PreparacionAjustes } from './PreparacionAjustes'
 import { ReproductorAjustes } from './ReproductorAjustes'
-import { SeparacionAjustes } from './SeparacionAjustes'
 import { TemasAjustes } from './TemasAjustes'
 import { AJ } from './textos'
 
@@ -75,7 +76,7 @@ export function Ajustes() {
       )}
       {conRuntime && (
         <>
-          <SeparacionAjustes />
+          <FuncionesAjustes />
           <hr className={estilos.separador} />
         </>
       )}
@@ -109,6 +110,7 @@ export function Ajustes() {
           <hr className={estilos.separador} />
         </>
       )}
+      <BloqueNovedades />
       <AcercaDe />
     </section>
   )

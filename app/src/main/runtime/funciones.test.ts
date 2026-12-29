@@ -173,8 +173,21 @@ describe('motor básico y funciones', () => {
     expect(existsSync(join(t.dirRuntime, 'requisitos-ia.txt'))).toBe(false)
 
     await t.funciones.instalar(['transcribir'])
-    expect(t.ordenes.filter((o) => o === 'pip install')).toHaveLength(2) // básico e IA
+    expect(t.ordenes.filter((o) => o === 'pip install')).toHaveLength(3) // básico, IA y voz
     expect(t.descargas).toEqual(['calidad', 'sincronizar', 'transcribir'])
+  })
+
+  it('si una reparación recrea el entorno, se reponen los paquetes de voz sin bajar el modelo', async () => {
+    const t = await montar()
+    await t.gestor.instalar({ funciones: [] })
+    await t.funciones.instalar(['sincronizar'])
+    expect(t.funciones.porReponer()).toEqual([])
+    rmSync(join(t.dirRuntime, 'venv/shinobi-voz.json'))
+    expect(t.funciones.porReponer()).toEqual(['sincronizar'])
+    const modelos = t.descargas.length
+    await t.funciones.instalar(['sincronizar'])
+    expect(t.funciones.porReponer()).toEqual([])
+    expect(t.descargas).toHaveLength(modelos)
   })
 
   it('si falla la IA, el motor básico sigue sirviendo y se puede reintentar', async () => {

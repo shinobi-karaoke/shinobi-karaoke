@@ -124,6 +124,61 @@ export const TIPO = {
   lote: 'Todas son instrumentales, sin voz'
 } as const
 
+/** «Cómo se prepara» (docs/ux/03 · Funciones opcionales). */
+export const PREPARA = {
+  titulo: 'Cómo se prepara',
+  idioma: 'Idioma principal de la canción (opcional)',
+  idiomas: [
+    ['', 'Detectar automáticamente'],
+    ['es', 'Español'],
+    ['en', 'Inglés'],
+    ['pt', 'Portugués'],
+    ['otro', 'Otro idioma']
+  ],
+  otroAyuda:
+    'Puedes cantarla igual. Escribir la letra y sincronizar con la voz solo funcionan en español, inglés y portugués por ahora.',
+  mezcla: 'Mezcla varios idiomas',
+  mezclaAyuda:
+    'Por ejemplo, un rap en español con frases en inglés. Reconoceremos el idioma de cada línea.',
+  letra: 'Letra',
+  buscar: 'Buscarla en internet',
+  buscarAyuda:
+    'Lo más rápido y fiable. Se envían el título, el artista, el álbum y la duración a LRCLIB.',
+  pegar: 'Pegarla yo',
+  pegarAyuda: 'Si ya la tienes escrita.',
+  transcribir: 'Escribirla desde la voz',
+  transcribirAyuda: 'Un borrador para corregir.',
+  siFalta: 'Si no aparece, escribirla desde la voz',
+  pideTranscribir: '¿La letra no está en internet? La app puede escribir un borrador.',
+  sincronizar: 'Sincronizar cada palabra con la voz',
+  pideSincronizar:
+    'La app puede marcar cada palabra por ti. Sin esta función se usan los tiempos de la letra encontrada, o los marcas en el editor.',
+  pideSeparar:
+    'Para quitar la voz hace falta «Separar la voz del instrumental». Mientras tanto puedes buscar la versión karaoke o usar un instrumental.',
+  necesitaSeparar: 'Necesita la función «Separar la voz del instrumental».',
+  faltaSeparar: 'Descarga la función para separar la voz, o elige «Instrumental».',
+  haremos: 'Esto es lo que haremos',
+  plan: {
+    separar: 'Separar la voz',
+    separarEspera: 'Espera a que termine la descarga.',
+    buscar: 'Buscar la letra en internet',
+    siFaltaVoz: 'Si no aparece, se escribe desde la voz.',
+    siFaltaPegar: 'Si no aparece, podrás pegarla.',
+    pegar: 'Usar la letra que pegues',
+    transcribir: 'Escribir la letra desde la voz',
+    dudosos: 'Los tramos dudosos quedarán marcados.',
+    sincronizar: 'Sincronizar cada palabra con la voz',
+    porLinea: 'Línea por línea, según su idioma.',
+    dudosas: 'Las líneas dudosas quedarán marcadas.',
+    tiemposLetra: 'Usar los tiempos de la letra encontrada',
+    tiemposLetraAyuda: 'Si no los trae, los marcas en el editor.',
+    tiemposEditor: 'Marcar los tiempos en el editor',
+    tiemposAprox: 'Poner tiempos aproximados',
+    tiemposAproxAyuda: 'Los ajustas en el editor.',
+    revisar: 'Dejarla lista para revisar'
+  }
+} as const
+
 export const BUSCAR = {
   origen: 'Buscar en YouTube',
   etiqueta: 'Título o artista',

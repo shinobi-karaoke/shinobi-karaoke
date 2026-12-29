@@ -1,4 +1,4 @@
-import { promises as fsp } from 'node:fs'
+import { readFileSync, promises as fsp } from 'node:fs'
 import { join } from 'node:path'
 import {
   bytesModeloFuncion,
@@ -39,6 +39,8 @@ export interface EstadoFunciones {
 
 export interface InstaladorFunciones {
   estado(): EstadoFunciones
+  /** Funciones con su modelo, pero sin los paquetes de voz de esta versión (reparación o actualización). */
+  porReponer(): FuncionId[]
   /** Añade funciones y lo que necesiten. Si ya hay una instalación en marcha, se suman a la cola. */
   instalar(ids: readonly FuncionId[]): Promise<EstadoFunciones>
   /** Detiene lo que esté en curso. Lo descargado se conserva para continuar. */
@@ -73,11 +75,16 @@ export type DependenciasFunciones = Pick<
 
 class Cancelada extends Error {}
 
+/** Las que necesitan, además de los componentes de IA, los paquetes de voz del manifiesto. */
+const usaVoz = (id: FuncionId): boolean => id !== 'separar'
+
 export function crearInstaladorFunciones(deps: DependenciasFunciones): InstaladorFunciones {
   const dirRuntime = join(deps.datos, 'runtime')
   const dirModelos = join(deps.datos, 'modelos')
   const dirCache = join(dirRuntime, 'cache-uv')
   const python = interpreteVenv(dirRuntime, deps.plataformaSO ?? process.platform)
+  /** Dentro del entorno: si una reparación lo recrea, los paquetes de voz faltan y se reponen. */
+  const marcaVoz = join(dirRuntime, 'venv', 'shinobi-voz.json')
   const oyentes = new Set<(e: EstadoFunciones) => void>()
   let pendientes: FuncionId[] = []
   let actual: EstadoFunciones['actual'] = null
@@ -106,6 +113,52 @@ export function crearInstaladorFunciones(deps: DependenciasFunciones): Instalado
   }
 
   /** Componentes de IA sobre el motor básico: instala solo la diferencia y confirma el equipo. */
+  const ordenUv = (señal: AbortSignal) => {
+    const env = entornoUv(dirRuntime, deps.envBase)
+    return async (args: string[]): Promise<void> => {
+      const r = await deps.ejecutorUv.ejecutar(['--no-config', ...args], { env, señal })
+      if (r.cancelado || señal.aborted) throw new Cancelada()
+      if (r.codigo !== 0) {
+        const texto = r.ultimasLineas.join('\n')
+        throw new ErrorRuntime(
+          clasificarStderr(texto),
+          `uv ${args[0] ?? ''} terminó con código ${String(r.codigo)}`,
+          texto
+        )
+      }
+    }
+  }
+
+  function vozLista(): boolean {
+    try {
+      const { sha256 } = JSON.parse(readFileSync(marcaVoz, 'utf8')) as { sha256?: unknown }
+      return Object.values(deps.manifiesto.voz).some((v) => v.sha256_requisitos === sha256)
+    } catch {
+      return false
+    }
+  }
+
+  /** Paquetes de sincronizar y escribir la letra (eSpeak NG, faster-whisper). */
+  async function anadirVoz(señal: AbortSignal): Promise<void> {
+    if (vozLista()) return
+    const { plataforma } = await deps.deteccion.requisitosPrevios()
+    const voz = plataforma ? deps.manifiesto.voz[plataforma] : undefined
+    if (!voz) throw new ErrorRuntime('PLATAFORMA_NO_SOPORTADA', 'Sin paquetes de voz')
+    actual = { pieza: 'ia', bytes: 0, total: voz.bytes_descarga }
+    publicar()
+    await comprobarEspacio(voz.espacio_requerido)
+    const uv = ordenUv(señal)
+    await uv(
+      argumentosInstalar({
+        python,
+        rutaCodigoWorker: deps.rutaCodigoWorker,
+        requisitos: join(deps.raizRecursos, voz.requisitos),
+        sinDependencias: true
+      })
+    )
+    await escribirJsonAtomico(marcaVoz, { sha256: voz.sha256_requisitos })
+  }
+
   async function anadirIa(señal: AbortSignal): Promise<void> {
     if (deps.config.obtener().instalacion.nivel === 'ia') return
     const { plataforma, perfil } = await deps.deteccion.requisitosPrevios()
@@ -120,20 +173,7 @@ export function crearInstaladorFunciones(deps: DependenciasFunciones): Instalado
     publicar()
     await comprobarEspacio(completos.espacio_requerido - (await deps.medidor.bytes(dirRuntime)))
 
-    const env = entornoUv(dirRuntime, deps.envBase)
-    const uv = async (args: string[]): Promise<void> => {
-      const r = await deps.ejecutorUv.ejecutar(['--no-config', ...args], { env, señal })
-      if (r.cancelado || señal.aborted) throw new Cancelada()
-      if (r.codigo !== 0) {
-        const texto = r.ultimasLineas.join('\n')
-        throw new ErrorRuntime(
-          clasificarStderr(texto),
-          `uv ${args[0] ?? ''} terminó con código ${String(r.codigo)}`,
-          texto
-        )
-      }
-    }
-
+    const uv = ordenUv(señal)
     const leer = (r: string): Promise<string> => fsp.readFile(join(deps.raizRecursos, r), 'utf8')
     const lista = join(dirRuntime, 'requisitos-ia.txt')
     await fsp.writeFile(
@@ -238,6 +278,7 @@ export function crearInstaladorFunciones(deps: DependenciasFunciones): Instalado
     try {
       for (let id = pendientes[0]; id !== undefined; id = pendientes[0]) {
         await anadirIa(señal)
+        if (usaVoz(id)) await anadirVoz(señal)
         if (!funcionesInstaladas(deps.config.obtener()).includes(id)) await anadirModelo(id, señal)
         if (señal.aborted) throw new Cancelada()
         pendientes = pendientes.filter((p) => p !== id)
@@ -266,6 +307,9 @@ export function crearInstaladorFunciones(deps: DependenciasFunciones): Instalado
 
   return {
     estado,
+    porReponer() {
+      return vozLista() ? [] : funcionesInstaladas(deps.config.obtener()).filter(usaVoz)
+    },
     instalar(ids) {
       const { instalacion } = deps.config.obtener()
       if (instalacion.estado !== 'completa' || deps.gestor.instalando())
@@ -273,7 +317,9 @@ export function crearInstaladorFunciones(deps: DependenciasFunciones): Instalado
           new ErrorRuntime('RUNTIME_NO_DISPONIBLE', 'El motor básico aún no está listo')
         )
       const ya = funcionesInstaladas(deps.config.obtener())
-      pendientes = conRequisitos([...pendientes, ...ids]).filter((f) => !ya.includes(f))
+      pendientes = conRequisitos([...pendientes, ...ids]).filter(
+        (f) => !ya.includes(f) || (usaVoz(f) && !vozLista())
+      )
       if (enCurso) {
         publicar()
         return enCurso

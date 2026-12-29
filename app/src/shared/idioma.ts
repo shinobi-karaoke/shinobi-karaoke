@@ -56,3 +56,31 @@ export function detectarIdioma(entrada: string | readonly { texto: string }[]): 
   if (en >= es * VENTAJA && en > 0) return 'en'
   return null
 }
+
+const VACIAS: Record<IdiomaVoz, ReadonlySet<string>> = {
+  es: VACIAS_ES,
+  en: VACIAS_EN,
+  pt: new Set([...VACIAS_PT, ...COMUNES_ES_PT])
+}
+const PROPIOS: Record<IdiomaVoz, RegExp> = {
+  es: /[ñáéíóú¿¡]/gi,
+  en: /(?!)/g,
+  pt: /[ãõçâêôà]/gi
+}
+
+/** Idioma de una línea suelta en una canción que mezcla varios: el principal salvo que otro gane claro. */
+export function idiomaDeLinea(texto: string, principal: IdiomaVoz): IdiomaVoz {
+  const palabras = texto.toLowerCase().match(/[a-záéíóúüñãõçâêôà']+/g) ?? []
+  const puntos = (i: IdiomaVoz): number =>
+    palabras.filter((p) => VACIAS[i].has(p)).length + (texto.match(PROPIOS[i]) ?? []).length
+  let mejor = principal
+  let maximo = puntos(principal)
+  for (const i of IDIOMAS_VOZ) {
+    const n = puntos(i)
+    if (n > maximo) {
+      mejor = i
+      maximo = n
+    }
+  }
+  return mejor
+}

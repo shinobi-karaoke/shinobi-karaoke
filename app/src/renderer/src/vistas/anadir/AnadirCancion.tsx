@@ -8,10 +8,12 @@ import { leerBorrador, olvidarBorrador } from './borrador'
 import { PanelYoutube } from './PanelYoutube'
 import { TablaLote } from './lote/TablaLote'
 import type { TablaLote as DatosTabla } from './lote/modelo'
-import { BUSCAR, TEXTO, TIPO } from './textos'
+import { useFunciones } from '../funciones/useFunciones'
+import { ComoSePrepara } from './ComoSePrepara'
+import { BUSCAR, PREPARA, TEXTO, TIPO } from './textos'
 import { TipoAudio } from './TipoAudio'
 import { TratoVideo, type EleccionVideo } from './TratoVideo'
-import type { UsoVideo } from '@shared/cancion'
+import type { EleccionVoz, UsoVideo } from '@shared/cancion'
 import {
   pareceInstrumental,
   type FuenteElegida,
@@ -45,10 +47,18 @@ interface AnadirCancionProps {
   iniciales?: DatosInicialesAnadir
   /** Vuelve de Ajustes con «Cambiar en Ajustes»: recupera lo escrito (spec 03 · F6-N8). */
   restaurar?: boolean
+  /** Atajo de la biblioteca vacía: un karaoke de YouTube tal cual, o un instrumental propio. */
+  empezar?: 'karaoke' | 'instrumental' | undefined
 }
 
 /** Vista 03 en modo "Nueva canción" (y "otra fuente para una canción sin audio"). */
-export function AnadirCancion({ archivo, archivos, iniciales, restaurar }: AnadirCancionProps) {
+export function AnadirCancion({
+  archivo,
+  archivos,
+  iniciales,
+  restaurar,
+  empezar
+}: AnadirCancionProps) {
   const { ir } = useNavegacion()
   const vista = useRef<HTMLElement>(null)
   const [tabla, setTabla] = useState<DatosTabla | null>(null)
@@ -70,6 +80,7 @@ export function AnadirCancion({ archivo, archivos, iniciales, restaurar }: Anadi
   const [origenElegido, setOrigen] = useState<OrigenAnadir>(
     borrador?.origen ??
       iniciales?.origen ??
+      (empezar === 'karaoke' ? 'buscar' : empezar ? 'archivo' : undefined) ??
       (archivo || archivos
         ? 'archivo'
         : iniciales && origenRecordado === 'buscar'
@@ -103,15 +114,38 @@ export function AnadirCancion({ archivo, archivos, iniciales, restaurar }: Anadi
     setOrigen(o)
   }
   // Primera pantalla: tipo y fuente. Al sustituir la fuente de una canción no se pregunta el tipo.
-  const [tipo, setTipo] = useState<TipoAudioElegido | null>(borrador?.tipo ?? null)
+  const [tipo, setTipo] = useState<TipoAudioElegido | null>(
+    borrador?.tipo ?? (empezar ? 'instrumental' : null)
+  )
   const [paso, setPaso] = useState<PasoAnadir>(iniciales || borrador?.tipo ? 'datos' : 'fuente')
   const [elegida, setElegida] = useState<FuenteElegida | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [trato, setTrato] = useState<EleccionVideo>({ guardar: false, talCual: false })
-  const alElegir = useCallback((f: FuenteElegida | null) => {
-    setElegida(f)
-    setTrato({ guardar: false, talCual: f !== null && pareceInstrumental(f.nombre) })
+  const { estado: funciones } = useFunciones()
+  const [eleccion, setEleccion] = useState<EleccionVoz>({
+    idioma: null,
+    mezcla: false,
+    letra: 'buscar',
+    transcribir_si_falta: true,
+    sincronizar: true
+  })
+  // Con «Buscar la letra automáticamente» apagado, buscarla deja de ser lo propuesto (ADR 0025 §4).
+  useEffect(() => {
+    void Promise.resolve(window.shinobi.config?.obtener?.()).then(
+      (c) => c?.preparacion?.automatica === false && setEleccion((e) => ({ ...e, letra: 'pegar' })),
+      () => undefined
+    )
   }, [])
+  const alElegir = useCallback(
+    (f: FuenteElegida | null) => {
+      setElegida(f)
+      setTrato({
+        guardar: empezar === 'karaoke',
+        talCual: empezar === 'karaoke' || (f !== null && pareceInstrumental(f.nombre))
+      })
+    },
+    [empezar]
+  )
   // Al tener fuente (o al volver con «Atrás»), el foco pasa al tipo marcado o al primero.
   const enPrimera = paso === 'fuente'
   const hayFuente = elegida !== null
@@ -141,7 +175,12 @@ export function AnadirCancion({ archivo, archivos, iniciales, restaurar }: Anadi
           ? origenElegido !== 'archivo'
             ? TIPO.faltaVideo
             : TIPO.faltaArchivo
-          : null
+          : tipo === 'voz' &&
+              funciones &&
+              !funciones.instaladas.includes('separar') &&
+              !funciones.pendientes.includes('separar')
+            ? PREPARA.faltaSeparar
+            : null
   const video: UsoVideo | undefined =
     !iniciales && elegida?.conVideo && trato.guardar
       ? trato.talCual && tipo === 'instrumental'
@@ -152,13 +191,26 @@ export function AnadirCancion({ archivo, archivos, iniciales, restaurar }: Anadi
     paso,
     tipo,
     video,
+    ...(funciones && tipo && !iniciales && video !== 'tal_cual'
+      ? {
+          eleccion,
+          prepara: (
+            <ComoSePrepara
+              tipo={tipo}
+              valor={eleccion}
+              alCambiar={setEleccion}
+              funciones={funciones}
+            />
+          )
+        }
+      : {}),
     alElegir,
     alOcupar: setOcupado,
     alAtras: () => setPaso('fuente')
   }
   // Con claves, al elegir la fuente los bloques cambian de orden sin volver a montarse.
   const tarjetasTipo = enPrimera && (
-    <TipoAudio key="tipo" valor={tipo} fuente={elegida} alCambiar={setTipo} />
+    <TipoAudio key="tipo" valor={tipo} fuente={elegida} alCambiar={setTipo} funciones={funciones} />
   )
   const tratoVideo = enPrimera && elegida?.conVideo && (
     <TratoVideo key="trato" tipo={tipo} fuente={elegida} valor={trato} alCambiar={setTrato} />

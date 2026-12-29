@@ -88,7 +88,9 @@ export function PanelArchivo({
   alElegir,
   alOcupar,
   alAtras,
-  video
+  video,
+  prepara,
+  eleccion
 }: PanelArchivoProps) {
   const { ir } = useNavegacion()
   // Lo recuperado de Ajustes (lectura sin consumir: sobrevive a un doble montaje).
@@ -363,11 +365,11 @@ export function PanelArchivo({
         metadatosParaIpc(valores),
         iniciales
           ? { cancionId: iniciales.cancionId }
-          : tipoAudio === 'instrumental'
-            ? { instrumental: true, ...(video ? { video } : {}) }
-            : video
-              ? { video }
-              : undefined
+          : {
+              ...(tipoAudio === 'instrumental' ? { instrumental: true as const } : {}),
+              ...(video ? { video } : {}),
+              ...(eleccion ? { eleccion } : {})
+            }
       )
       ref.current.pendiente = null
       olvidarBorrador()
@@ -575,6 +577,7 @@ export function PanelArchivo({
             <strong>{textoDeError(err.codigo).titulo}</strong> {textoDeError(err.codigo).cuerpo}
           </AvisoEnLinea>
         )}
+        {prepara}
         <div className={estilos.acciones}>
           {!iniciales && (
             <Boton className={estilos.atras} onClick={alAtras}>

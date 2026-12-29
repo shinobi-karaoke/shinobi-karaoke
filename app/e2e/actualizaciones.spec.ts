@@ -207,7 +207,7 @@ test.describe('Aviso de versión nueva', () => {
           ({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0]!.setContentSize(w!, h!),
           [ancho, alto]
         )
-        await expect(v.getByText('Hola. Vamos a preparar tu estudio de karaoke.')).toBeVisible()
+        await expect(v.getByText('Te damos la bienvenida a Shinobi Karaoke')).toBeVisible()
         await expect(v.getByText(PA_ACTUALIZACIONES)).toBeVisible()
         const m = await v.evaluate(() => ({
           alto: document.documentElement.scrollHeight,
