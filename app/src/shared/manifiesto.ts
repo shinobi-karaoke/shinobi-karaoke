@@ -59,6 +59,24 @@ export const modeloManifiestoSchema = z.object({
   provisional: z.boolean().default(false)
 })
 
+/** Motor básico de una plataforma (ADR 0047 §2): subconjunto exacto de los requisitos completos. */
+const motorBasicoSchema = z.object({
+  requisitos: z.string().min(1),
+  sha256_requisitos: sha256,
+  bytes_descarga: bytes,
+  espacio_requerido: bytes
+})
+
+/** Modelo de una función opcional (ADR 0047 §3); la separación sigue en `modelos`. */
+export const modeloFuncionSchema = z.object({
+  funcion: z.enum(['sincronizar', 'transcribir']),
+  /** Carpeta dentro de `modelos/`. */
+  carpeta: z.string().regex(/^[a-z0-9-]+$/),
+  archivos: z.array(archivoExtraSchema).min(1),
+  licencia: z.enum(['MIT', 'Apache-2.0'])
+})
+export type ModeloFuncion = z.infer<typeof modeloFuncionSchema>
+
 const factoresPorPerfil = z.partialRecord(
   perfilSchema,
   z.partialRecord(modeloIdSchema, factorSchema)
@@ -72,6 +90,9 @@ export const manifiestoSchema = z.object({
     bytes_descarga: z.partialRecord(plataformaSchema, bytes)
   }),
   runtime: z.partialRecord(plataformaSchema, z.partialRecord(perfilSchema, requisitosPerfilSchema)),
+  /** Ausentes en manifiestos anteriores al ADR 0047; añadirlos no sube `version` (obligaría a reparar). */
+  basico: z.partialRecord(plataformaSchema, motorBasicoSchema).default({}),
+  modelos_funciones: z.array(modeloFuncionSchema).default([]),
   modelos: z.array(modeloManifiestoSchema).min(1),
   /** Minutos de proceso por minuto de audio medidos: `[min, max]` o `null` (sin medir). */
   factores: factoresPorPerfil,

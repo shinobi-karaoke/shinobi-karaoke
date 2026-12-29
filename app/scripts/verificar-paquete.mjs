@@ -172,6 +172,14 @@ function requisitosDelManifiesto(recursos) {
         resultados.set(ruta, { plataforma, perfil, sha256: datos.sha256_requisitos })
     }
   }
+  for (const [plataforma, datos] of Object.entries(manifiesto.basico ?? {})) {
+    if (typeof datos?.requisitos === 'string')
+      resultados.set(datos.requisitos, {
+        plataforma,
+        perfil: 'basico',
+        sha256: datos.sha256_requisitos
+      })
+  }
   return resultados
 }
 

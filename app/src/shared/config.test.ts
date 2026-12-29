@@ -11,6 +11,7 @@ describe('configSchema (lectura tolerante)', () => {
       esquema: 1,
       instalacion: {
         estado: 'pendiente',
+        nivel: 'ia',
         reinstalar_componentes: false,
         fases: { motor: 'pendiente', componentes: 'pendiente', modelo: 'pendiente' },
         perfil_hardware: null,
@@ -20,6 +21,7 @@ describe('configSchema (lectura tolerante)', () => {
         version_manifiesto: null,
         hardware: { gpu: null, vram_mb: null }
       },
+      funciones: { elegidas: null, modelos: [] },
       separacion: {
         modo: 'calidad',
         rapido_aceptado: null,

@@ -3,6 +3,8 @@
 
 Escribe ``worker/requisitos/<plataforma>-<perfil>.txt`` con ``uv pip compile``
 (Python 3.12, hashes, extra ``separacion``). Solo resuelve: no descarga ruedas.
+Los archivos ``<plataforma>-basico.txt`` son el motor básico (ADR 0047 §2): sin el extra y con
+las mismas versiones que el perfil completo, para poder añadir después los componentes de IA.
 
     uv run python scripts/compilar_requisitos.py              # regenera los archivos
     uv run python scripts/compilar_requisitos.py --comprobar  # falla si no coinciden
@@ -57,6 +59,8 @@ class Perfil:
     torch: str = ""
     # Si no se puede resolver, motivo (se informa y se omite; ver tarea 0030).
     no_soportado: str | None = None
+    # Motor básico (ADR 0047 §2): perfil completo del que toma las versiones; sin extra.
+    basico_de: str | None = None
 
 
 PERFILES: tuple[Perfil, ...] = (
@@ -95,6 +99,17 @@ PERFILES: tuple[Perfil, ...] = (
         backend="cu128",
         torch="torch==2.11.0+cu128",
     ),
+    Perfil("darwin-arm64-basico", basico_de="darwin-arm64-mps"),
+    Perfil(
+        "win32-x64-basico",
+        plataforma_uv="x86_64-pc-windows-msvc",
+        basico_de="win32-x64-cpu",
+    ),
+    Perfil(
+        "linux-x64-basico",
+        plataforma_uv="x86_64-unknown-linux-gnu",
+        basico_de="linux-x64-cpu",
+    ),
 )
 
 # El límite de Python hace falta: en modo universal uv no aplica ``requires-python`` como tope
@@ -122,12 +137,14 @@ def _version_uv(uv: str) -> str:
 
 
 def _overrides(perfil: Perfil) -> tuple[str, ...]:
-    return (perfil.torch, *OVERRIDES_COMUNES)
+    return (perfil.torch, *OVERRIDES_COMUNES) if perfil.torch else OVERRIDES_COMUNES
 
 
 def _argumentos(perfil: Perfil, salida: str, actualizar: bool) -> list[str]:
     """Argumentos de `uv pip compile` (sin el ejecutable)."""
-    args = ["pip", "compile", "pyproject.toml", "--extra", "separacion"]
+    args = ["pip", "compile", "pyproject.toml"]
+    if perfil.basico_de is None:
+        args += ["--extra", "separacion"]
     if perfil.plataforma_uv is None:
         # uv da por hecho macOS 13 con --python-platform y torch >= 2.13 solo publica
         # macosx_14_0_arm64: se resuelve en modo universal restringido a macOS arm64
@@ -251,8 +268,12 @@ def main(argv: list[str] | None = None) -> int:
                 fallos += 1
             continue
         actual = destino.read_text(encoding="utf-8") if destino.exists() else None
+        # El básico parte siempre del perfil completo, recién generado si también se pidió.
+        semilla = actual
+        if perfil.basico_de:
+            semilla = (DESTINO / f"{perfil.basico_de}.txt").read_text(encoding="utf-8")
         try:
-            nuevo = _generar(perfil, uv, actual, opciones.actualizar)
+            nuevo = _generar(perfil, uv, semilla, opciones.actualizar and perfil.basico_de is None)
         except ErrorCompilacion as e:
             print(f"- {perfil.nombre}: ERROR\n{e}", file=sys.stderr)
             fallos += 1
