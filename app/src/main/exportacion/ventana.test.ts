@@ -165,9 +165,10 @@ describe('crearVentanaExportacion', () => {
       for (let y = 480; y < 488; y++) fila.copy(b, y * 640 * 4)
       return b
     }
-    const abrir = async (capturas: Buffer<ArrayBuffer>[]) => {
+    const abrir = async (capturas: Buffer<ArrayBuffer>[], plazoFranjaMs = 1000) => {
       const m = montar()
       m.deps.registrar = vi.fn()
+      m.deps.plazoFranjaMs = plazoFranjaMs
       m.wc.capturePage = () =>
         Promise.resolve({
           getSize: () => ({ width: 640, height: 488 }),
@@ -201,7 +202,10 @@ describe('crearVentanaExportacion', () => {
     })
 
     it('si no se puede leer, vuelve al método de siempre y lo anota', async () => {
-      const { v, pintar, deps } = await abrir(Array.from({ length: 14 }, () => conFranja(null, 7)))
+      const { v, pintar, deps } = await abrir(
+        Array.from({ length: 5 }, () => conFranja(null, 7)),
+        0
+      )
       await pintar(5)
       expect(await v.capturar()).toMatchObject({ asentada: true, intentos: 2 })
       expect(await v.capturar()).toMatchObject({ asentada: true, intentos: 2 })

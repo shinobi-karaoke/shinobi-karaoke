@@ -9,8 +9,12 @@ import { bloquearNavegacionTotal } from '../seguridad'
 
 /** Capturas extra para asentar un cuadro (ver `capturar`). */
 const REINTENTOS_CAPTURA = 4
-/** Capturas hasta ver el fotograma pedido en la franja; después se vuelve al método de siempre. */
-const INTENTOS_FRANJA = 10
+/**
+ * Lo que se espera a ver en la franja el fotograma pedido; después se vuelve al método de siempre. Es por
+ * tiempo y no por capturas: con el equipo ocupado, varias seguidas traen el mismo cuadro atrasado.
+ */
+export const PLAZO_FRANJA_MS = 3000
+const PAUSA_FRANJA_MS = 8
 
 /** Tiempo máximo que main espera a que el renderer confirme un fotograma (ADR 0019 §2). */
 export const PLAZO_FOTOGRAMA_MS = 10_000
@@ -98,6 +102,7 @@ export interface DepsVentanaExportacion {
   /** Da la ventana a quien responde `exportacion.inicial/listo`, antes de cargar el documento. */
   publicar?(ventana: VentanaExportacion): void
   registrar?(nivel: 'info' | 'aviso' | 'error', mensaje: string): void
+  plazoFranjaMs?: number
   plazoMs?: number
 }
 
@@ -322,10 +327,13 @@ export async function crearVentanaExportacion(
     },
     async capturar() {
       if (franjaFiable) {
-        for (let intentos = 1; intentos <= INTENTOS_FRANJA; intentos++) {
+        const limite = performance.now() + (deps.plazoFranjaMs ?? PLAZO_FRANJA_MS)
+        for (let intentos = 1; ; intentos++) {
           const bytes = await capturarUna()
           if (leerFranja(bytes, ancho, alto) === pedido)
             return { imagen: recortar(bytes), asentada: true, intentos }
+          if (performance.now() >= limite) break
+          await new Promise((res) => setTimeout(res, PAUSA_FRANJA_MS))
         }
         franjaFiable = false
         deps.registrar?.('aviso', `exportacion: la franja del fotograma ${pedido} no se pudo leer`)

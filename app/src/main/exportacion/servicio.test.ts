@@ -1605,13 +1605,13 @@ describe('tarjeta gráfica (ADR 0050)', () => {
       expect(e.resultado).toBe('completada')
       expect(e.graficos).toBeUndefined()
       expect(m.llamadas[0]!.args).not.toHaveProperty('codificador')
-      expect(m.ventanas[0]!.opciones.franja).toBe(false)
+      expect(m.ventanas[0]!.opciones.franja).toBe(true)
       expect('graficos' in (await m.servicio.perfiles())).toBe(graficos !== undefined)
       await rm(join(videos, e.archivo))
     }
   })
 
-  it('con la opción, pasa el codificador y captura con franja; WebM sigue sin ella', async () => {
+  it('con la opción, pasa el codificador y WebM sigue con el de siempre', async () => {
     const m = montar({ graficos: 'av1_nvenc' })
     const e = await terminar(m, (await iniciar(m, ID_A, { graficos: true })).trabajoId)
     expect(e).toMatchObject({ resultado: 'completada', graficos: 'en_uso' })
@@ -1661,7 +1661,7 @@ describe('tarjeta gráfica (ADR 0050)', () => {
       expect(m.llamadas).toHaveLength(2)
       expect(m.llamadas[1]!.args).not.toHaveProperty('codificador')
       expect(m.llamadas[1]!.args.temporal).toBe(m.llamadas[0]!.args.temporal)
-      expect(m.ventanas.at(-1)!.opciones.franja).toBe(false)
+      expect(m.ventanas.at(-1)!.opciones.franja).toBe(true)
       expect(await archivos()).toEqual([e.archivo])
       expect(await existe(m.diario.ruta)).toBe(false)
       expect(m.sondeoGraficos.marcarFallo).toHaveBeenCalledOnce()

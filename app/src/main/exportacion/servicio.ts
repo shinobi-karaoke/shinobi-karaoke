@@ -1399,10 +1399,7 @@ export class ServicioExportacion<V = unknown> {
           alto: t.alto,
           trabajoId: t.id,
           inicial: { instantanea: t.instantanea, fps: t.fps, total: t.total },
-          franja:
-            t.graficos !== null &&
-            !t.instantanea.talCual &&
-            t.instantanea.estilo.fondo_medio?.tipo !== 'video',
+          franja: !t.instantanea.talCual && t.instantanea.estilo.fondo_medio?.tipo !== 'video',
           alCaer: fallar
         })
         s.ventana = v
