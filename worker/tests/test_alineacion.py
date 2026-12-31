@@ -7,6 +7,7 @@ from shinobi_worker.alineacion import (
     Palabra,
     alinear_letra,
     alinear_ventanas,
+    corregir_primera,
     fin_de_linea,
     montar,
     silencios,
@@ -95,6 +96,49 @@ def _db(*tramos: tuple[int, float]) -> np.ndarray:
 )
 def test_fin_de_linea(db, palabra, tope, fin):
     assert fin_de_linea(db, Palabra(*palabra, 1.0), tope) == fin
+
+
+@pytest.mark.parametrize(
+    ("sonido", "primera", "silabas", "esperada"),
+    [
+        # Cola del verso anterior, 7 s de solo callado y la palabra: empieza donde vuelve la voz.
+        (((500, -10), (7000, -60), (2000, -10)), (100, 7800), False, (7500, 7800)),
+        # Ruido suelto en el solo: vale la última vez que vuelve la voz.
+        (
+            ((500, -10), (3000, -60), (200, -20), (3000, -60), (2000, -10)),
+            (100, 7000),
+            False,
+            (6700, 7000),
+        ),
+        # Una nota larga de verdad, sin silencio, no se toca.
+        (((5000, -10),), (100, 4000), False, (100, 4000)),
+        # Una palabra normal con una pausa dentro tampoco.
+        (((400, -10), (500, -60), (2000, -10)), (100, 1200), False, (100, 1200)),
+        # «Oh-oh» calla entre sílabas; un solo entero, no.
+        (((500, -10), (800, -60), (2000, -10)), (100, 1900), True, (100, 1900)),
+        (((500, -10), (4000, -60), (2000, -10)), (100, 5000), True, (4500, 5000)),
+        # Un instante sobre la cola del verso anterior, lejos de la palabra siguiente.
+        (((1500, -10), (1500, -60), (2000, -10)), (1000, 1020), False, (3000, 3400)),
+        # El mismo instante, pero con su propia voz: es un «oh» cantado.
+        (((900, -60), (300, -10), (1800, -60), (2000, -10)), (1000, 1020), False, (1000, 1020)),
+    ],
+)
+def test_la_primera_palabra_no_se_come_el_silencio(sonido, primera, silabas, esperada):
+    siguiente = Palabra(max(primera[1], 3400), max(primera[1], 3400) + 200, 0.8)
+    palabras = [None, Palabra(*primera, 0.7), siguiente]
+    corregir_primera(_db(*sonido) > -25, palabras, silabas)
+    assert (palabras[1].inicio_ms, palabras[1].fin_ms) == esperada
+    assert palabras[2] == siguiente
+
+
+def test_montar_corrige_el_inicio_y_respeta_el_puesto_a_mano():
+    # Dos símbolos de la misma palabra, uno a cada lado de 3 s de silencio.
+    logp = _logp([1, *[0] * 159, 2, 0])
+    db = _db((100, -10), (3000, -60), (140, -10))
+    r = montar(logp, db, [[[1, 2]]], 20)
+    assert (r[0]["inicio_ms"], r[0]["palabras"][0]["inicio_ms"]) == (3100, 3100)
+    r = montar(logp, db, [[[1, 2]]], 20, [0])
+    assert r[0]["inicio_ms"] == 0
 
 
 def test_montar_conserva_lineas_y_palabras_sin_sonido():

@@ -36,6 +36,7 @@ import { useCatalogoTemas } from '../../temas/useCatalogoTemas'
 import { datosLrclibDe } from '../anadir/CamposDatos'
 import { DialogoConfirmar, DialogoEditarDatos, type InicialEditar } from './DialogosCancion'
 import { DialogoPortada } from '../portada/DialogoPortada'
+import { DialogoTemaPortada } from '../portada/DialogoTemaPortada'
 import { BandejaPendientes } from './BandejaPendientes'
 import { BarraSeleccion } from './BarraSeleccion'
 import { Buscador } from './Buscador'
@@ -210,6 +211,7 @@ export function reiniciarFiltroDeSesion(): void {
 type DialogoActivo =
   | { tipo: 'datos'; id: string; inicial: InicialEditar }
   | { tipo: 'portada'; id: string }
+  | { tipo: 'temaPortada'; id: string }
   | { tipo: 'borrador'; id: string }
   | { tipo: 'eliminar'; id: string }
   | { tipo: 'cancelar'; id: string; paso: 'fuente' | 'separacion'; trabajoId: string }
@@ -920,6 +922,7 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
       reproducirEnOtraPantalla: (id) => abrirDialogoPantallas({ inicio: { cancionId: id } }),
       editarDatos: (id) => void abrirEditarDatos(id),
       cambiarPortada: (id) => setDialogo({ tipo: 'portada', id }),
+      crearTemaPortada: (id) => setDialogo({ tipo: 'temaPortada', id }),
       alternarFavorita: (id) =>
         void cambiarLista({
           tipo: favoritas.has(id) ? 'quitar' : 'agregar',
@@ -1688,6 +1691,9 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
         )}
         {dialogo?.tipo === 'portada' && dialogoResumen && (
           <DialogoPortada resumen={dialogoResumen} alCerrar={() => setDialogo(null)} />
+        )}
+        {dialogo?.tipo === 'temaPortada' && dialogoResumen && (
+          <DialogoTemaPortada resumen={dialogoResumen} alCerrar={() => setDialogo(null)} />
         )}
         {dialogo?.tipo === 'borrador' && dialogoResumen && (
           <DialogoConfirmar

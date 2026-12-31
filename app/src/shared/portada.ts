@@ -35,14 +35,14 @@ export const portadaSchema = ajustePortadaSchema.extend({
 })
 export type Portada = z.infer<typeof portadaSchema>
 
-const jpeg = z
+export const jpegSchema = z
   .custom<Uint8Array>((b) => b instanceof Uint8Array)
   .refine((b) => b.length <= MAX_BYTES_PORTADA, 'La imagen es demasiado grande')
   .refine((b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff, 'La imagen no es un JPEG')
 /** Lo que manda la interfaz: las dos imágenes ya en JPEG. */
 export const portadaNuevaSchema = z.strictObject({
-  imagen: jpeg,
-  original: jpeg,
+  imagen: jpegSchema,
+  original: jpegSchema,
   ajuste: ajustePortadaSchema
 })
 export interface PortadaNueva {

@@ -201,9 +201,8 @@ export function PanelFunciones({
                 ·{' '}
                 {preparacion.datos.letra !== 'app'
                   ? EP.letraUsuario
-                  : preparacion.datos.sinComprobar
-                    ? EP.letraSinComprobar
-                    : EP.letraApp}
+                  : (preparacion.datos.comoSeEligio ??
+                    (preparacion.datos.sinComprobar ? EP.letraSinComprobar : EP.letraApp))}
               </p>
               <div className={estilos.funcionFila}>
                 <Boton variante="fantasma" onClick={preparacion.verOtras}>

@@ -210,6 +210,10 @@ export const TRATO = {
 export const textoLeido = (nombre: string, duracion: string): string =>
   `Audio leído: ${nombre} · ${duracion}`
 
+/** `add.letraLocal`: el `.lrc` que estaba junto al audio (ADR 0051). */
+export const textoLetraLocal = (nombre: string): string =>
+  `Letra encontrada junto al archivo: ${nombre}`
+
 /**
  * `add.aviso.larga`. La cifra ("unos {n} minutos en tu equipo") viene de
  * `runtime.estimarSeparacion` (0067); sin ella se omite el paréntesis.

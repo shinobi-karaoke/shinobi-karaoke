@@ -1,3 +1,4 @@
+import { marcarCoros } from '../../shared/eleccionVoz'
 import { aplicarSincronia, type LineaAlineada } from '../../shared/sincronia'
 import { randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
@@ -126,7 +127,7 @@ export class ServicioLetras {
    */
   async guardar(
     peticion: GuardarLetra,
-    opciones: { porPreparacion?: boolean; datosLrclib?: RegistroLrclibDatos } = {}
+    opciones: { porPreparacion?: boolean; coros?: boolean; datosLrclib?: RegistroLrclibDatos } = {}
   ): Promise<ResumenCancion> {
     const cancion = this.biblioteca.obtener(peticion.cancionId)
     if (!cancion) throw noValido('La canción no existe o está dañada.')
@@ -146,6 +147,7 @@ export class ServicioLetras {
       lineas = normalizarLetra(peticion.lineas.map(soloTextoYTiempos)).map((l) =>
         l.tipo === 'linea' && l.fin_ms !== null ? { ...l, origen_fin: 'letra' as const } : l
       )
+      if (opciones.coros) lineas = marcarCoros(lineas)
       const idioma = detectarIdioma(lineas)
       letra = letraSchema.parse({
         origen: peticion.origen,
@@ -423,12 +425,15 @@ export class ServicioLetras {
   async aplicarSincronia(
     cancionId: string,
     alineadas: readonly LineaAlineada[],
-    dudosas: ReadonlySet<string> = new Set()
+    dudosas: ReadonlySet<string> = new Set(),
+    /** Sustituyen a las guardadas (versos largos partidos por la preparación, ADR 0051). */
+    lineas?: readonly ElementoLetra[]
   ): Promise<{ lineas: number } | null> {
     if (this.visita?.cancionId === cancionId) return null
     const cancion = this.biblioteca.obtener(cancionId)
     if (!cancion?.letra) return { lineas: 0 }
-    const r = aplicarSincronia(cancion.letra, alineadas, {
+    const letra = lineas ? { ...cancion.letra, lineas: [...lineas] } : cancion.letra
+    const r = aplicarSincronia(letra, alineadas, {
       duracionMs: cancion.metadatos.duracion_ms,
       dudosas
     })

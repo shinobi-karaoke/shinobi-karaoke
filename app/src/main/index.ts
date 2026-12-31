@@ -2,6 +2,7 @@ import { esInstrumental } from '../shared/cancion'
 import { puedeSeparar } from '../shared/funciones'
 import { ServicioCalidad } from './voz/calidad'
 import { ServicioVoz } from './voz/servicio'
+import { leerLetraLocal } from './letras/letraLocal'
 import { mkdir, statfs } from 'node:fs/promises'
 import { cpus, release, setPriority, totalmem, type as tipoSO } from 'node:os'
 import { basename, join, resolve } from 'node:path'
@@ -1000,6 +1001,7 @@ if (instanciaUnica)
         cliente: clienteLrclib,
         registro,
         picos: { nivelBase: (id) => servicioPicos?.nivelBase(id) ?? Promise.resolve(null) },
+        letraLocal: (id) => leerLetraLocal(join(dirBiblioteca, id)),
         emitirEncaje: (e) => aPrincipal(CANALES.eventos.letrasEncaje, e),
         // Búsquedas automáticas solo con el interruptor activo (ADR 0025 §4; por defecto sí).
         automaticaActiva: () => servicioConfig?.obtener().preparacion.automatica ?? true
@@ -1024,7 +1026,11 @@ if (instanciaUnica)
             false
           while (separando() && !señal.aborted) await new Promise((r) => setTimeout(r, 500))
         },
-        emitir: (p) => aPrincipal(CANALES.eventos.vozProgreso, p),
+        emitir: (p) => {
+          aPrincipal(CANALES.eventos.vozProgreso, p)
+          if (p.fase !== 'en_espera') colaPreparacion?.escuchando(p.cancionId, p.fase !== 'fin')
+          if (p.fase === 'fin') gestorTrabajos?.reanudarCola()
+        },
         registrar: (nivel, mensaje) => registro.escribir(nivel, 'voz', mensaje)
       })
       const letrasVoz = servicioLetras
@@ -1061,11 +1067,13 @@ if (instanciaUnica)
           transcribir: (id, señal) => servicioVoz!.transcribir(id, señal),
           sincronizar: async (id, lineas, señal) => {
             const r = await servicioVoz!.sincronizar(id, lineas, señal)
-            servicioCalidad?.recordar(id, r)
+            servicioCalidad?.recordar(r)
             return r.lineas
           }
         },
-        valorar: (id, señal) => servicioCalidad?.trasSincronizar(id, señal) ?? Promise.resolve(),
+        valorar: (id, señal, sincronia) =>
+          servicioCalidad?.trasSincronizar(id, sincronia, señal) ?? Promise.resolve(),
+        alSoltarVoz: () => gestorTrabajos?.reanudarCola(),
         retenida: () => colaPreparacion?.pausada() ?? false,
         emitir: (cambio) => aPrincipal(CANALES.eventos.preparacionCambio, cambio),
         registrar: (nivel, mensaje) => registro.escribir(nivel, 'preparacion', mensaje)
@@ -1115,6 +1123,10 @@ if (instanciaUnica)
             if (v && !v.webContents.isLoading()) aPrincipal(CANALES.eventos.preparacionReanudada, e)
             else reanudadaPendiente = e
           },
+          vozOcupada: () =>
+            preparacionActual.ocupaVoz() ||
+            servicioVoz?.enUso('sincronizar') === true ||
+            servicioVoz?.enUso('transcribir') === true,
           avisarTanda: (r) => servicioAvisos?.avisarTanda(r),
           registrar: (nivel, mensaje) => registro.escribir(nivel, 'preparacion', mensaje)
         })

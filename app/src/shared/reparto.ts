@@ -341,7 +341,7 @@ export function insignia(letra: Pick<Letra, 'partes'>, parte: Parte): InicialPar
   return inicial(letra, parte)
 }
 
-const entreParentesis = (texto: string): boolean => {
+export const entreParentesis = (texto: string): boolean => {
   const t = texto.trim()
   return t.startsWith('(') && t.endsWith(')')
 }

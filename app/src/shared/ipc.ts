@@ -23,11 +23,12 @@ import {
   PASOS_PREPARACION,
   RESULTADOS_BUSQUEDA,
   USOS_VIDEO,
+  METODOS_ELECCION,
   MOTIVOS_NO_ELIGE
 } from './cancion'
 import { CODIGOS_ERROR } from './errores'
 import { compilacionSchema } from './compilacion'
-import { portadaNuevaSchema, portadaSchema, type PortadaNueva } from './portada'
+import { jpegSchema, portadaNuevaSchema, portadaSchema, type PortadaNueva } from './portada'
 import { camposExtraEditables, datosExtraSchema } from './datosExtra'
 import {
   VIDEOS_SALA,
@@ -543,6 +544,10 @@ export const resumenPreparacionSchema = z.object({
   eleccionAutomatica: z.boolean(),
   /** La app la eligió sin poder comprobarla con tu audio (0.2.3, tarea 0393). */
   eleccionSinComprobar: z.boolean(),
+  /** La app la eligió por lo que se oye (ADR 0051); ausente = por sus tiempos. */
+  eleccionMetodo: z.enum(METODOS_ELECCION).optional(),
+  /** La letra elegida es la del `.lrc` que estaba junto al audio (ADR 0051). */
+  eleccionLocal: z.boolean().optional(),
   /** Se corrigió el desfase al elegirla (`bib.prep.origen.autoCorregida`). */
   desfaseCorregido: z.boolean()
 })
@@ -893,7 +898,9 @@ export const importacionLeidaSchema = z.object({
   /** Más de 10 min: la UI muestra el aviso (no es un error). */
   larga: z.boolean(),
   /** El archivo tiene imagen: se puede guardar su video (ADR 0037). */
-  conVideo: z.boolean().optional()
+  conVideo: z.boolean().optional(),
+  /** Nombre del `.lrc` que estaba junto al audio (ADR 0051). */
+  letraLocal: z.string().nullable().optional()
 })
 export type ImportacionLeidaIpc = z.infer<typeof importacionLeidaSchema>
 
@@ -2258,6 +2265,7 @@ export const CONTRATO = {
   [CANALES.sala.expulsar]: { args: z.tuple([z.uuid()]), res: z.void() },
   [CANALES.fondos.elegir]: { args: vacio, res: medioElegidoSchema.nullable() },
   [CANALES.fondos.cancelar]: { args: vacio, res: z.void() },
+  [CANALES.fondos.guardarImagen]: { args: z.tuple([jpegSchema]), res: medioElegidoSchema },
   // Responden al terminar; el avance llega por `voz:progreso`. No escriben en la canción.
   [CANALES.voz.sincronizar]: {
     args: z.tuple([sincronizarSchema]),
@@ -2519,6 +2527,8 @@ export interface ApiShinobi {
     /** Diálogo del sistema y conversión; `null` si se cancela cualquiera de los dos. */
     elegir(): Promise<MedioElegidoIpc | null>
     cancelar(): Promise<void>
+    /** Guarda un JPEG que compuso la interfaz (tema con la portada, ADR 0051). */
+    guardarImagen(jpeg: Uint8Array): Promise<MedioElegidoIpc>
     alProgreso(cb: (valor: number | null) => void): () => void
   }
   /** Sincronía con la voz (ADR 0028; canales confirmados en la pregunta 0166). */

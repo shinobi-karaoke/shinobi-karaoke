@@ -20,6 +20,7 @@ import {
 import type { Cancion } from '../../shared'
 import type { CambioCancion, DatosNuevaCancion, ResumenCancion } from '../biblioteca'
 import type { ErrorTrabajo, OpcionesEjecucion, PeticionTrabajo } from '../trabajos'
+import { guardarLetraLocal } from '../letras/letraLocal'
 import { cambioPorVideo } from '../fondos/servicio'
 import {
   esAudioOVideo,
@@ -528,6 +529,8 @@ export class ServicioLote {
         if (!r.success || !esRutaDeAudio('mezcla', r.data.mezcla)) {
           throw new ErrorLote('ERROR_INTERNO', 'El worker devolvió un resultado no válido.')
         }
+        const original = this.deps.biblioteca.obtener(cancionId)?.fuente.ruta_pendiente
+        if (original) await guardarLetraLocal(original, salida, this.deps.registrar)
         return {
           fuente: {
             mezcla: r.data.mezcla,

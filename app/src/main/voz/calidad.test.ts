@@ -88,7 +88,8 @@ describe('ServicioCalidad', () => {
     delete l.origen_palabras
     l.inicio_ms = 5000
     l.fin_ms = null
-    t.servicio.recordar('x', t.resultado)
+    t.servicio.recordar(t.resultado)
+    const antes = structuredClone(t.cancion.letra!)
     l.palabras = [
       { ...palabras[0]!, fin_ms: 5400 },
       ...palabras
@@ -98,7 +99,8 @@ describe('ServicioCalidad', () => {
     l.origen_palabras = 'auto'
     l.inicio_ms = 1000
     l.fin_ms = 6400
-    await t.servicio.trasSincronizar('x')
+    const { lineas } = t.resultado
+    await t.servicio.trasSincronizar('x', { escuchada: lineas, aplicada: lineas, antes })
     expect(t.cancion.calidad?.tramos).toEqual([
       { desde_ms: 1000, hasta_ms: 6400, motivo: 'inicio' }
     ])
@@ -106,16 +108,37 @@ describe('ServicioCalidad', () => {
 
   it('en la preparación reutiliza la sincronía, no escucha dos veces sin tarjeta y nunca falla', async () => {
     const t = montar({ tarjeta: false })
-    await t.servicio.trasSincronizar('x')
+    const { lineas } = t.resultado
+    const sincronia = { escuchada: lineas, aplicada: lineas, antes: t.cancion.letra! }
+    await t.servicio.trasSincronizar('x', sincronia)
     expect(t.cancion.calidad).toBeUndefined()
-    t.servicio.recordar('x', t.resultado)
-    await t.servicio.trasSincronizar('x')
+    t.servicio.recordar(t.resultado)
+    await t.servicio.trasSincronizar('x', sincronia)
     expect(t.voz.sincronizar).not.toHaveBeenCalled()
     expect(t.voz.escucharPalabras).not.toHaveBeenCalled()
     expect(t.ponerVozSinLetra).toHaveBeenCalledWith('x', t.resultado.sin_letra)
     expect(t.cancion.calidad?.nota).toBe('buena')
-    t.servicio.recordar('x', t.resultado)
+    t.servicio.recordar(t.resultado)
     t.ponerVozSinLetra.mockRejectedValueOnce(new Error('disco'))
-    await expect(t.servicio.trasSincronizar('x')).resolves.toBeUndefined()
+    await expect(t.servicio.trasSincronizar('x', sincronia)).resolves.toBeUndefined()
+  })
+
+  it('cuenta la escucha de la letra que se aplicó, no la última que se probó', async () => {
+    const t = montar({ tarjeta: false })
+    const otra = {
+      lineas: [{ ...t.resultado.lineas[0]!, id: '0' }],
+      sin_letra: [{ desde_ms: 30_000, hasta_ms: 40_000 }],
+      silencios: []
+    }
+    t.servicio.recordar(t.resultado)
+    t.servicio.recordar(otra)
+    const { lineas } = t.resultado
+    await t.servicio.trasSincronizar('x', {
+      escuchada: lineas,
+      aplicada: structuredClone(lineas),
+      antes: t.cancion.letra!
+    })
+    expect(t.ponerVozSinLetra).toHaveBeenCalledExactlyOnceWith('x', t.resultado.sin_letra)
+    expect(t.cancion.calidad?.nota).toBe('buena')
   })
 })

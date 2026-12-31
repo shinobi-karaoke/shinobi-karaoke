@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import groupby
 from pathlib import Path
 from typing import Any
@@ -61,6 +61,16 @@ SEGURIDAD_SONIDO = 0.3
 SONIDOS_MINIMOS = 2
 SONIDOS_SEGUROS = 6
 NIVEL_MINIMO_DB = 7.0
+#: La primera palabra de una línea que dura esto o más y tiene un silencio dentro se estiró hacia
+#: atrás: empieza tras el silencio. Medido en 68 canciones (ADR 0051).
+PRIMERA_LARGA_MS = 1500
+#: Las de varias sílabas sueltas («oh-oh-oh») callan de verdad entre una y otra.
+SILENCIO_SILABAS_MS = 1000
+#: Una primera palabra de un instante, a esta distancia de la siguiente…
+PRIMERA_SUELTA_MS = 40
+HUECO_SUELTA_MS = 600
+#: …cae sobre la cola del verso anterior si esa voz venía sonando desde antes que esto.
+COLA_ANTERIOR_MS = 500
 
 
 @dataclass(frozen=True)
@@ -200,6 +210,54 @@ def voz_sin_letra(
     return salida
 
 
+def _entradas(suena: np.ndarray, a: int, b: int, silencio_ms: int) -> tuple[int, list[int]]:
+    """Dónde empieza la voz que suena en `a` (-1 si ahí no suena) y dónde vuelve antes de `b`."""
+    margen = 5  # La palabra puede empezar un instante antes que su sonido.
+    empieza = -1
+    if suena[a : a + margen].any():
+        empieza = a + int(suena[a : a + margen].argmax())
+        while empieza > 0 and suena[empieza - 1]:
+            empieza -= 1
+    vuelve, callada = [], 0
+    for t in range(a, min(b, len(suena))):
+        if not suena[t]:
+            callada += 1
+            continue
+        if callada >= silencio_ms // PASO_MS:
+            vuelve.append(t)
+        callada = 0
+    return empieza, vuelve
+
+
+def corregir_primera(
+    suena: np.ndarray, palabras: list[Palabra | None], textos_partidos: bool = False
+) -> None:
+    """Quita a la primera palabra el silencio o el solo que se comió por delante.
+
+    `textos_partidos`: la palabra son sílabas sueltas, con silencios propios.
+    """
+    vivas = [i for i, p in enumerate(palabras) if p]
+    if not vivas:
+        return
+    i = vivas[0]
+    p = palabras[i]
+    a, b = p.inicio_ms // PASO_MS, p.fin_ms // PASO_MS
+    if p.fin_ms - p.inicio_ms >= PRIMERA_LARGA_MS:
+        silencio = SILENCIO_SILABAS_MS if textos_partidos else SILENCIO_MS
+        _, vuelve = _entradas(suena, a, b, silencio)
+        if vuelve:
+            palabras[i] = replace(p, inicio_ms=vuelve[-1] * PASO_MS)
+        return
+    if len(vivas) < 2 or p.fin_ms - p.inicio_ms > PRIMERA_SUELTA_MS:
+        return
+    sigue = palabras[vivas[1]].inicio_ms
+    if sigue - p.fin_ms < HUECO_SUELTA_MS:
+        return
+    empieza, vuelve = _entradas(suena, a, sigue // PASO_MS, SILENCIO_MS)
+    if vuelve and (empieza < 0 or p.inicio_ms - empieza * PASO_MS >= COLA_ANTERIOR_MS):
+        palabras[i] = replace(p, inicio_ms=vuelve[-1] * PASO_MS, fin_ms=sigue)
+
+
 def fin_de_linea(db: np.ndarray, ultima: Palabra, tope_ms: int) -> int:
     a, b = ultima.inicio_ms // PASO_MS, ultima.fin_ms // PASO_MS
     if a >= len(db) or b <= a:
@@ -289,8 +347,12 @@ def montar(
     ms_por_trama: int,
     desde: list[int | None] | None = None,
     coros: list[set[int]] | None = None,
+    partidas: list[bool] | None = None,
 ) -> list[dict[str, Any]]:
-    """De los símbolos por línea y palabra a los tiempos (pura; sin modelo)."""
+    """De los símbolos por línea y palabra a los tiempos (pura; sin modelo).
+
+    `partidas`: por línea, si su primera palabra son sílabas sueltas («oh-oh»).
+    """
     objetivo: list[int] = []
     inicios: list[int] = []
     anclas: dict[int, tuple[int, int]] = {}
@@ -323,6 +385,11 @@ def montar(
         opcionales = []
     camino = iter(viterbi(logp, objetivo, inicios=inicios, anclas=anclas, opcionales=opcionales))
     lineas = [_palabras(linea, camino, ms_por_trama) for linea in ids]
+    suena = tramos_con_voz(db)
+    fijas = desde or [None] * len(ids)
+    for palabras, ms, partida in zip(lineas, fijas, partidas or [False] * len(ids), strict=True):
+        if ms is None:  # El inicio puesto a mano no se mueve.
+            corregir_primera(suena, palabras, partida)
     sueltas = {
         i
         for i, (linea, palabras) in enumerate(zip(ids, lineas, strict=True))
@@ -446,7 +513,12 @@ def alinear_letra(args: dict[str, Any]) -> None:
             db = nivel_db(audio)
             desde = [x.get("desde_ms") for x in lineas]
             coros = [set(x.get("coro", [])) for x in lineas]
-            r = montar(logp, db, ids, MS_POR_TRAMA, desde, coros)
+            # Su primera palabra con sonido, como «oh-oh».
+            partidas = [
+                "-" in next((p for p, s in zip(x["palabras"], y, strict=True) if s), "").strip("-")
+                for x, y in zip(lineas, ids, strict=True)
+            ]
+            r = montar(logp, db, ids, MS_POR_TRAMA, desde, coros, partidas)
             sin_letra = voz_sin_letra(logp, db, r, MS_POR_TRAMA)
             callada = silencios(db)
     except (torch.OutOfMemoryError, MemoryError) as e:

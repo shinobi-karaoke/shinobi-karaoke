@@ -3,6 +3,7 @@ import { calcularCalidad } from '../../shared/calidad'
 import type { HuecoVoz } from '../../shared/letra'
 import {
   lineasParaSincronizar,
+  type LineaAlineada,
   type PalabraOida,
   type ResultadoSincronizar
 } from '../../shared/sincronia'
@@ -31,33 +32,40 @@ export interface DependenciasCalidad {
 
 /** Nota de calidad de una canción (ADR 0049): escucha, compara y la guarda junto a la letra que juzga. */
 export class ServicioCalidad {
-  /** Lo último que devolvió la sincronía de la preparación, hasta que se valora. */
-  private readonly recientes = new Map<
-    string,
-    { r: ResultadoSincronizar; inicios: Map<string, number> }
-  >()
+  /**
+   * Lo que devolvió cada escucha de la preparación, por sus líneas: antes de elegir la letra se alinean
+   * varias, y solo cuenta la que se aplica.
+   */
+  private readonly escuchas = new WeakMap<readonly LineaAlineada[], ResultadoSincronizar>()
 
   constructor(private readonly deps: DependenciasCalidad) {}
 
-  recordar(id: string, r: ResultadoSincronizar): void {
-    // Aún no se ha aplicado: la letra trae los tiempos de su `.lrc`, que también dicen dónde empieza cada línea.
-    const letra = this.letra(id)
-    const inicios = new Map<string, number>()
-    for (const l of letra?.origen === 'manual' ? [] : (letra?.lineas ?? []))
-      if (l.inicio_ms !== null && l.origen_palabras !== 'auto')
-        inicios.set(l.id, l.inicio_ms + letra!.offset_ms)
-    this.recientes.set(id, { r, inicios })
+  recordar(r: ResultadoSincronizar): void {
+    this.escuchas.set(r.lineas, r)
   }
 
   /**
    * Al terminar de sincronizar en la preparación: guarda la voz sin letra y la nota. Sin tarjeta gráfica no hay
    * segunda escucha. Nunca hace fallar la preparación.
    */
-  async trasSincronizar(id: string, señal?: AbortSignal): Promise<void> {
-    const reciente = this.recientes.get(id)
-    this.recientes.delete(id)
-    if (!reciente) return
-    const { r, inicios } = reciente
+  async trasSincronizar(
+    id: string,
+    sincronia: {
+      escuchada: readonly LineaAlineada[]
+      aplicada: readonly LineaAlineada[]
+      antes: Letra
+    },
+    señal?: AbortSignal
+  ): Promise<void> {
+    const { escuchada, aplicada, antes } = sincronia
+    const escucha = this.escuchas.get(escuchada)
+    if (!escucha) return
+    const r: ResultadoSincronizar = { ...escucha, lineas: [...aplicada] }
+    // Los tiempos que traía el `.lrc` también dicen dónde empieza cada línea.
+    const inicios = new Map<string, number>()
+    for (const l of antes.origen === 'manual' ? [] : antes.lineas)
+      if (l.inicio_ms !== null && l.origen_palabras !== 'auto')
+        inicios.set(l.id, l.inicio_ms + antes.offset_ms)
     try {
       await this.deps.ponerVozSinLetra(id, r.sin_letra)
       await this.valorar(id, {
