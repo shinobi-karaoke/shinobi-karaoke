@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { ESPERAS_HUECO } from './espera'
 import {
   MAX_CANTANTES,
   NOMBRE_MAX,
@@ -58,7 +59,9 @@ export const elementoLetraSchema = z.object({
    * Lectura tolerante por campo; que el cantante exista o que `todos` tenga 2 o más cantantes lo
    * resuelve `parteDe(linea, letra)`.
    */
-  parte: z.enum(PARTES_ESCRITAS).optional().catch(undefined)
+  parte: z.enum(PARTES_ESCRITAS).optional().catch(undefined),
+  /** Comodín propio del silencio anterior a la línea; ausente = el de la canción. */
+  espera: z.enum(ESPERAS_HUECO).optional().catch(undefined)
 })
 
 export type Palabra = z.infer<typeof palabraSchema>

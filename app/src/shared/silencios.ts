@@ -34,6 +34,14 @@ export const PARAMETROS_SILENCIOS = {
   guardaSiguienteMs: 250
 } as const
 
+/**
+ * Umbral de cada sensibilidad de «Ajustar los silencios» (dB bajo el nivel de la canción). Medido con 248
+ * fines puestos a mano en 11 canciones: con −22 el 89 % queda a menos de 250 ms y con −30, el 76 %.
+ * La preparación desatendida sigue en −30: es la que menos corta.
+ */
+export const SENSIBILIDADES = { baja: -30, normal: -22, alta: -18 } as const
+export type Sensibilidad = keyof typeof SENSIBILIDADES
+
 export type ParametrosSilencios = { -readonly [K in keyof typeof PARAMETROS_SILENCIOS]: number }
 
 export interface PicosVoz {

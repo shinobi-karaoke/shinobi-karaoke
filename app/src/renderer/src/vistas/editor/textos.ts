@@ -136,6 +136,29 @@ export const E = {
   escucharLineaTramo: 'Escuchar la línea (Mayús + L)',
   escucharLineaSinInicio: 'Fija primero el inicio de esta línea.',
   regionTooltip: (texto: string) => `${texto} · Doble clic: escuchar esta línea`,
+  moverLinea: {
+    subir: 'Subir la línea',
+    bajar: 'Bajar la línea',
+    primera: 'Ya es la primera línea.',
+    ultima: 'Ya es la última línea.',
+    noCabe: 'No se puede mover: sus tiempos se cruzarían con los de otra línea.',
+    hecho: (n: number, intercambio: boolean) =>
+      intercambio
+        ? `Ahora es la línea ${n}. Intercambió sus tiempos con la otra.`
+        : `Ahora es la línea ${n}.`
+  },
+  huecoPrevio: {
+    titulo: 'Antes de esta línea',
+    entrada: 'Es la primera línea.',
+    silencio: (s: string) => `Silencio de ${s} s`,
+    opciones: {
+      cancion: 'Como en la canción',
+      ninguna: 'Sin comodín',
+      puntos: 'Puntos ●●●',
+      barra: 'Barra',
+      cuenta: 'Cuenta 3·2·1'
+    }
+  },
   borrarTiempos: 'Borrar tiempos de esta línea',
   limiteAnterior: (pausa: boolean) =>
     `No puede ir antes de la ${pausa ? 'pausa' : 'línea'} anterior`,

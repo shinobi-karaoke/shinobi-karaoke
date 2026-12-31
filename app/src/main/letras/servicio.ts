@@ -441,6 +441,8 @@ export class ServicioLetras {
     const { letra } = cancion
     const visita = this.visita
     const referencia = visita?.referencia
+    const guardadas = new Map(letra?.lineas.map((l) => [l.id, l]))
+    const iniciales = new Map(referencia?.lineas.map((l) => [l.id, l]))
     if (
       visita?.id !== sesionId ||
       visita.cancionId !== cancionId ||
@@ -448,9 +450,9 @@ export class ServicioLetras {
       !referencia ||
       letra.lineas.length !== tiempos.length ||
       referencia.lineas.length !== tiempos.length ||
-      letra.lineas.some(
-        (linea, i) => linea.id !== tiempos[i]?.id || linea.id !== referencia.lineas[i]?.id
-      )
+      // El editor puede reordenar líneas, pero no añadirlas ni quitarlas.
+      new Set(tiempos.map((t) => t.id)).size !== tiempos.length ||
+      tiempos.some((t) => !guardadas.has(t.id) || !iniciales.has(t.id))
     ) {
       throw new ErrorBiblioteca(
         'LETRA_DESACTUALIZADA',
@@ -461,8 +463,9 @@ export class ServicioLetras {
     // Cambiar el desfase mueve la letra entera respecto a la voz: las líneas dadas por buenas dejan de
     // estar comprobadas (ADR 0024 §4, pregunta 0172). Vale aunque el cliente envíe `revisada`.
     const cambiaDesfase = offset_ms !== letra.offset_ms
-    const lineas = letra.lineas.map((guardada, i): ElementoLetra => {
-      const inicial = referencia.lineas[i]!
+    const lineas = tiempos.map((tiempo, i): ElementoLetra => {
+      const guardada = guardadas.get(tiempo.id)!
+      const inicial = iniciales.get(tiempo.id)!
       const {
         inicio_ms,
         fin_ms,
@@ -472,8 +475,9 @@ export class ServicioLetras {
         origen_inicio,
         revisada,
         parte,
+        espera,
         alineacion
-      } = tiempos[i]!
+      } = tiempo
       // `origen_palabras` solo se escribe con palabras manuales: en cualquier otro caso se quita.
       // `origen_fin` y `revisada` son el estado completo de la línea: ausentes = a mano / sin revisar.
       const linea = sinPalabras(guardada)
@@ -485,6 +489,8 @@ export class ServicioLetras {
       // `parte` ausente = `c1` (el editor envía el reparto completo); una pausa no la lleva (ADR 0029 §1).
       delete linea.parte
       if (parte && linea.tipo === 'linea') linea.parte = parte
+      delete linea.espera
+      if (espera && linea.tipo === 'linea') linea.espera = espera
       if (origen_fin) linea.origen_fin = origen_fin
       if (origen_inicio) linea.origen_inicio = origen_inicio
       if (revisada && !cambiaDesfase) linea.revisada = revisada

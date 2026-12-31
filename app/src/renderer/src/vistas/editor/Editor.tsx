@@ -33,7 +33,8 @@ import { ControlSegmentado } from '../../componentes/ControlSegmentado'
 import { Divisor } from '../../componentes/Divisor'
 import { Icono } from '../../componentes/Icono'
 import { Tooltip } from '../../componentes/Tooltip'
-import { mostrarToast } from '../../componentes/gestorToasts'
+import { moverLinea } from '@shared/letras/mover'
+import { cerrarToast, mostrarToast } from '../../componentes/gestorToasts'
 import { PantallaLetra } from '../../karaoke/PantallaLetra'
 import { evaluarContraste } from '../../karaoke/contraste'
 import type { Velocidad } from '../../karaoke/motorAudio'
@@ -79,12 +80,14 @@ import { MenuQuienCanta, type AnclaMenu } from './MenuQuienCanta'
 import {
   C,
   etiquetaParte,
+  lineaQueSuena,
   lineasQueSuenanALaVez,
   P,
   parteComun,
   parteVecina,
   ranuraDe,
-  solapeAlAsignar
+  solapeAlAsignar,
+  versosIguales
 } from './partes'
 import { VozEnCoros } from './VozEnCoros'
 import { useRellenoBarra } from './useRellenoBarra'
@@ -366,6 +369,7 @@ function EditorActivo({
   const [dialogoAtajos, setDialogoAtajos] = useState(false)
   // Reparto (0.2.3): menú «¿Quién canta?» abierto, con su ancla y el elemento al que vuelve el foco.
   const { edicionBloqueada } = useSesion()
+  const avisoIguales = useRef<number | null>(null)
   const [menuPartes, setMenuPartes] = useState<{
     ancla: AnclaMenu
     origen: HTMLElement | null
@@ -1605,7 +1609,56 @@ function EditorActivo({
     if (siguiente.version === edicion.version) return false
     despachar(accion)
     anunciar(P.anuncio(ids.length, etiquetaParte(siguiente.actual.letra, parte)))
+    if (!agrupar) ofrecerIguales(ids, parte)
     return true
+  }
+  /** Estribillos: tras asignar, ofrece lo mismo para las demás líneas con ese texto. */
+  function ofrecerIguales(ids: readonly string[], parte: Parte) {
+    if (avisoIguales.current !== null) cerrarToast(avisoIguales.current)
+    avisoIguales.current = null
+    const iguales = versosIguales(letra, ids, parte)
+    if (iguales.length === 0) return
+    avisoIguales.current = mostrarToast({
+      tipo: 'info',
+      mensaje: P.iguales.mensaje(iguales.length, etiquetaParte(letra, parte)),
+      duracionMs: 8000,
+      accion: {
+        etiqueta: P.iguales.aplicar,
+        alAccionar: () => {
+          despachar({ tipo: 'asignar_parte', parte, ids: iguales, ahora: performance.now() })
+          anunciar(P.anuncio(iguales.length, etiquetaParte(letra, parte)))
+        }
+      }
+    })
+  }
+  /** Mayús + 1…4, T o C: la línea que está sonando, sin cambiar la selección. */
+  function asignarLaQueSuena(parte: Parte) {
+    if (!repartoEditable) return
+    const n = ranuraDe(parte)
+    if (n !== null && !cantantesDe(letra).some((c) => c.id === parte))
+      return anunciarYMostrar(P.noExiste(n))
+    if (parte === 'todos' && cantantesDe(letra).length < 2)
+      return anunciarYMostrar(P.sonando.sinTodos)
+    const suena = lineaQueSuena(letra, obtenerTiempoAudio() - letra.offset_ms, duracionMs)
+    if (suena === null) return anunciarYMostrar(P.sonando.ninguna)
+    if (asignarParte(parte, false, [suena]))
+      anunciar(P.sonando.hecho(numeroDeLinea(letra, suena), etiquetaParte(letra, parte)))
+  }
+  function anunciarYMostrar(mensaje: string) {
+    anunciar(mensaje)
+    mostrarToast({ tipo: 'aviso', mensaje, duracionMs: 4000 })
+  }
+  function moverLineaPrincipal(sentido: -1 | 1) {
+    if (!repartoEditable || edicion.seleccion === null) return
+    const r = moverLinea(letra, edicion.seleccion, sentido, duracionMs)
+    if (r.letra === null) {
+      if (r.motivo === 'tiempos') anunciarYMostrar(E.moverLinea.noCabe)
+      return
+    }
+    cancelarMarcador()
+    despachar({ tipo: 'mover_linea', sentido, duracionMs, ahora: performance.now() })
+    setFocoLinea((n) => n + 1)
+    anunciar(E.moverLinea.hecho(numeroDeLinea(r.letra, edicion.seleccion), r.intercambio))
   }
   function asignarAlCantante(n: 1 | 2 | 3 | 4) {
     if (!repartoEditable) return
@@ -1860,6 +1913,12 @@ function EditorActivo({
         }
         case 'parte_n':
           asignarAlCantante(accion.n)
+          break
+        case 'parte_sonando':
+          asignarLaQueSuena(accion.parte)
+          break
+        case 'mover_linea':
+          moverLineaPrincipal(accion.sentido)
           break
         case 'parte_vecina':
           irAParteVecina(accion.sentido)
@@ -2221,6 +2280,7 @@ function EditorActivo({
                 motivoPreciso={motivoPreciso}
                 escucharLinea={escucharTramoLinea}
                 borrarTiempos={borrar}
+                moverLinea={repartoEditable ? moverLineaPrincipal : undefined}
                 seleccionadas={edicion.seleccionadas}
                 estilo={estilo}
                 seleccionarVarias={repartoEditable ? seleccionarVarias : undefined}
@@ -2527,6 +2587,14 @@ function EditorActivo({
                           if (edicion.seleccion) escuchar(edicion.seleccion)
                         }}
                         borrar={borrar}
+                        fijarEspera={(lineaId, espera) =>
+                          despachar({
+                            tipo: 'espera_hueco',
+                            id: lineaId,
+                            espera,
+                            ahora: performance.now()
+                          })
+                        }
                         escucharTramo={() => {
                           if (edicion.seleccion) escucharTramoLinea(edicion.seleccion)
                         }}
@@ -2909,6 +2977,7 @@ function EditorActivo({
           abierta={silencios.abierta}
           duracionMs={duracionMs}
           mac={silencios.mac}
+          alElegir={silencios.elegir}
           alConfirmar={() => void silencios.confirmar()}
           alCancelar={silencios.cancelar}
         />

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { VEREDICTOS_ENCAJE } from './encaje'
+import { ESPERAS_HUECO } from './espera'
 import {
   ORIGENES_FIN,
   elementoLetraSchema,
@@ -148,7 +149,9 @@ export const tiempoElementoSchema = z.strictObject({
   /** Instantánea de «dada por buena»; ausente = sin revisar. Main la retira si deja de coincidir. */
   revisada: revisadaSchema.extend({ texto: z.string().max(1000) }).optional(),
   /** Quién canta la línea (ADR 0029 §2): ausente = `c1`, que no se escribe. El editor envía siempre el reparto completo. */
-  parte: z.enum(PARTES_ESCRITAS).optional()
+  parte: z.enum(PARTES_ESCRITAS).optional(),
+  /** Comodín propio del silencio anterior; ausente = el de la canción. */
+  espera: z.enum(ESPERAS_HUECO).optional()
 })
 
 export const guardarTiemposSchema = z

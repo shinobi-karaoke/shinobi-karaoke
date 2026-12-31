@@ -1,4 +1,4 @@
-import type { Espera } from '@shared/espera'
+import type { Espera, EsperaHueco } from '@shared/espera'
 import type { Pantalla } from '@shared/pantalla'
 import type { Estilo } from '@shared/estilo'
 import type { SeleccionApariencia } from '@shared/ipc'
@@ -16,6 +16,7 @@ import {
   type Limite,
   type ResultadoTiempos
 } from '@shared/letras/tiempos'
+import { moverLinea } from '@shared/letras/mover'
 import { aplicarEdicionPrecisa, type BorradorLinea } from '@shared/letras/palabras'
 import type { PropuestaSilencios } from '@shared/silencios'
 import {
@@ -185,6 +186,10 @@ export type AccionEditor =
       ahora: number
     }
   | { tipo: 'borrar_tiempos'; ahora: number }
+  /** Sube o baja la línea principal un puesto en la letra, con su texto, su parte y sus tiempos. */
+  | { tipo: 'mover_linea'; sentido: -1 | 1; duracionMs: number; ahora: number }
+  /** Comodín propio del silencio anterior a una línea; `null` = el de la canción. */
+  | { tipo: 'espera_hueco'; id: string; espera: EsperaHueco | null; ahora: number }
   | { tipo: 'estilo'; estilo: Estilo; clave: string; ahora: number; agruparGesto?: boolean }
   | {
       tipo: 'estilo_borrador'
@@ -676,6 +681,31 @@ function reducirBase(e: EstadoEditor, a: AccionEditor): EstadoEditor {
       return !e.sync.activo && esLinea(letra, id)
         ? cambiarTiempos(e, borrarTiempos(letra, id), unica(`borrar:${id}`), a.ahora)
         : e
+    case 'mover_linea': {
+      if (e.sync.activo || !esLinea(letra, id)) return e
+      const r = moverLinea(letra, id, a.sentido, a.duracionMs)
+      return r.letra
+        ? guardarPaso(e, { ...e.actual, letra: r.letra }, unica(`mover:${id}`), a.ahora)
+        : e
+    }
+    case 'espera_hueco': {
+      if (e.sync.activo || !esLinea(letra, a.id)) return e
+      const lineas = letra.lineas.map((l) => {
+        if (l.id !== a.id) return l
+        const copia = { ...l }
+        if (a.espera) copia.espera = a.espera
+        else delete copia.espera
+        return copia
+      })
+      return mismoJson(lineas, letra.lineas)
+        ? e
+        : guardarPaso(
+            e,
+            { ...e.actual, letra: { ...letra, lineas } },
+            unica(`espera_hueco:${a.id}`),
+            a.ahora
+          )
+    }
     case 'asignar_parte': {
       const ids = (a.ids ?? e.seleccionadas).filter((id) => esLinea(letra, id))
       // Dos líneas que chocan no pueden pisarse (ADR 0029 §7): se rechaza por todas las vías.

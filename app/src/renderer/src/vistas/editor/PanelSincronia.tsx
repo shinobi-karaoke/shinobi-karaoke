@@ -5,10 +5,13 @@ import { Icono } from '../../componentes/Icono'
 import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
 import { WholeWord, X } from 'lucide-react'
 import { tienePalabrasManuales } from '@shared/letra'
-import { contarLineas, finEfectivo } from '@shared/letra'
+import { contarLineas, finEfectivo, type Letra } from '@shared/letra'
+import { tramosDeLetra } from '@shared/solapes'
 import { formatearTiempo, numeroDeLinea, tiempoMostrado, type Limite } from '@shared/letras/tiempos'
 import { CampoTiempo } from './CampoTiempo'
+import { HUECO_MINIMO_ESPERA_MS, ESPERAS_HUECO, type EsperaHueco } from '@shared/espera'
 import type { EstadoEditor } from './estado'
+import { decimal } from './estilo/textosEspera'
 import { BotonCanta } from './BotonCanta'
 import { P } from './partes'
 import { E } from './textos'
@@ -36,6 +39,8 @@ interface Props {
   /** La línea está abierta en el editor preciso: sus controles de tiempo quedan inactivos. */
   ocupada?: boolean
   cerrarBluetooth?(): void
+  /** Comodín propio del silencio anterior a la línea; `null` = el de la canción. */
+  fijarEspera?(id: string, espera: EsperaHueco | null): void
   /** Marca de revisión de la línea seleccionada (feature 11), bajo su texto. */
   marca?: ReactNode
   /**
@@ -92,6 +97,16 @@ export function limiteDeCampo(
   return mensaje ? { mensaje, clave: aviso.n } : undefined
 }
 
+/** El silencio que hay antes de una línea; `ms: null` = es la primera. Sin silencio que llenar, `null`. */
+function huecoPrevio(letra: Letra, id: string, duracionMs: number): { ms: number | null } | null {
+  const tramos = tramosDeLetra(letra, duracionMs)
+  const i = tramos.findIndex((t) => t.id === id)
+  if (i < 0) return null
+  if (i === 0) return { ms: null }
+  const ms = tramos[i]!.a - Math.max(...tramos.slice(0, i).map((t) => t.b))
+  return ms >= HUECO_MINIMO_ESPERA_MS ? { ms } : null
+}
+
 function FilaCanta({ chip, etiqueta, abierto, abrir }: NonNullable<Props['canta']>) {
   return (
     <div className={estilos.filaCanta}>
@@ -125,7 +140,8 @@ export function PanelSincronia({
   motivoPreciso,
   ocupada = false,
   marca,
-  canta
+  canta,
+  fijarEspera
 }: Props) {
   const { letra } = edicion.actual
   const { seleccion, seleccionadas } = edicion
@@ -136,6 +152,7 @@ export function PanelSincronia({
   const fin = linea ? finEfectivo(letra, linea.id, duracionMs) : null
   const tiempo = (ms: number | null) =>
     formatearTiempo(ms === null ? null : tiempoMostrado(ms, letra.offset_ms))
+  const hueco = linea ? huecoPrevio(letra, linea.id, duracionMs) : null
   const bloqueo = ocupada ? E.preciso.ocupado : undefined
   const limite = (campo: Campo) => limiteDeCampo(edicion, campo)
   return (
@@ -203,6 +220,29 @@ export function PanelSincronia({
             <Boton noDisponible={bloqueo} onClick={finAutomatico}>
               {E.usarFinAuto}
             </Boton>
+          )}
+          {fijarEspera && hueco && (
+            <label className={estilos.esperaHueco}>
+              <span>{E.huecoPrevio.titulo}</span>
+              <select
+                value={linea.espera ?? 'cancion'}
+                onChange={(e) => {
+                  const v = e.currentTarget.value
+                  fijarEspera(linea.id, v === 'cancion' ? null : (v as EsperaHueco))
+                }}
+              >
+                {(['cancion', ...ESPERAS_HUECO] as const).map((v) => (
+                  <option key={v} value={v}>
+                    {E.huecoPrevio.opciones[v]}
+                  </option>
+                ))}
+              </select>
+              <small>
+                {hueco.ms === null
+                  ? E.huecoPrevio.entrada
+                  : E.huecoPrevio.silencio(decimal(hueco.ms))}
+              </small>
+            </label>
           )}
           <Boton onClick={escuchar}>{E.escucharLinea} (L)</Boton>
           <Boton

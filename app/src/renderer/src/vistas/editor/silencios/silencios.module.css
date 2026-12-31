@@ -5,6 +5,13 @@
   background: var(--aviso-tenue);
   color: var(--texto-1);
 }
+.sensibilidad {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-3);
+  margin-top: var(--e-3);
+}
 .recuentos {
   display: grid;
   gap: var(--e-2);

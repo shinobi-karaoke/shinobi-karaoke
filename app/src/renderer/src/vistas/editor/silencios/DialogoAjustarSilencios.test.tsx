@@ -31,8 +31,15 @@ function abierta(espera = { ...ESPERA_LEGADA }): PropuestaAbierta {
       ]
     })
   )
+  const propuesta = proponerAjusteSilencios(letraAntes, voz, { duracionMs: DUR, espera })
   return {
-    propuesta: proponerAjusteSilencios(letraAntes, voz, { duracionMs: DUR, espera }),
+    propuesta,
+    propuestas: {
+      baja: { ...propuesta, lineasCambiadas: 0, cambios: [] },
+      normal: propuesta,
+      alta: propuesta
+    },
+    sensibilidad: 'normal',
     letraAntes,
     espera,
     obsoleto: false
@@ -42,19 +49,29 @@ function abierta(espera = { ...ESPERA_LEGADA }): PropuestaAbierta {
 function montar(a = abierta()) {
   const alConfirmar = vi.fn()
   const alCancelar = vi.fn()
+  const alElegir = vi.fn()
   render(
     <DialogoAjustarSilencios
       abierta={a}
       duracionMs={DUR}
       mac={false}
+      alElegir={alElegir}
       alConfirmar={alConfirmar}
       alCancelar={alCancelar}
     />
   )
-  return { alConfirmar, alCancelar }
+  return { alConfirmar, alCancelar, alElegir }
 }
 
 describe('DialogoAjustarSilencios', () => {
+  it('cada sensibilidad dice cuántas líneas cambia', () => {
+    const { alElegir } = montar()
+    const baja = screen.getByRole('radio', { name: 'Baja: Ningún fin cambia.' })
+    expect(baja.textContent).toBe('Baja (0)')
+    fireEvent.click(baja)
+    expect(alElegir).toHaveBeenCalledWith('baja')
+  })
+
   it('muestra los recuentos, enfoca confirmar y Esc cancela', () => {
     const { alCancelar } = montar()
     const dialogo = screen.getByRole('dialog', { name: '¿Ajustar los silencios?' })
