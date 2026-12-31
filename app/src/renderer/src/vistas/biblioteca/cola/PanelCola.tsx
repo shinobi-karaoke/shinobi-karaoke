@@ -10,6 +10,7 @@ import { MenuContextual, type ItemMenu } from '../../../componentes/MenuContextu
 import { ATRIBUTO_BOTON_COLA, ATRIBUTO_PANEL_COLA } from '../../../sesion/foco'
 import { useSesion } from '../../../sesion/ProveedorSesion'
 import { COLA, MANDO, SES } from '../../../sesion/textos'
+import { SelectorSalidaKaraoke } from '../../../salidaAudio/SelectorSalida'
 import { ORG } from '../../../sala/textos'
 import { useSala } from '../../../sala/useSala'
 import { interrumpidaDe } from '../sesion/empieza'
@@ -150,6 +151,7 @@ export function PanelCola({ canciones }: { canciones: readonly ResumenCancionIpc
         </Boton>
         {haySesion && sala.estado?.acepta && <BotonQr />}
         <MandoMusica canciones={canciones} />
+        <SelectorSalidaKaraoke />
         {salaAbierta && <DialogoSala sala={sala} alCerrar={() => setSalaAbierta(false)} />}
 
         {haySesion && sesion && (

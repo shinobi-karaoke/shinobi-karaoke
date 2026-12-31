@@ -1,4 +1,13 @@
-import { lazy, Suspense, useEffect, useCallback, useMemo, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { ContenedorToasts } from './componentes/Toasts'
 import { ProveedorExportacion } from './exportacion/ProveedorExportacion'
 import { DialogoCierre } from './navegacion/DialogoCierre'
@@ -22,6 +31,7 @@ import { useAvisosPreparacion } from './navegacion/useAvisosPreparacion'
 import { useAvisosTrabajos } from './navegacion/useAvisosTrabajos'
 import { NovedadesAlAbrir } from './vistas/novedades/Novedades'
 import { ProveedorSesion, useSesion } from './sesion/ProveedorSesion'
+import { ProveedorSalidaAudio } from './salidaAudio/ProveedorSalidaAudio'
 import { TrabajosContexto, useEstadoTrabajos } from './trabajos/useTrabajos'
 import { Biblioteca } from './vistas/biblioteca/Biblioteca'
 import { ControladorPaquetes } from './vistas/biblioteca/paquete/ControladorPaquetes'
@@ -78,13 +88,23 @@ function Aplicacion({ inicial }: { inicial: Vista }) {
   const trabajos = useEstadoTrabajos()
   const [salida] = useState(() => crearNavegacionGuardada(ir))
   // Defensa (spec 06): con sesión no se navega a Letra ni al Editor, aunque la vista lo intente.
-  const { edicionBloqueada, abrirBloqueo } = useSesion()
+  const sesion = useSesion()
+  const sesionRef = useRef(sesion)
+  useLayoutEffect(() => {
+    sesionRef.current = sesion
+  })
   const navegar = useCallback<Navegacion['ir']>(
     (destino, alNavegar) => {
-      if (edicionBloqueada && esVistaDeEdicion(destino)) abrirBloqueo()
-      else salida.ir(destino, alNavegar)
+      const intentar = (): void => {
+        const { bloqueoDe, abrirBloqueo } = sesionRef.current
+        const bloqueo =
+          destino.tipo === 'cancion' && esVistaDeEdicion(destino) ? bloqueoDe(destino.id) : null
+        if (bloqueo) abrirBloqueo(bloqueo, intentar)
+        else salida.ir(destino, alNavegar)
+      }
+      intentar()
     },
-    [salida, edicionBloqueada, abrirBloqueo]
+    [salida]
   )
   const navegacion = useMemo<Navegacion>(
     () => ({ vista, ...salida, ir: navegar }),
@@ -169,9 +189,11 @@ export function App() {
   return (
     <>
       {inicial && (
-        <ProveedorSesion>
-          <Aplicacion inicial={inicial} />
-        </ProveedorSesion>
+        <ProveedorSalidaAudio>
+          <ProveedorSesion>
+            <Aplicacion inicial={inicial} />
+          </ProveedorSesion>
+        </ProveedorSalidaAudio>
       )}
       <ContenedorToasts />
     </>

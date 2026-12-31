@@ -1,5 +1,7 @@
 import { nivelEn, type PuntoEnvolvente } from '@shared/coros'
+import type { Sumidero } from '@shared/salidaAudio'
 import { gananciaLineal, urlPista, type Pista } from './pistas'
+import { SalidaMotor } from './salidaMotor'
 import { ctxOidoEn, msCancionEn, type Anclaje } from './reloj'
 
 export type ModoAudio = 'karaoke' | 'original'
@@ -15,6 +17,8 @@ export interface OpcionesMotorReproductor {
   silenciado: boolean
   volumenVoz: number
   vozSilenciada: boolean
+  /** Salida de audio (ADR 0048); ausente, la predeterminada del sistema. */
+  salida?: Sumidero
   crearContexto?: () => AudioContext
   fetch?: typeof fetch
   ahoraPerf?: () => number
@@ -62,6 +66,7 @@ export class MotorReproductor {
   private readonly pistaPrincipal: Pista
   private readonly cargarArchivo: typeof fetch
   private contexto: AudioContext | null = null
+  private readonly salida: SalidaMotor
   private maestra: GainNode | null = null
   private gananciaVoz: GainNode | null = null
   private gananciaGeneral: number
@@ -96,6 +101,9 @@ export class MotorReproductor {
       ? 0
       : gananciaLineal(opciones.gananciaDb, opciones.volumen)
     this.nivelVoz = opciones.vozSilenciada ? 0 : opciones.volumenVoz
+    // En silencio (la prueba del editor) un fallo sigue en silencio; el karaoke nunca se queda mudo.
+    this.salida = new SalidaMotor(opciones.salida === null ? null : '')
+    if (opciones.salida !== undefined) this.salida.fijar(opciones.salida)
   }
 
   estado(): EstadoMotorReproductor {
@@ -126,6 +134,7 @@ export class MotorReproductor {
     try {
       contexto = this.opciones.crearContexto?.() ?? new AudioContext()
       this.contexto = contexto
+      this.salida.conectar(contexto)
       this.maestra = contexto.createGain()
       this.maestra.gain.value = this.gananciaGeneral
       this.maestra.connect(contexto.destination)
@@ -194,6 +203,9 @@ export class MotorReproductor {
     const contexto = this.contexto
     const duracion = this.actual.duracionMs
     if (solicitud !== this.solicitudReproduccion || !contexto || duracion === null) return
+    const cambio = this.salida.pendiente()
+    if (cambio) await cambio
+    if (solicitud !== this.solicitudReproduccion) return
     try {
       if (contexto.state !== 'running') await contexto.resume()
     } catch (error) {
@@ -293,6 +305,11 @@ export class MotorReproductor {
       this.actual.duracionMs!,
       msCancionEn(Math.max(oido, anclaje.ctxInicio), anclaje)
     )
+  }
+
+  /** Cambia la salida sin parar: el reloj es del mismo contexto y descuenta la latencia nueva. */
+  fijarSalida(sumidero: Sumidero): void {
+    this.salida.fijar(sumidero)
   }
 
   fijarVolumen(v: number, silenciado: boolean): void {

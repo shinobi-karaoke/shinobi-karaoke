@@ -21,7 +21,7 @@ import { Tooltip } from '../../componentes/Tooltip'
 import { useNavegacion, type PasoCancion } from '../../navegacion/estado'
 import { marcarProgresoVisto } from '../../navegacion/progresoVisto'
 import { useSesion } from '../../sesion/ProveedorSesion'
-import { EDI_BLOQUEO } from '../../sesion/textos'
+import { EDI_BLOQUEO, EDI_SONANDO } from '../../sesion/textos'
 import { Candado } from '../../sesion/useAccionBloqueable'
 import { useTrabajosVivos } from '../../trabajos/useTrabajos'
 import type { TrabajoVivo } from '../biblioteca/tarjeta'
@@ -77,17 +77,17 @@ function Paso({
   const [forzar, setForzar] = useState(false)
   const { abrirBloqueo } = useSesion()
   const Ic = ICONOS[datos.indicador]
-  const bloqueado = datos.bloqueadoPorSesion === true
+  const bloqueado = datos.bloqueo !== undefined
   const boton = (
     <button
       type="button"
       className={`${estilos.paso} ${estilos[`ind_${datos.indicador}`]}`}
       aria-current={datos.actual ? 'step' : undefined}
       aria-disabled={datos.navegable && !bloqueado ? undefined : true}
-      aria-label={`Paso ${datos.numero}, ${datos.etiqueta}, ${datos.descripcion}${datos.actual && datos.indicador !== 'actual' ? ', paso actual' : ''}${bloqueado ? EDI_BLOQUEO.aria : ''}`}
+      aria-label={`Paso ${datos.numero}, ${datos.etiqueta}, ${datos.descripcion}${datos.actual && datos.indicador !== 'actual' ? ', paso actual' : ''}${bloqueado ? (datos.bloqueo === 'cancion' ? EDI_SONANDO.aria : EDI_BLOQUEO.aria) : ''}`}
       onBlur={() => setForzar(false)}
       onClick={() => {
-        if (bloqueado) abrirBloqueo()
+        if (datos.bloqueo) abrirBloqueo(datos.bloqueo, onIr)
         else if (datos.navegable) onIr()
         else setForzar(true)
       }}
@@ -140,7 +140,7 @@ export function CabeceraCancion({
 }: CabeceraCancionProps) {
   const { ir } = useNavegacion()
   const { trabajos, progreso } = useTrabajosVivos()
-  const { haySesion } = useSesion()
+  const { bloqueoDe } = useSesion()
 
   let pasos: DatosPaso[]
   if (resumen === null) {
@@ -157,7 +157,7 @@ export function CabeceraCancion({
         fuente: vivo('fuente'),
         separacion: vivo('separacion')
       },
-      haySesion
+      bloqueoDe(resumen.id)
     )
   }
 

@@ -5,7 +5,11 @@
 import { ROLES_POR_CANAL, type NombreCanalInvocable, type RolVentana } from '../shared/canales'
 import { enlacePermitido } from '../shared/ipc'
 
-export const PERMISOS_PERMITIDOS: readonly string[] = ['clipboard-sanitized-write']
+/** `speaker-selection`: nombres y elección de las salidas de audio (ADR 0048); `media` sigue denegado. */
+export const PERMISOS_PERMITIDOS: readonly string[] = [
+  'clipboard-sanitized-write',
+  'speaker-selection'
+]
 
 /** Origen (`protocolo//host`) de una URL, o `null` si no es válida u opaca. */
 export function origenDe(url: string): string | null {

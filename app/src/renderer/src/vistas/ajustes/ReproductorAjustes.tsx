@@ -1,6 +1,9 @@
 import { useEffect, useId, useState } from 'react'
 import { TRANSICION_S } from '@shared/config'
 import { mostrarToast } from '../../componentes/gestorToasts'
+import { SelectorSalidaEditor, SelectorSalidaKaraoke } from '../../salidaAudio/SelectorSalida'
+import { SAL } from '../../salidaAudio/textos'
+import { useSesion } from '../../sesion/ProveedorSesion'
 import { detallesDeError } from '../biblioteca/errores'
 import estilos from './ajustes.module.css'
 import { AJREP, OPCIONES_CUENTA_S } from './textos'
@@ -22,6 +25,7 @@ export function opcionesCuenta(valor: number): number[] {
  */
 export function ReproductorAjustes() {
   const [valor, setValor] = useState<number>(TRANSICION_S.defecto)
+  const { haySesion } = useSesion()
   const [subrayar, setSubrayar] = useState(false)
   const idSubrayado = useId()
   const idAyudaSubrayado = useId()
@@ -85,6 +89,8 @@ export function ReproductorAjustes() {
       <h2 id={idTitulo} className={estilos.subtitulo}>
         {AJREP.titulo}
       </h2>
+      <SelectorSalidaKaraoke ayuda={SAL.karaokeAyuda} />
+      <SelectorSalidaEditor haySesion={haySesion} ayuda={SAL.editorAyuda} />
       <label htmlFor={idSelector}>{AJREP.cuenta}</label>
       <select
         id={idSelector}

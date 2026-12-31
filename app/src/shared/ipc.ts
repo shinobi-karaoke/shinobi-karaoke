@@ -34,6 +34,7 @@ import {
   type AjustesSala,
   type EstadoSala
 } from './sala'
+import { dispositivoAudioSchema, salidaEditorSchema } from './salidaAudio'
 import { estiloSchema } from './estilo'
 import {
   AUDIOS_EXPORTACION,
@@ -699,7 +700,9 @@ export const configParcialRendererSchema = z.strictObject({
       // Cuenta entre canciones (ADR 0006, rev. fase 4). `secundaria` solo lo escribe main.
       transicion_s: z.number().int().min(TRANSICION_S.min).max(TRANSICION_S.max).optional(),
       // 0.2.2 (ADR 0022 §5).
-      subrayar_cantado: z.boolean().optional()
+      subrayar_cantado: z.boolean().optional(),
+      // Salida de audio del karaoke (ADR 0048).
+      salida: dispositivoAudioSchema.nullable().optional()
     })
     .optional(),
   // 0.2.2 (ADR 0023 §4): del aviso de versión el renderer solo escribe `avisar`.
@@ -740,6 +743,8 @@ export const configParcialRendererSchema = z.strictObject({
       revision_autoescucha: z.boolean().optional(),
       // 0.2.3 (ADR 0029 §5): «Juntar carriles» de la línea de tiempo.
       carriles_juntos: z.boolean().optional(),
+      // Salida de audio del editor (ADR 0048).
+      salida: salidaEditorSchema.optional(),
       paneles: z
         .strictObject({
           lista: z

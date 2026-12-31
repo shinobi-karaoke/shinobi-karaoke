@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { editorAparte } from '@shared/salidaAudio'
 import type { AbrirSesion, ListaPantallasIpc } from '@shared/sesion'
 import { AvisoEnLinea } from '../../../componentes/AvisoEnLinea'
 import { Boton } from '../../../componentes/Boton'
@@ -9,6 +10,8 @@ import {
   type InicioDialogoPantallas,
   type PeticionDialogoPantallas
 } from '../../../sesion/ProveedorSesion'
+import { useSalidaAudio } from '../../../salidaAudio/contexto'
+import { SelectorSalidaKaraoke } from '../../../salidaAudio/SelectorSalida'
 import { SES } from '../../../sesion/textos'
 import { textoEmpieza, type CancionDeInicio } from './empieza'
 import { completaPorDefecto, preseleccionarPantalla, type PantallaGuardada } from './preseleccion'
@@ -36,6 +39,7 @@ interface DialogoPantallasProps {
  */
 export function DialogoPantallas({ inicio, cancion, alCerrar }: DialogoPantallasProps) {
   const { estado, pantallas: deContexto, acciones, abrirPanel } = useSesion()
+  const { editor } = useSalidaAudio()
   const mover = inicio === 'mover'
   // Recarga local (PANTALLA_NO_DISPONIBLE o sin lista inicial): vale hasta el siguiente evento.
   const [recarga, setRecarga] = useState<{
@@ -245,9 +249,13 @@ export function DialogoPantallas({ inicio, cancion, alCerrar }: DialogoPantallas
             )}
           </>
         )}
-        {!mover && <p className={`t-pequeno ${estilos.nota}`}>{SES.audio}</p>}
+        {!mover && <SelectorSalidaKaraoke ayuda={SES.audio} />}
         {!mover && <p className={estilos.empieza}>{textoEmpieza(estado, cancionDeInicio)}</p>}
-        {!mover && <p className={`t-pequeno ${estilos.nota}`}>{SES.bloqueoNota}</p>}
+        {!mover && (
+          <p className={`t-pequeno ${estilos.nota}`}>
+            {editorAparte(editor) ? SES.editarNota : SES.bloqueoNota}
+          </p>
+        )}
         {error === 'abrir' && (
           <AvisoEnLinea
             tipo="error"
