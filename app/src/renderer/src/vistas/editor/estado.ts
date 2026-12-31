@@ -3,6 +3,7 @@ import type { Pantalla } from '@shared/pantalla'
 import type { Estilo } from '@shared/estilo'
 import type { SeleccionApariencia } from '@shared/ipc'
 import { apoyosSugeridos, marcarPalabrasDeCoro, normalizarApoyo } from '@shared/apoyo'
+import { usarPalabraOida, type PalabraDudosa } from '@shared/letras/palabraOida'
 import { marcarSeccion } from '@shared/partesCancion'
 import type { Seccion } from '@shared/secciones'
 import { finEfectivo, tienePalabrasManuales, type Letra, type PropuestaVoz } from '@shared/letra'
@@ -217,6 +218,8 @@ export type AccionEditor =
       duracionMs: number
       ahora: number
     }
+  /** Cambia una palabra dudosa por la que se oyó (propuesta 074). */
+  | { tipo: 'usar_oida'; palabra: PalabraDudosa; duracionMs: number; ahora: number }
   /** Descarta una propuesta o, sin `indice`, el tramo entero. */
   | { tipo: 'descartar_voz'; desdeMs: number; indice?: number; ahora: number }
   | { tipo: 'estilo'; estilo: Estilo; clave: string; ahora: number; agruparGesto?: boolean }
@@ -785,6 +788,10 @@ function reducirBase(e: EstadoEditor, a: AccionEditor): EstadoEditor {
       return r.letra === null
         ? e
         : soloUna(conReparto(e, r.letra, unica('aceptar'), a.ahora), a.idNuevo)
+    }
+    case 'usar_oida': {
+      const nueva = e.sync.activo ? null : usarPalabraOida(letra, a.palabra, a.duracionMs)
+      return nueva ? conReparto(e, nueva, unica('usar_oida'), a.ahora) : e
     }
     case 'descartar_voz':
       return e.sync.activo

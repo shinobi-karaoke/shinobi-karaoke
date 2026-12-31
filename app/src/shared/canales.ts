@@ -280,6 +280,7 @@ export const CANALES = {
     transcribir: 'voz:transcribir',
     completar: 'voz:completar',
     valorar: 'voz:valorar',
+    comprobadas: 'voz:comprobadas',
     cancelar: 'voz:cancelar'
   },
   eventos: {
@@ -559,5 +560,6 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.voz.transcribir]: PRINCIPAL,
   [CANALES.voz.completar]: PRINCIPAL,
   [CANALES.voz.valorar]: PRINCIPAL,
+  [CANALES.voz.comprobadas]: PRINCIPAL,
   [CANALES.voz.cancelar]: PRINCIPAL
 }

@@ -81,6 +81,7 @@ export function apiNuevaFalsa(): Pick<
       transcribir: noImplementado,
       completar: noImplementado,
       valorar: noImplementado,
+      comprobadas: noImplementado,
       cancelar: () => Promise.resolve(),
       alProgreso: sinBaja
     }

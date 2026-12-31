@@ -4,7 +4,7 @@ import {
   type ResultadoSincronizar,
   type ResultadoTranscribir
 } from './sincronia'
-import { calidadResumenSchema, calidadSchema, type Calidad } from './calidad'
+import { calidadResumenSchema, calidadSchema, palabrasDudosasSchema, type Calidad } from './calidad'
 import { propuestaVozSchema, type PropuestaVoz } from './letra'
 import { FUNCIONES, type FuncionId } from './funciones'
 import { historialSchema, type EntradaHistorial } from './historial'
@@ -1867,6 +1867,12 @@ export const completarSchema = z.strictObject({
     .max(500)
     .refine((v) => v.every((t) => t.hasta_ms > t.desde_ms), 'Tramo no válido')
 })
+/** Palabras dudosas que quedan tras comprobar alguna (propuesta 074); `huella`, la de la letra que ya la lleva. */
+export const comprobadasSchema = z.strictObject({
+  cancionId: idCancionSchema,
+  huella: z.string().min(1).max(64),
+  palabras: palabrasDudosasSchema
+})
 export interface ProgresoVozIpc {
   cancionId: string
   tarea: 'sincronizar' | 'transcribir'
@@ -2297,6 +2303,7 @@ export const CONTRATO = {
   },
   // Escucha la letra guardada y guarda su nota; `null` si no hay nada que juzgar.
   [CANALES.voz.valorar]: { args: unId, res: calidadSchema.nullable() },
+  [CANALES.voz.comprobadas]: { args: z.tuple([comprobadasSchema]), res: z.void() },
   [CANALES.voz.cancelar]: { args: unId, res: z.void() }
 } as const
 
@@ -2556,6 +2563,7 @@ export interface ApiShinobi {
     transcribir(cancionId: string): Promise<ResultadoTranscribir>
     completar(peticion: z.infer<typeof completarSchema>): Promise<PropuestaVoz[][]>
     valorar(cancionId: string): Promise<Calidad | null>
+    comprobadas(peticion: z.infer<typeof comprobadasSchema>): Promise<void>
     cancelar(cancionId: string): Promise<void>
     alProgreso(cb: (progreso: ProgresoVozIpc) => void): () => void
   }

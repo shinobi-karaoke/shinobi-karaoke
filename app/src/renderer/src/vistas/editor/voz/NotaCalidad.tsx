@@ -1,5 +1,6 @@
 import { Check, Flag, Gauge, Play, TriangleAlert } from 'lucide-react'
 import type { Calidad, CalidadResumen } from '@shared/calidad'
+import { comoEstabaEscrita, type PalabraDudosa } from '@shared/letras/palabraOida'
 import { BarraProgreso } from '../../../componentes/BarraProgreso'
 import { Boton } from '../../../componentes/Boton'
 import { Icono } from '../../../componentes/Icono'
@@ -13,11 +14,15 @@ export interface PropsNotaCalidad {
   caducada: boolean
   tramos: Calidad['tramos']
   palabras: NonNullable<Calidad['palabras']>
+  /** Sin él (sesión en otra pantalla o sincronizando) la letra no se cambia. */
+  editable: boolean
   progreso: ProgresoEscucha | null
   motivo: string | null
   calcular(): void
   cancelar(): void
   escuchar(desdeMs: number, hastaMs: number): void
+  /** Palabra comprobada: `usar` la cambia por la oída; si no, se queda y sale de la lista. */
+  comprobar(palabra: PalabraDudosa, usar: boolean): void
 }
 
 const TRAMOS_A_LA_VISTA = 5
@@ -29,11 +34,13 @@ export function NotaCalidad({
   caducada,
   tramos,
   palabras,
+  editable,
   progreso,
   motivo,
   calcular,
   cancelar,
-  escuchar
+  escuchar,
+  comprobar
 }: PropsNotaCalidad) {
   const { estado } = useFunciones()
   const puede = estado === null || estado.instaladas.includes('sincronizar')
@@ -83,6 +90,20 @@ export function NotaCalidad({
                       {minuto(p.ms)}
                     </Boton>
                     <span>{NOTA.palabra(p.escrita, p.oida)}</span>
+                    <Boton
+                      aria-disabled={!editable || undefined}
+                      onClick={() => editable && comprobar(p, true)}
+                    >
+                      {NOTA.usar(comoEstabaEscrita(p.escrita, p.oida))}
+                    </Boton>
+                    <Boton
+                      variante="fantasma"
+                      aria-label={NOTA.estaBienAria(p.escrita)}
+                      aria-disabled={!editable || undefined}
+                      onClick={() => editable && comprobar(p, false)}
+                    >
+                      {NOTA.estaBien}
+                    </Boton>
                   </li>
                 ))}
               </ul>

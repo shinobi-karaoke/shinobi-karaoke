@@ -66,6 +66,10 @@ async function conCancion(
         calidad: {
           nota: 'repasar',
           tramos: [{ desde_ms: 12_000, hasta_ms: 14_000 }],
+          palabras: [
+            { ms: 13_400, escrita: 'papel', oida: 'Cartel.' },
+            { ms: 15_300, escrita: 'humo', oida: 'zumo' }
+          ],
           segunda_escucha: false,
           huella: huellaCalidad(letra),
           fecha: '2026-12-31T00:00:00.000Z'
@@ -223,6 +227,57 @@ test('L5: la nota se ve en la Biblioteca, se filtra y caduca al cambiar un tiemp
       await v.getByRole('button', { name: /Borrar tiempo/ }).click()
       await abrirFunciones(v)
       await expect(s).toContainText('La letra ha cambiado desde la última nota.')
+    },
+    true
+  )
+})
+
+test('L7: las palabras dudosas se cambian por lo oído o se dan por buenas sin perder la nota', async () => {
+  await conCancion(
+    'letra-dudosas',
+    async (v, datos) => {
+      await abrirEditor(v, TITULO)
+      await abrirFunciones(v)
+      const s = seccion(v, 'Nota de calidad')
+      const enDisco = () => {
+        const c = leerCancion(datos, ID) as unknown as Cancion
+        return {
+          texto: c.letra!.lineas[2]!.texto,
+          otra: c.letra!.lineas[5]!.texto,
+          palabras: c.calidad?.palabras?.map((p) => p.escrita) ?? [],
+          vigente: c.calidad?.huella === huellaCalidad(c.letra!)
+        }
+      }
+      const cambiada = {
+        texto: 'Vuelve la luna de cartel',
+        otra: 'Vuelve la luna de papel',
+        vigente: true
+      }
+      await s.getByRole('button', { name: 'Usar «cartel»' }).click()
+      await expect(fila(v, 'Vuelve la luna de cartel')).toHaveCount(1)
+      await expect(s.getByRole('button', { name: 'Usar «cartel»' })).toHaveCount(0)
+      await expect(s).toContainText('Para repasar')
+      await expect.poll(enDisco, { timeout: 10_000 }).toEqual({ ...cambiada, palabras: ['humo'] })
+      expect(leerCancion(datos, ID).letra.lineas[2]).toMatchObject({
+        inicio_ms: 12_000,
+        fin_ms: 14_000
+      })
+
+      // Deshacer recupera la palabra y su aviso, también en el disco.
+      await v.getByTestId('toast').getByRole('button', { name: 'Deshacer' }).click()
+      await expect(s.getByRole('button', { name: 'Usar «cartel»' })).toBeVisible()
+      await expect
+        .poll(enDisco, { timeout: 10_000 })
+        .toEqual({ ...cambiada, texto: cambiada.otra, palabras: ['papel', 'humo'] })
+
+      await s.getByRole('button', { name: '«papel» está bien escrita' }).click()
+      await s.getByRole('button', { name: '«humo» está bien escrita' }).click()
+      await expect(s).not.toContainText('Comprueba estas palabras')
+      await expect
+        .poll(enDisco, { timeout: 10_000 })
+        .toEqual({ ...cambiada, texto: cambiada.otra, palabras: [] })
+      await v.getByRole('button', { name: 'Biblioteca', exact: true }).click()
+      await expect(tarjeta(v, TITULO)).toContainText('Para repasar')
     },
     true
   )

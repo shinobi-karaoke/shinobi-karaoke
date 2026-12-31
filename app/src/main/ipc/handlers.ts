@@ -63,6 +63,7 @@ import {
   type RevisionResumenIpc,
   type TemaIpc
 } from '../../shared'
+import type { PalabraDudosa } from '../../shared/letras/palabraOida'
 import type { InicialExportacionIpc } from '../../shared/exportacion'
 import type { RolVentana } from '../../shared/canales'
 import type { ConfigParcial } from '../configuracion'
@@ -424,7 +425,10 @@ export interface DependenciasIpc {
   funciones?: FuncionesIpc
   voz?: VozIpc
   /** Nota de calidad (ADR 0049). */
-  calidad?: { valorar(id: string): Promise<Calidad | null> }
+  calidad?: {
+    valorar(id: string): Promise<Calidad | null>
+    comprobadas(id: string, huella: string, palabras: PalabraDudosa[]): Promise<void>
+  }
   /** Respuesta del renderer a la solicitud de cierre (`cierre.ts`). */
   fijarGuardadoPendiente?(pendiente: boolean): void
   confirmarCierre(): Promise<void>
@@ -1096,6 +1100,11 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
       if (!deps.calidad) throw new Error('Las funciones de voz no están disponibles.')
       return deps.calidad.valorar(id)
     }),
+    [CANALES.voz.comprobadas]: envolver(
+      CANALES.voz.comprobadas,
+      async ({ cancionId, huella, palabras }) =>
+        deps.calidad?.comprobadas(cancionId, huella, palabras)
+    ),
     [CANALES.voz.cancelar]: envolver(CANALES.voz.cancelar, async (id) => voz().cancelar(id)),
     [CANALES.separacion.separar]: envolver(CANALES.separacion.separar, (id) =>
       separacion().separar(id)

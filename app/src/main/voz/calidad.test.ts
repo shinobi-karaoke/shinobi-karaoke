@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Cancion } from '../../shared'
-import { calidadVigente } from '../../shared/calidad'
+import { calidadVigente, huellaCalidad } from '../../shared/calidad'
 import { sinLetra } from '../../shared/__fixtures__'
 import { ServicioCalidad } from './calidad'
 
@@ -140,5 +140,21 @@ describe('ServicioCalidad', () => {
     })
     expect(t.ponerVozSinLetra).toHaveBeenCalledExactlyOnceWith('x', t.resultado.sin_letra)
     expect(t.cancion.calidad?.nota).toBe('buena')
+  })
+
+  it('al comprobar una palabra la nota pasa a la letra nueva; si la guardada es otra, no escribe', async () => {
+    const t = montar()
+    await t.servicio.valorar('x')
+    const antes = t.cancion.calidad!
+    t.cancion.letra!.lineas[0]!.texto = 'canta la cuna'
+    const huella = huellaCalidad(t.cancion.letra!)
+    const queda = [{ ms: 9000, escrita: 'sol', oida: 'mar' }]
+    await t.servicio.comprobadas('x', 'otra', queda)
+    expect(t.cancion.calidad).toBe(antes)
+    await t.servicio.comprobadas('x', huella, queda)
+    expect(t.cancion.calidad).toEqual({ ...antes, huella, palabras: queda })
+    await t.servicio.comprobadas('x', huella, [])
+    expect(t.cancion.calidad).not.toHaveProperty('palabras')
+    expect(calidadVigente(t.cancion.calidad, t.cancion.letra)?.nota).toBe('buena')
   })
 })

@@ -1,5 +1,5 @@
 import type { Calidad, Cancion, Letra } from '../../shared'
-import { calcularCalidad } from '../../shared/calidad'
+import { calcularCalidad, huellaCalidad } from '../../shared/calidad'
 import type { HuecoVoz } from '../../shared/letra'
 import {
   lineasParaSincronizar,
@@ -7,6 +7,7 @@ import {
   type PalabraOida,
   type ResultadoSincronizar
 } from '../../shared/sincronia'
+import type { PalabraDudosa } from '../../shared/letras/palabraOida'
 import type { LineaTexto } from './servicio'
 
 export interface DependenciasCalidad {
@@ -126,6 +127,19 @@ export class ServicioCalidad {
     await this.deps.biblioteca.actualizar(id, { calidad })
     this.deps.registrar?.('info', `${id}: nota ${calidad.nota} (tramos=${calidad.tramos.length})`)
     return calidad
+  }
+
+  /**
+   * El usuario comprobó una palabra dudosa. Cambiarla no toca los tiempos, así que la nota sigue valiendo para
+   * la letra nueva; si la guardada ya es otra, no se escribe nada.
+   */
+  async comprobadas(id: string, huella: string, palabras: PalabraDudosa[]): Promise<void> {
+    const cancion = this.deps.biblioteca.obtener(id)
+    if (!cancion?.calidad || !cancion.letra || huellaCalidad(cancion.letra) !== huella) return
+    const calidad = { ...cancion.calidad, huella }
+    if (palabras.length > 0) calidad.palabras = palabras
+    else delete calidad.palabras
+    await this.deps.biblioteca.actualizar(id, { calidad })
   }
 
   private letra(id: string): Letra | null {
