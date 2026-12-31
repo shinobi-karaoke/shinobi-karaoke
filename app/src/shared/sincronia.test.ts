@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { idiomaDeLinea } from './idioma'
 import { palabrasVisibles, validarInvariantesLetra, type ElementoLetra, type Letra } from './letra'
-import { aplicarSincronia, peticionLineas, type LineaAlineada } from './sincronia'
+import {
+  aplicarSincronia,
+  lineasParaSincronizar,
+  peticionLineas,
+  type LineaAlineada
+} from './sincronia'
 
 const linea = (id: string, texto: string, extra: Partial<ElementoLetra> = {}): ElementoLetra => ({
   id,
@@ -81,6 +86,21 @@ describe('aplicarSincronia', () => {
     expect(r.letra.lineas[1]).toMatchObject({ inicio_ms: 2100, fin_ms: 5000 })
     expect(r.letra.lineas[1]!.origen_fin).toBeUndefined()
     expect(r.respetadas).toBe(1)
+  })
+
+  it('un inicio movido a mano no cambia, y se manda para que las demás se ciñan a él', () => {
+    const l = letra(
+      [linea('a', 'uno dos', { inicio_ms: 5000, origen_inicio: 'manual' }), linea('b', 'tres')],
+      100
+    )
+    expect(lineasParaSincronizar(l)).toEqual([
+      { id: 'a', texto: 'uno dos', desde_ms: 5100 },
+      { id: 'b', texto: 'tres' }
+    ])
+    const r = aplicarSincronia(l, [oida('a', 5250, 2), oida('b', 8000, 1)], O)
+    expect(r.letra.lineas[0]).toMatchObject({ inicio_ms: 5000, origen_inicio: 'manual' })
+    expect(r.letra.lineas[0]!.palabras).toHaveLength(2)
+    expect(r.letra.lineas[1]!.inicio_ms).toBe(7900)
   })
 
   it('con poca confianza conserva el inicio que había y la señala', () => {

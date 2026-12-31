@@ -31,6 +31,29 @@ def test_viterbi_con_mas_de_128_estados():
     assert [x[0] for x in r] == list(range(180))
 
 
+def test_la_voz_que_no_esta_en_la_letra_no_arrastra_las_lineas():
+    # Se canta 4 5 | 1 2 | 4 5 | 3 y la letra solo trae 1 2 y 3.
+    logp = _logp([4, 5, 4, 5, 0, 1, 2, 0, 4, 5, 4, 5, 0, 3, 0, 4, 5, 4])
+    r = viterbi(logp, [1, 2, 3], inicios=[0, 2])
+    assert [x[0] for x in r] == [5, 6, 13]
+
+
+def test_un_estribillo_repetido_se_queda_en_su_primera_vez():
+    canto = [1, 2, 0, 3, 4, 0]
+    r = viterbi(_logp(canto * 2), [1, 2, 3, 4], inicios=[0, 2])
+    assert [x[0] for x in r] == [0, 1, 3, 4]
+
+
+def test_un_inicio_a_mano_manda_y_si_no_cabe_se_ignora():
+    canto = [1, 2, 0, 0, 1, 2, 0, 3]
+    libre = viterbi(_logp(canto), [1, 2, 3], inicios=[0, 2])
+    assert libre[0][0] == 0
+    fija = viterbi(_logp(canto), [1, 2, 3], inicios=[0, 2], anclas={0: (3, 5)})
+    assert [x[0] for x in fija] == [4, 5, 7]
+    imposible = viterbi(_logp(canto), [1, 2, 3], inicios=[0, 2], anclas={0: (7, 7)})
+    assert [x[:2] for x in imposible] == [x[:2] for x in libre]
+
+
 def test_letra_mas_larga_que_el_audio():
     with pytest.raises(ErrorWorker) as e:
         viterbi(_logp([1, 2]), [1, 2, 3])

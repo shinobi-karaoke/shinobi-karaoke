@@ -314,6 +314,22 @@ function sinOrigenFinCambiado(antes: Letra, despues: Letra): Letra {
   }
 }
 
+/** Los inicios que cambia una edición del usuario constan como suyos: la sincronía con la voz los respeta. */
+function conInicioAMano(antes: Letra, despues: Letra): Letra {
+  const previo = new Map(antes.lineas.map((l) => [l.id, l.inicio_ms]))
+  if (!despues.lineas.some((l) => previo.get(l.id) !== l.inicio_ms)) return despues
+  return {
+    ...despues,
+    lineas: despues.lineas.map((l) => {
+      if (previo.get(l.id) === l.inicio_ms) return l
+      const copia = { ...l }
+      if (l.inicio_ms !== null && l.tipo === 'linea') copia.origen_inicio = 'manual'
+      else delete copia.origen_inicio
+      return copia
+    })
+  }
+}
+
 function conAviso(e: EstadoEditor, r: ResultadoTiempos, id: string | null): EstadoEditor {
   const n = (e.aviso?.n ?? 0) + 1
   if (r.palabrasDescartadas.length || r.finesAutomaticos.length) {
@@ -343,7 +359,10 @@ function cambiarTiempos(
   return r.cambiado
     ? guardarPaso(
         siguiente,
-        { ...e.actual, letra: sinOrigenFinCambiado(e.actual.letra, r.letra) },
+        {
+          ...e.actual,
+          letra: conInicioAMano(e.actual.letra, sinOrigenFinCambiado(e.actual.letra, r.letra))
+        },
         clave,
         ahora,
         { agruparGesto }
@@ -648,7 +667,7 @@ function reducirBase(e: EstadoEditor, a: AccionEditor): EstadoEditor {
       }
       return guardarPaso(
         e,
-        { ...e.actual, letra: sinOrigenFinCambiado(letra, nueva) },
+        { ...e.actual, letra: conInicioAMano(letra, sinOrigenFinCambiado(letra, nueva)) },
         unica(`preciso:${a.id}`),
         a.ahora
       )

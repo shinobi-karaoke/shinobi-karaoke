@@ -469,6 +469,7 @@ export class ServicioLetras {
         palabras,
         origen_palabras,
         origen_fin,
+        origen_inicio,
         revisada,
         parte,
         alineacion
@@ -477,6 +478,7 @@ export class ServicioLetras {
       // `origen_fin` y `revisada` son el estado completo de la línea: ausentes = a mano / sin revisar.
       const linea = sinPalabras(guardada)
       delete linea.origen_fin
+      delete linea.origen_inicio
       delete linea.revisada
       delete linea.alineacion
       if (alineacion) linea.alineacion = alineacion
@@ -484,6 +486,7 @@ export class ServicioLetras {
       delete linea.parte
       if (parte && linea.tipo === 'linea') linea.parte = parte
       if (origen_fin) linea.origen_fin = origen_fin
+      if (origen_inicio) linea.origen_inicio = origen_inicio
       if (revisada && !cambiaDesfase) linea.revisada = revisada
       if (linea.tipo === 'pausa') {
         if (

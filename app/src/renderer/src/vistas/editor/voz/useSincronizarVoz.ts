@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ActionDispatch } from 'r
 import type { ProgresoVozIpc } from '@shared/ipc'
 import type { Letra } from '@shared/letra'
 import { OFFSET_MAXIMO_MS } from '@shared/letrasBusqueda'
-import { aplicarSincronia } from '@shared/sincronia'
+import { aplicarSincronia, lineasParaSincronizar } from '@shared/sincronia'
 import { mostrarToast } from '../../../componentes/gestorToasts'
 import type { AccionEditor } from '../estado'
 import { VZ } from './textos'
@@ -60,9 +60,7 @@ export function useSincronizarVoz(opciones: Opciones) {
     try {
       const alineadas = await window.shinobi.voz.sincronizar({
         cancionId: id,
-        lineas: letra.lineas
-          .filter((l) => l.tipo === 'linea')
-          .map((l) => ({ id: l.id, texto: l.texto }))
+        lineas: lineasParaSincronizar(letra)
       })
       const o = ultimo.current
       const pedidos = new Map(letra.lineas.map((l) => [l.id, l.texto]))
@@ -113,15 +111,30 @@ export function useSincronizarVoz(opciones: Opciones) {
   return { progreso, pedir, cancelar }
 }
 
-/** «Marcar el inicio»: mueve la letra entera para que la primera línea empiece en `ahoraMs`. */
+/**
+ * «Marcar el inicio»: mueve la letra entera para que la primera línea empiece en `ahoraMs`. Si la letra no
+ * tiene tiempos, pone el de la primera línea.
+ */
 export function marcarInicio(
   letra: Letra,
   ahoraMs: number,
   despachar: ActionDispatch<[AccionEditor]>
 ): void {
+  const deshacer = {
+    etiqueta: VZ.deshacer,
+    alAccionar: () => despachar({ tipo: 'deshacer' })
+  }
   const primera = letra.lineas.find((l) => l.tipo === 'linea' && l.inicio_ms !== null)
   if (!primera || primera.inicio_ms === null) {
-    mostrarToast({ tipo: 'aviso', mensaje: VZ.inicioSinTiempos })
+    const linea = letra.lineas.find((l) => l.tipo === 'linea')
+    if (!linea) {
+      mostrarToast({ tipo: 'aviso', mensaje: VZ.inicioSinLetra })
+      return
+    }
+    const ms = Math.max(0, Math.round((ahoraMs - letra.offset_ms) / 10) * 10)
+    despachar({ tipo: 'seleccionar', id: linea.id })
+    despachar({ tipo: 'fijar_inicio', ms, ahora: performance.now() })
+    mostrarToast({ tipo: 'exito', mensaje: VZ.inicioPrimera, accion: deshacer })
     return
   }
   const offsetMs = Math.round((ahoraMs - primera.inicio_ms) / 10) * 10
@@ -138,6 +151,6 @@ export function marcarInicio(
   mostrarToast({
     tipo: 'exito',
     mensaje: VZ.inicioHecho,
-    accion: { etiqueta: VZ.deshacer, alAccionar: () => despachar({ tipo: 'deshacer' }) }
+    accion: deshacer
   })
 }

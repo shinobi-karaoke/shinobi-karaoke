@@ -8,6 +8,7 @@ import {
   descargaPrevista,
   espacioNecesario,
   funcionesInstaladas,
+  puedeSeparar,
   type FuncionId,
   type Manifiesto
 } from '../../shared'
@@ -41,7 +42,11 @@ export function crearServicioFunciones(deps: {
   async function estado(): Promise<EstadoFuncionesIpc> {
     const previos = await deps.deteccion.requisitosPrevios()
     const c = config.obtener()
-    const instaladas = funcionesInstaladas(c)
+    // Una instalación anterior sin el archivo del modelo lo baja sola al separar: para la interfaz, la tiene.
+    const instaladas =
+      c.instalacion.estado === 'completa' && puedeSeparar(c)
+        ? conRequisitos(['separar', ...funcionesInstaladas(c)])
+        : funcionesInstaladas(c)
     const { plataforma } = previos
     const perfil = c.instalacion.perfil_hardware ?? previos.perfil ?? 'cpu'
     const ramBytes = (deps.ramBytes ?? totalmem)()

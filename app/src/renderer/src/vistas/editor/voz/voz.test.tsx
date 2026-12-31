@@ -97,4 +97,14 @@ describe('marcarInicio', () => {
     marcarInicio(l, inicio + 40_000, despachar)
     expect(despachar).toHaveBeenCalledTimes(1)
   })
+
+  it('en una letra sin tiempos marca la primera línea', () => {
+    const l = letra()
+    l.lineas = l.lineas.map((x) => ({ ...x, inicio_ms: null, fin_ms: null, palabras: null }))
+    const despachar = vi.fn()
+    marcarInicio(l, 7204, despachar)
+    expect(despachar).toHaveBeenCalledWith(
+      expect.objectContaining({ tipo: 'fijar_inicio', ms: 7200 })
+    )
+  })
 })

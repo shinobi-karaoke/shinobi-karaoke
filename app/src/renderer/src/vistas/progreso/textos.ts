@@ -192,7 +192,7 @@ const ERRORES: Record<string, TextoError> = {
   YOUTUBE_BLOQUEADO: {
     titulo: 'YouTube no permite la descarga ahora mismo.',
     cuerpo:
-      'Ya hemos probado a actualizar el descargador. Inténtalo más tarde o usa un archivo de tu equipo.',
+      'YouTube a veces limita tu conexión después de varias descargas seguidas, y suele quitarlo al cabo de un rato. El descargador ya está al día. Inténtalo más tarde o usa un archivo de tu equipo.',
     reintentable: true
   },
   SIN_CONEXION: {

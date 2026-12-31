@@ -19,7 +19,7 @@ import type { ProgresoVozIpc } from '../../shared/ipc'
 import type { ejecutar } from '../trabajos/worker'
 
 type Tarea = ProgresoVozIpc['tarea']
-export type LineaTexto = Pick<ElementoLetra, 'id' | 'texto'>
+export type LineaTexto = Pick<ElementoLetra, 'id' | 'texto'> & { desde_ms?: number | undefined }
 
 export interface DependenciasVoz {
   /** `rutaVozSeparada` es relativa a la carpeta de la canción. */

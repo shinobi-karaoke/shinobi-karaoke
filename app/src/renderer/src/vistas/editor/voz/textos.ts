@@ -31,5 +31,6 @@ export const VZ = {
   inicioHecho: 'La letra empieza donde marcaste.',
   inicioLejos:
     'La primera línea queda a más de 30 segundos. Ajusta su inicio en la línea de tiempo.',
-  inicioSinTiempos: 'La primera línea aún no tiene tiempo: sincronízala a mano.'
+  inicioPrimera: 'Marcada la primera línea. Para las demás, usa «Sincronizar al ritmo».',
+  inicioSinLetra: 'Esta canción aún no tiene letra.'
 } as const

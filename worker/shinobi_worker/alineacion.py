@@ -1,8 +1,9 @@
 """Comando `alinear-letra`: cuándo se canta cada palabra (ADR 0028 y ADR 0047).
 
-Entrada: `{entrada, modelo_dir, dispositivo, lineas: [{id, idioma, palabras: [str]}]}`, en el orden
-en que se cantan. Resultado: `{lineas: [{id, inicio_ms, fin_ms, confianza, palabras: [{inicio_ms,
-fin_ms, confianza} | null]}]}`. Una palabra sin sonido (un signo) es `null`.
+Entrada: `{entrada, modelo_dir, dispositivo, lineas: [{id, idioma, palabras: [str], desde_ms?}]}`,
+en el orden en que se cantan. `desde_ms` es un inicio puesto a mano, al que se ciñe esa línea.
+Resultado: `{lineas: [{id, inicio_ms, fin_ms, confianza, palabras: [{inicio_ms, fin_ms, confianza}
+| null]}]}`. Una palabra sin sonido (un signo) es `null`.
 """
 
 from __future__ import annotations
@@ -24,6 +25,13 @@ MAX_LINEAS = 2000
 MAX_PALABRAS = 200
 
 PASO_MS = 10
+#: Entre líneas puede haber voz que no está en la letra: escucharla cuesta esto por trama. Con menos
+#: se come palabras de verdad; con más, arrastra versos hasta ella. Medido quitando versos.
+COSTE_SIN_LETRA = 1.0
+#: Tras la última línea cuesta menos: un estribillo repetido se queda en su primera vez.
+COSTE_SIN_LETRA_FINAL = 0.2
+#: Margen alrededor de un inicio puesto a mano.
+MARGEN_ANCLA_MS = 400
 #: El final se alarga mientras la voz no cae estos dB por debajo del nivel de la última palabra…
 CAIDA_DB = 18.0
 ALARGUE_MAXIMO_MS = 3000
@@ -40,8 +48,18 @@ class Palabra:
     confianza: float
 
 
-def viterbi(logp: np.ndarray, objetivo: list[int], blanco: int = 0) -> list[tuple[int, int, float]]:
-    """Camino CTC más probable: por símbolo, `(primera trama, última + 1, confianza)`."""
+def viterbi(
+    logp: np.ndarray,
+    objetivo: list[int],
+    blanco: int = 0,
+    inicios: list[int] | None = None,
+    anclas: dict[int, tuple[int, int]] | None = None,
+) -> list[tuple[int, int, float]]:
+    """Camino CTC más probable: por símbolo, `(primera trama, última + 1, confianza)`.
+
+    `inicios`: símbolos que empiezan línea; delante de ellos y al final cabe voz sin letra.
+    `anclas`: por símbolo, `(primera, última)` trama en la que puede empezar.
+    """
     tramas, n = len(logp), len(objetivo)
     repetidos = sum(a == b for a, b in zip(objetivo, objetivo[1:], strict=False))
     if n == 0 or tramas < n + repetidos:
@@ -51,15 +69,27 @@ def viterbi(logp: np.ndarray, objetivo: list[int], blanco: int = 0) -> list[tupl
     # De un símbolo se salta al siguiente sin pasar por el blanco solo si son distintos.
     salta = np.zeros(len(estados), bool)
     salta[3::2] = estados[3::2] != estados[1:-2:2]
+    emision = logp[:, estados]
+    if inicios:
+        cualquiera = np.delete(logp, blanco, axis=1).max(1)
+        huecos = [2 * i for i in inicios]
+        emision[:, huecos] = np.maximum(emision[:, huecos], (cualquiera - COSTE_SIN_LETRA)[:, None])
+        emision[:, -1] = np.maximum(emision[:, -1], cualquiera - COSTE_SIN_LETRA_FINAL)
+    for i, (desde, hasta) in (anclas or {}).items():
+        emision[: max(desde, 0), 2 * i + 1 :] = -np.inf
+        emision[hasta + 1 :, : 2 * i + 1] = -np.inf
     d = np.full(len(estados), -np.inf, np.float32)
-    d[:2] = logp[0, estados[:2]]
+    d[:2] = emision[0, :2]
     vuelta = np.zeros((tramas, len(estados)), np.int8)
     for t in range(1, tramas):
         uno = np.concatenate(([-np.inf], d[:-1]))
         dos = np.where(salta, np.concatenate(([-np.inf, -np.inf], d[:-2])), -np.inf)
         opciones = np.stack((d, uno, dos))
         vuelta[t] = opciones.argmax(0)
-        d = opciones.max(0) + logp[t, estados]
+        d = opciones.max(0) + emision[t]
+    if not np.isfinite(d[-2:]).any():
+        # Los inicios puestos a mano no dejan sitio a la letra: se escucha sin ellos.
+        return viterbi(logp, objetivo, blanco, inicios)
     s = len(estados) - 1 if d[-1] >= d[-2] else len(estados) - 2
     camino = np.empty(tramas, int)
     for t in range(tramas - 1, -1, -1):
@@ -108,7 +138,13 @@ def _validar(args: Any) -> tuple[Path, Path, str, list[dict[str, Any]]]:
     if not isinstance(lineas, list) or not 0 < len(lineas) <= MAX_LINEAS:
         raise ArgumentosNoValidos("'lineas' debe ser una lista no vacia")
     for x in lineas:
-        x = _claves(x, "lineas[]", {"id", "idioma", "palabras"})
+        claves = {"id", "idioma", "palabras"}
+        if isinstance(x, dict) and "desde_ms" in x:
+            claves.add("desde_ms")
+        x = _claves(x, "lineas[]", claves)
+        desde = x.get("desde_ms", 0)
+        if type(desde) is not int or desde < 0:
+            raise ArgumentosNoValidos("'desde_ms' debe ser un entero positivo")
         _opcion(x["idioma"], "idioma", tuple(VOCES))
         p = x["palabras"]
         if (
@@ -131,9 +167,24 @@ def montar(
     db: np.ndarray,
     ids: list[list[list[int]]],
     ms_por_trama: int,
+    desde: list[int | None] | None = None,
 ) -> list[dict[str, Any]]:
     """De los símbolos por línea y palabra a los tiempos (pura; sin modelo)."""
-    camino = iter(viterbi(logp, [s for linea in ids for palabra in linea for s in palabra]))
+    objetivo: list[int] = []
+    inicios: list[int] = []
+    anclas: dict[int, tuple[int, int]] = {}
+    for linea, ms in zip(ids, desde or [None] * len(ids), strict=True):
+        simbolos = [s for palabra in linea for s in palabra]
+        if not simbolos:
+            continue
+        if ms is not None and ms // ms_por_trama < len(logp):
+            anclas[len(objetivo)] = (
+                (ms - MARGEN_ANCLA_MS) // ms_por_trama,
+                (ms + MARGEN_ANCLA_MS) // ms_por_trama,
+            )
+        inicios.append(len(objetivo))
+        objetivo += simbolos
+    camino = iter(viterbi(logp, objetivo, inicios=inicios, anclas=anclas))
     lineas: list[list[Palabra | None]] = []
     for linea in ids:
         palabras: list[Palabra | None] = []
@@ -202,7 +253,8 @@ def alinear_letra(args: dict[str, Any]) -> None:
     except (torch.OutOfMemoryError, MemoryError) as e:
         raise ErrorWorker("MEMORIA_INSUFICIENTE", "No hay memoria suficiente", True) from e
     protocolo.progreso("sincronizando", None)
-    r = montar(logp, nivel_db(audio), ids, MS_POR_TRAMA)
+    desde = [x.get("desde_ms") for x in lineas]
+    r = montar(logp, nivel_db(audio), ids, MS_POR_TRAMA, desde)
     protocolo.resultado(
         {
             "lineas": [{"id": x["id"], **y} for x, y in zip(lineas, r, strict=True)],

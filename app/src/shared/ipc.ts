@@ -1806,7 +1806,14 @@ export const sincronizarSchema = z.strictObject({
   cancionId: idCancionSchema,
   /** El texto va con la petición: el editor puede tener cambios sin guardar. */
   lineas: z
-    .array(z.strictObject({ id: z.string().min(1).max(200), texto: z.string().max(1000) }))
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(200),
+        texto: z.string().max(1000),
+        /** Inicio puesto a mano, en tiempo de audio. */
+        desde_ms: z.number().int().nonnegative().optional()
+      })
+    )
     .min(1)
     .max(2000)
 })

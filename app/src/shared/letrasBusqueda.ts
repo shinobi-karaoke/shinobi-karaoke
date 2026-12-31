@@ -143,6 +143,8 @@ export const tiempoElementoSchema = z.strictObject({
   alineacion: z.strictObject({ confianza: z.number().min(0).max(1) }).optional(),
   /** Quién fijó el fin (ADR 0024 §4); ausente = a mano. Main lo retira si `fin_ms` es null. */
   origen_fin: z.enum(ORIGENES_FIN).optional(),
+  /** El usuario movió el inicio (ADR 0047). Main lo retira si `inicio_ms` es null. */
+  origen_inicio: z.literal('manual').optional(),
   /** Instantánea de «dada por buena»; ausente = sin revisar. Main la retira si deja de coincidir. */
   revisada: revisadaSchema.extend({ texto: z.string().max(1000) }).optional(),
   /** Quién canta la línea (ADR 0029 §2): ausente = `c1`, que no se escribe. El editor envía siempre el reparto completo. */

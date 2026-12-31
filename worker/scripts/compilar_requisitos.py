@@ -242,8 +242,13 @@ def _solo_nuevo(cuerpo: str, completo: str) -> str:
     return "\n".join(salida) + "\n"
 
 
-def _generar(perfil: Perfil, uv: str, actual: str | None, actualizar: bool) -> str:
-    """Devuelve el contenido completo del archivo de requisitos del perfil."""
+def _generar(
+    perfil: Perfil, uv: str, actual: str | None, actualizar: bool, propias: str | None = None
+) -> str:
+    """Devuelve el contenido completo del archivo de requisitos del perfil.
+
+    `propias`: lista de voz ya guardada; conserva sus versiones además de las del perfil completo.
+    """
     with tempfile.TemporaryDirectory(prefix="requisitos-") as tmp:
         t = Path(tmp)
         proyecto = (RAIZ / "pyproject.toml").read_text(encoding="utf-8")
@@ -263,7 +268,8 @@ def _generar(perfil: Perfil, uv: str, actual: str | None, actualizar: bool) -> s
         salida = t / "salida.txt"
         if actual is not None and not actualizar:
             # uv reutiliza como preferencia lo que ya hay en el archivo de salida.
-            salida.write_text(_separar(actual), encoding="utf-8")
+            fijadas = [t for p, t in _bloques(_separar(propias or "")) if p]
+            salida.write_text("\n".join([_separar(actual), *fijadas]), encoding="utf-8")
         resultado = subprocess.run(
             [uv, *_argumentos(perfil, "salida.txt", actualizar)],
             cwd=t,
@@ -326,7 +332,8 @@ def main(argv: list[str] | None = None) -> int:
         if base := perfil.basico_de or perfil.voz_de:
             semilla = (DESTINO / f"{base}.txt").read_text(encoding="utf-8")
         try:
-            nuevo = _generar(perfil, uv, semilla, opciones.actualizar and base is None)
+            propias = actual if perfil.voz_de and not opciones.actualizar else None
+            nuevo = _generar(perfil, uv, semilla, opciones.actualizar and base is None, propias)
         except ErrorCompilacion as e:
             print(f"- {perfil.nombre}: ERROR\n{e}", file=sys.stderr)
             fallos += 1

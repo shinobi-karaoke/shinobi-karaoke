@@ -27,7 +27,8 @@ export const argsAlinearSchema = z.strictObject({
       z.strictObject({
         id: z.string().min(1).max(200),
         idioma: z.enum(IDIOMAS_VOZ),
-        palabras: z.array(z.string()).max(200)
+        palabras: z.array(z.string()).max(200),
+        desde_ms: z.number().int().nonnegative().optional()
       })
     )
     .min(1)
@@ -59,7 +60,9 @@ export type ResultadoTranscribir = z.infer<typeof resultadoTranscribirSchema>
 
 /** Líneas con texto, en su orden, cada una con su idioma. */
 export function peticionLineas(
-  lineas: readonly Pick<ElementoLetra, 'id' | 'tipo' | 'texto'>[],
+  lineas: readonly (Pick<ElementoLetra, 'id' | 'tipo' | 'texto'> & {
+    desde_ms?: number | undefined
+  })[],
   principal: IdiomaVoz,
   mezcla: boolean
 ): ArgsAlinear['lineas'] {
@@ -68,7 +71,25 @@ export function peticionLineas(
     .map((l) => ({
       id: l.id,
       idioma: mezcla ? idiomaDeLinea(l.texto, principal) : principal,
-      palabras: tokenizarLinea(l.texto)
+      palabras: tokenizarLinea(l.texto),
+      ...(l.desde_ms === undefined ? {} : { desde_ms: l.desde_ms })
+    }))
+}
+
+/** Inicio que la sincronía no puede mover: el que puso el usuario o el de una línea con palabras a mano. */
+const inicioAMano = (l: ElementoLetra): boolean =>
+  l.inicio_ms !== null && (l.origen_inicio === 'manual' || tienePalabrasManuales(l))
+
+/** Líneas que el editor manda a sincronizar, con los inicios puestos a mano en tiempo de audio. */
+export function lineasParaSincronizar(
+  letra: Letra
+): { id: string; texto: string; desde_ms?: number }[] {
+  return letra.lineas
+    .filter((l) => l.tipo === 'linea')
+    .map((l) => ({
+      id: l.id,
+      texto: l.texto,
+      ...(inicioAMano(l) ? { desde_ms: Math.max(0, l.inicio_ms! + letra.offset_ms) } : {})
     }))
 }
 
@@ -140,7 +161,9 @@ export function aplicarSincronia(
     }
     const segura = a.confianza >= PARAMETROS_DUDOSAS.confianzaMinima
     const inicio =
-      segura || el.inicio_ms === null ? Math.max(0, a.inicio_ms - offset) : el.inicio_ms
+      (segura && !inicioAMano(el)) || el.inicio_ms === null
+        ? Math.max(0, a.inicio_ms - offset)
+        : el.inicio_ms
     return {
       ...sinPalabras(el),
       inicio_ms: inicio,
@@ -221,7 +244,7 @@ function ordenarInicios(
 ): void {
   // Lo más fiable primero: lo hecho a mano, luego por confianza.
   const peso = (i: number): number =>
-    porId.has(lineas[i]!.id) && !tienePalabrasManuales(lineas[i]!)
+    porId.has(lineas[i]!.id) && !inicioAMano(lineas[i]!)
       ? (lineas[i]!.alineacion?.confianza ?? 0)
       : lineas[i]!.tipo === 'pausa'
         ? -1
