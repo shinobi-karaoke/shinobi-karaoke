@@ -5,6 +5,12 @@ import type { CodigoError, ModeloManifiesto } from '../../shared'
 import { escribirJsonAtomico, leerJson } from '../persistencia'
 import type { RegistroApp } from '../registro/registroApp'
 
+/** Lo que hace falta para descargar y verificar un modelo: de separación o de una función (ADR 0047). */
+export interface ModeloDescargable extends Omit<ModeloManifiesto, 'id' | 'licencia'> {
+  id: string
+  licencia: string
+}
+
 /** Error de la descarga de modelos con código estable (catálogo de `shared/errores`). */
 export class ErrorModelo extends Error {
   constructor(
@@ -43,7 +49,7 @@ interface ArchivoModelo {
 const SUFIJO_DESCARGA = '.descarga'
 const ARCHIVO_VERIFICADOS = 'verificados.json'
 
-const archivosDe = (m: ModeloManifiesto): ArchivoModelo[] => [
+const archivosDe = (m: ModeloDescargable): ArchivoModelo[] => [
   { archivo: m.archivo, urls: m.urls, bytes: m.bytes, sha256: m.sha256 },
   ...m.extra.map((e) => ({ archivo: e.archivo, urls: e.urls, bytes: e.bytes, sha256: e.sha256 }))
 ]
@@ -110,7 +116,7 @@ async function tamano(ruta: string): Promise<number | null> {
 }
 
 /** Mide cuántos bytes cuenta el progreso: principal + extras. */
-export const totalModelo = (m: ModeloManifiesto): number =>
+export const totalModelo = (m: ModeloDescargable): number =>
   archivosDe(m).reduce((a, f) => a + f.bytes, 0)
 
 interface RegistroVerificado {
@@ -169,7 +175,7 @@ async function verificarArchivo(
  * no recalcula si bytes y mtime no cambiaron; `completo: true` recalcula siempre.
  */
 export async function verificarModelo(
-  modelo: ModeloManifiesto,
+  modelo: ModeloDescargable,
   dirModelos: string,
   opciones: { completo?: boolean; señal?: AbortSignal } = {}
 ): Promise<boolean> {
@@ -197,7 +203,7 @@ export async function verificarModelo(
 
 /** Comprobación barata (sin SHA-256): ¿existen el modelo y sus extras con el tamaño esperado? */
 export async function modeloPresente(
-  modelo: ModeloManifiesto,
+  modelo: ModeloDescargable,
   dirModelos: string
 ): Promise<boolean> {
   for (const f of archivosDe(modelo)) {
@@ -212,7 +218,7 @@ export async function modeloPresente(
  * SHA-256. `false` = hay que (re)descargar, que verifica y actualiza el índice.
  */
 export async function modeloVerificado(
-  modelo: ModeloManifiesto,
+  modelo: ModeloDescargable,
   dirModelos: string
 ): Promise<boolean> {
   const verificados = await leerVerificados(dirModelos)
@@ -238,7 +244,7 @@ export async function modeloVerificado(
 }
 
 /** Borra el modelo (y sus extras) y sus entradas de `verificados.json`: checkpoint corrupto. */
-export async function borrarModelo(modelo: ModeloManifiesto, dirModelos: string): Promise<void> {
+export async function borrarModelo(modelo: ModeloDescargable, dirModelos: string): Promise<void> {
   const verificados = await leerVerificados(dirModelos)
   for (const f of archivosDe(modelo)) {
     await fsp.rm(join(dirModelos, f.archivo), { force: true })
@@ -251,7 +257,7 @@ export async function borrarModelo(modelo: ModeloManifiesto, dirModelos: string)
 
 /** Anota en `verificados.json` los archivos del modelo tal como están en disco (dobles de prueba). */
 export async function anotarVerificado(
-  modelo: ModeloManifiesto,
+  modelo: ModeloDescargable,
   dirModelos: string
 ): Promise<void> {
   const verificados = await leerVerificados(dirModelos)
@@ -287,7 +293,7 @@ export async function limpiarModelos(dirModelos: string): Promise<string[]> {
  * SHA-256 en streaming y progreso en bytes. Cancelar deja el `.descarga` para reanudar.
  */
 export async function descargarModelo(
-  modelo: ModeloManifiesto,
+  modelo: ModeloDescargable,
   opciones: OpcionesDescarga
 ): Promise<void> {
   const { dirModelos, señal } = opciones

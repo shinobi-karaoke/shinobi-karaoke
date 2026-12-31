@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { VIDEOS_SALA } from './sala'
+import { dispositivoAudioSchema, salidaEditorGuardadaSchema } from './salidaAudio'
 import { estiloPredeterminado, estiloSchema } from './estilo'
 import {
   AUDIOS_EXPORTACION,
@@ -31,6 +32,11 @@ const modeloSeparacion = z.enum(['calidad', 'rapido'])
 const instalacionSchema = z
   .object({
     estado: z.enum(['pendiente', 'en_curso', 'completa', 'dañada']).default('pendiente'),
+    /**
+     * Qué hay instalado (ADR 0047 §4): `basico` o también los componentes de IA. Las instalaciones
+     * anteriores no lo guardan y siempre fueron completas: por eso el valor por defecto es `ia`.
+     */
+    nivel: z.enum(['basico', 'ia']).default('ia'),
     reinstalar_componentes: z.boolean().default(false),
     fases: z
       .object({
@@ -145,11 +151,14 @@ export const reproductorSchema = z
       .catch(TRANSICION_S.defecto),
     /** Subrayar siempre lo ya cantado (ADR 0022 §5, 0.2.2); ausente o inválido = apagado. */
     subrayar_cantado: z.boolean().catch(false),
+    /** Salida de audio del karaoke (ADR 0048); `null` = predeterminada del sistema. */
+    salida: dispositivoAudioSchema.nullable().catch(null),
     secundaria: secundariaSchema
   })
   .prefault(() => ({
     transicion_s: TRANSICION_S.defecto,
     subrayar_cantado: false,
+    salida: null,
     secundaria: null
   }))
 export type ConfigReproductor = z.infer<typeof reproductorSchema>
@@ -219,7 +228,9 @@ const editorSchema = objetoTolerante({
   /** «Escuchar cada línea al llegar» de la revisión guiada (spec 06 · Feature 11). */
   revision_autoescucha: z.boolean().catch(true),
   /** «Juntar carriles» de la línea de tiempo, para todas las canciones (ADR 0029 §5, 0.2.3). */
-  carriles_juntos: z.boolean().catch(false)
+  carriles_juntos: z.boolean().catch(false),
+  /** Salida de audio del editor (ADR 0048). */
+  salida: salidaEditorGuardadaSchema
 })
 
 export const AGRUPACIONES_BIBLIOTECA = ['ninguno', 'artista', 'album', 'genero', 'fecha'] as const
@@ -277,6 +288,10 @@ const exportacionSchema = z.preprocess(
       carpeta: z.string().min(1).max(4096).nullable().catch(null),
       /** Casilla «Incluir la voz en los coros» (ADR 0030 §5, 0.2.3): marcada la primera vez; la escribe el renderer. */
       coros: z.boolean().catch(true),
+      /** Casilla «Usar la tarjeta gráfica» (ADR 0050); `null` = sin elegir. La escribe el renderer. */
+      graficos: z.boolean().nullable().catch(null),
+      /** Como `factor_corrector`, para los videos hechos con la tarjeta gráfica; `null` = aún ninguno. */
+      factor_graficos: z.number().finite().transform(acotarFactorCorrector).nullable().catch(null),
       factor_corrector: z
         .number()
         .finite()
@@ -338,6 +353,22 @@ const alineacionSchema = objetoTolerante({
   modelos_descargados: z.array(z.string().min(1).max(16)).max(32).catch([])
 })
 
+/** Funciones opcionales (ADR 0047); solo las cambia main. */
+const funcionesSchema = objetoTolerante({
+  /** Elegidas en la configuración inicial; `null` si la instalación es anterior a esa pantalla. */
+  elegidas: z
+    .array(z.enum(['separar', 'sincronizar', 'transcribir']))
+    .nullable()
+    .catch(null),
+  /** Modelos descargados y verificados, aparte del de separación. */
+  modelos: z.array(z.enum(['separar', 'sincronizar', 'transcribir'])).catch([])
+})
+
+/** Última versión cuyas novedades se enseñaron (docs/ux/14). */
+const novedadesSchema = objetoTolerante({
+  vista: z.string().max(40).nullable().catch(null)
+})
+
 export const configSchema = z.object({
   esquema: z.literal(VERSION_ESQUEMA_CONFIG).default(VERSION_ESQUEMA_CONFIG),
   instalacion: instalacionSchema,
@@ -347,6 +378,7 @@ export const configSchema = z.object({
   biblioteca: bibliotecaSchema,
   sala: salaSchema,
   musica: musicaSchema,
+  novedades: novedadesSchema,
   exportacion: exportacionSchema,
   aviso_youtube_aceptado: z.iso.datetime().nullable().default(null),
   /** Aviso legal propio de las listas de YouTube (ADR 0026 §3, 0.2.2). */
@@ -355,6 +387,7 @@ export const configSchema = z.object({
   preparacion: preparacionSchema,
   copias: copiasSchema,
   alineacion: alineacionSchema,
+  funciones: funcionesSchema,
   ultima_comprobacion_ytdlp: z.iso.datetime().nullable().default(null),
   estilo_predeterminado: estiloSchema.default(() => estiloPredeterminado())
 })

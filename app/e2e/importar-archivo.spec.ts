@@ -234,13 +234,14 @@ test.describe('importar un archivo local', () => {
       // La lista se cierra sola cuando lo escrito coincide exactamente con la única opción (spec 03).
       await v.getByLabel('Álbum').focus()
       await v.keyboard.press('ArrowDown')
-      await expect(v.getByRole('option')).toHaveCount(0)
+      // `[role=option]` y no `getByRole`: el selector de idioma del formulario también tiene opciones.
+      await expect(v.locator('[role="option"]')).toHaveCount(0)
       // Al escribir una parte, la lista vuelve a ofrecer el valor.
       await v.getByLabel('Álbum').fill('Quer')
       await expect(v.getByRole('option', { name: 'Querido…, 1 canción' })).toBeVisible()
       // Esc cierra la lista sin salir de la vista.
       await v.keyboard.press('Escape')
-      await expect(v.getByRole('option')).toHaveCount(0)
+      await expect(v.locator('[role="option"]')).toHaveCount(0)
       await expect(v.getByRole('heading', { name: 'Revisa los datos de la canción' })).toBeVisible()
     } finally {
       await cerrar(app2)

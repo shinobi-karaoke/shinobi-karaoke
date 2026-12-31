@@ -98,7 +98,9 @@ describe('política de navegación', () => {
 })
 
 describe('permisos', () => {
-  it('solo portapapeles desde el origen del renderer', () => {
+  it('solo portapapeles y elegir la salida de audio, desde el origen del renderer', () => {
+    expect(permisoConcedido('speaker-selection', ORIGEN, ORIGEN)).toBe(true)
+    expect(permisoConcedido('speaker-selection', 'https://example.com', ORIGEN)).toBe(false)
     expect(permisoConcedido('fullscreen', ORIGEN + '/', ORIGEN)).toBe(false)
     expect(permisoConcedido('clipboard-sanitized-write', ORIGEN, ORIGEN)).toBe(true)
     expect(permisoConcedido('media', ORIGEN, ORIGEN)).toBe(false)

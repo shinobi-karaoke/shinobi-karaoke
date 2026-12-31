@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+import { tokenizarLinea } from './apoyo'
+import { ESPERAS_HUECO } from './espera'
+import { SECCIONES } from './secciones'
 import {
   MAX_CANTANTES,
   NOMBRE_MAX,
@@ -16,6 +19,31 @@ export const palabraSchema = z.object({
   inicio_ms: tiempoMs,
   fin_ms: tiempoMs
 })
+
+/** Palabras `[desde, hasta)` de una línea que canta el coro (ADR 0049). */
+export const palabrasCoroSchema = z
+  .array(z.tuple([z.number().int().min(0).max(1000), z.number().int().min(1).max(1000)]))
+  .min(1)
+  .max(100)
+
+/** Tramo cantado que la letra no trae, en tiempo de audio, con lo que la app oyó ahí (ADR 0049). */
+export const propuestaVozSchema = z.object({
+  texto: z.string().min(1).max(500),
+  inicio_ms: tiempoMs,
+  fin_ms: tiempoMs,
+  confianza: z.number().min(0).max(1),
+  /** Tiempo de cada palabra; `null` si no suena. */
+  palabras: z.array(z.object({ inicio_ms: tiempoMs, fin_ms: tiempoMs }).nullable()).max(200)
+})
+export type PropuestaVoz = z.infer<typeof propuestaVozSchema>
+export const huecoVozSchema = z.object({
+  desde_ms: tiempoMs,
+  hasta_ms: tiempoMs,
+  /** Ausente: aún no se ha escrito. Vacío: se escuchó y no se entendió nada. */
+  propuestas: z.array(propuestaVozSchema).max(100).optional()
+})
+export type HuecoVoz = z.infer<typeof huecoVozSchema>
+export const huecosVozSchema = z.array(huecoVozSchema).max(500)
 
 export const ORIGENES_FIN = ['letra', 'silencios', 'preparacion', 'alineacion'] as const
 export type OrigenFin = (typeof ORIGENES_FIN)[number]
@@ -44,6 +72,8 @@ export const elementoLetraSchema = z.object({
    * Lectura tolerante: un valor fuera del catálogo se lee como ausente.
    */
   origen_fin: z.enum(ORIGENES_FIN).optional().catch(undefined),
+  /** `"manual"`: el usuario movió el inicio; sincronizar con la voz lo respeta. Ausente = no consta. */
+  origen_inicio: z.literal('manual').optional().catch(undefined),
   /** Instantánea de lo que había al dar la línea por buena (ADR 0024 §4); main la retira si deja de coincidir. */
   revisada: revisadaSchema.optional().catch(undefined),
   /** Confianza de la alineación forzada (ADR 0028 §3.3); main la retira si cambian los tiempos o el texto. */
@@ -56,7 +86,13 @@ export const elementoLetraSchema = z.object({
    * Lectura tolerante por campo; que el cantante exista o que `todos` tenga 2 o más cantantes lo
    * resuelve `parteDe(linea, letra)`.
    */
-  parte: z.enum(PARTES_ESCRITAS).optional().catch(undefined)
+  parte: z.enum(PARTES_ESCRITAS).optional().catch(undefined),
+  /** Comodín propio del silencio anterior a la línea; ausente = el de la canción. */
+  espera: z.enum(ESPERAS_HUECO).optional().catch(undefined),
+  /** Palabras que canta el coro dentro de la línea (ADR 0049); sin sentido en una línea entera de coro. */
+  palabras_coro: palabrasCoroSchema.optional().catch(undefined),
+  /** Aquí empieza una parte de la canción (propuesta 052); dura hasta la siguiente marca. */
+  seccion: z.enum(SECCIONES).optional().catch(undefined)
 })
 
 export type Palabra = z.infer<typeof palabraSchema>
@@ -247,13 +283,7 @@ function cap(texto: string): string {
 /** Duración mínima de una palabra hecha a mano. */
 export const DURACION_MINIMA_PALABRA_MS = 20
 
-/** Palabras de una línea: fragmentos separados por espacios (la puntuación va con su palabra). */
-export function tokenizarLinea(texto: string): string[] {
-  return texto
-    .trim()
-    .split(/\s+/)
-    .filter((t) => t !== '')
-}
+export { tokenizarLinea }
 
 type LineaConPalabras = Pick<ElementoLetra, 'texto' | 'inicio_ms' | 'palabras'>
 
@@ -405,7 +435,9 @@ export const letraSchema = z
     /** Idioma de la letra (ADR 0028 §3.3): `es`, `en`… */
     idioma: z.string().min(2).max(16).optional().catch(undefined),
     /** Reparto entre cantantes y coro (ADR 0029 §1); ausente = un solo cantante, sin coros y nivel por defecto. */
-    partes: partesSchema.optional().catch(undefined)
+    partes: partesSchema.optional().catch(undefined),
+    /** Voz que la letra no trae (ADR 0049): la deja la sincronía y la vacía el usuario en el editor. */
+    voz_sin_letra: huecosVozSchema.optional().catch(undefined)
   })
   .superRefine((letra, ctx) => {
     for (const mensaje of validarInvariantesLetra(letra.lineas, letra)) {

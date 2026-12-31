@@ -16,6 +16,7 @@ import { ControlSegmentado, type OpcionSegmentada } from '../../componentes/Cont
 import {
   buscarPerfil,
   formatoSoportado,
+  graficosDe,
   perfilSoportado,
   proporcionDeOpciones,
   proporcionSoportada,
@@ -24,7 +25,14 @@ import {
   type OpcionesExportacion
 } from './modelo'
 import { SelectorResolucion, type OpcionResolucion } from './SelectorResolucion'
-import { AYUDA_FORMATO, EXP, NOMBRES_AUDIO, NOMBRES_PROPORCION, PISTA_FORMATO } from './textos'
+import {
+  AYUDA_FORMATO,
+  EXP,
+  NOMBRES_AUDIO,
+  NOMBRES_PROPORCION,
+  PISTA_FORMATO,
+  textoSinGraficos
+} from './textos'
 import type { AnunciosFormulario } from './useFormulario'
 import estilos from './exportacion.module.css'
 
@@ -54,6 +62,7 @@ export interface PropsOpcionesVideo {
   alCambiarResolucion(r: Resolucion): void
   alCambiarFps(f: Fps): void
   alCambiarFormato(f: FormatoId): void
+  alCambiarGraficos(marcada: boolean): void
 }
 
 /**
@@ -65,6 +74,7 @@ export function OpcionesVideo(p: PropsOpcionesVideo) {
   const idPista = useId()
   const idCoros = useId()
   const idAyuda = useId()
+  const idGraficos = useId()
   const botonAyuda = useRef<HTMLButtonElement>(null)
   const popover = useRef<HTMLDivElement>(null)
   const [ayudaAbierta, setAyudaAbierta] = useState(false)
@@ -75,6 +85,7 @@ export function OpcionesVideo(p: PropsOpcionesVideo) {
   }, [ayudaAbierta])
 
   const { formato, ancho, alto, fps, audio } = opciones
+  const graficos = graficosDe(perfiles, opciones)
   const motivoPerfil = (a: number, h: number, f: number) => {
     const perfil = buscarPerfil(perfiles, formato, a, h, f)
     return EXP.perfilNoSoportado(a, h, f, formato, perfil?.motivo ?? 'no_comprobado')
@@ -232,6 +243,23 @@ export function OpcionesVideo(p: PropsOpcionesVideo) {
         <p id={idPista} className={`t-pequeno ${estilos.pista}`}>
           {PISTA_FORMATO[formato]}
         </p>
+        {graficos && (
+          <>
+            <label className={estilos.casilla}>
+              <input
+                type="checkbox"
+                checked={graficos.marcada}
+                disabled={graficos.motivo !== null}
+                aria-describedby={idGraficos}
+                onChange={(e) => p.alCambiarGraficos(e.target.checked)}
+              />
+              {EXP.graficos}
+            </label>
+            <p id={idGraficos} className={`t-pequeno ${estilos.pista}`}>
+              {graficos.motivo ? textoSinGraficos(graficos.motivo, formato) : EXP.graficosAyuda}
+            </p>
+          </>
+        )}
       </div>
     </>
   )

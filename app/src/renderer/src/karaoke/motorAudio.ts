@@ -1,7 +1,9 @@
 import type { PuntoEnvolvente } from '@shared/coros'
+import type { Sumidero } from '@shared/salidaAudio'
 import { gananciaLineal, urlPista, type Pista } from './pistas'
 import { estirarEnWorker } from './estiramientoCliente'
 import { mezclarCorosEnWorker } from './mezclaCorosCliente'
+import { SalidaMotor } from './salidaMotor'
 import { ctxOidoEn, msBucleEn, msCancionEn, type Anclaje, type IntervaloBucle } from './reloj'
 
 export interface OpcionesMotor {
@@ -52,6 +54,8 @@ export interface EstadoMotor {
   corosError?: boolean
   /** Existe la pista «instrumental con coros» para los coros de ahora. */
   corosListos?: boolean
+  /** La salida elegida no se pudo usar: está en silencio (ADR 0048). */
+  salidaFallida?: boolean
 }
 
 /** Tramo de la pista estirado, con el tono conservado, para una velocidad. */
@@ -133,6 +137,10 @@ function configurarBucle(
 export class MotorAudio {
   private contexto: AudioContext | null = null
   private ganancia: GainNode | null = null
+  /** Si la elegida falla, silencio: el editor no debe sonar por donde nadie lo pidió. */
+  private readonly salida = new SalidaMotor(null, (salidaFallida) => {
+    if ((this.actual.salidaFallida ?? false) !== salidaFallida) this.publicar({ salidaFallida })
+  })
   private readonly buffers = new Map<Pista, AudioBuffer>()
   private readonly oyentes = new Set<(e: EstadoMotor) => void>()
   private readonly maxBuffers: number
@@ -200,7 +208,13 @@ export class MotorAudio {
     ganancia.connect(contexto.destination)
     this.ganancia = ganancia
     this.contexto = contexto
+    this.salida.conectar(contexto)
     return contexto
+  }
+
+  /** Salida de audio; con `null` todo sigue igual, sin sonido. */
+  fijarSalida(sumidero: Sumidero): void {
+    if (!this.destruido) this.salida.fijar(sumidero)
   }
 
   async usarPista(pista: Pista): Promise<void> {
@@ -288,6 +302,9 @@ export class MotorAudio {
     }
     const contexto = this.contexto
     if (!contexto || this.actual.duracionMs === null) return
+    const cambio = this.salida.pendiente()
+    if (cambio) await cambio
+    if (solicitud !== this.solicitudReproduccion) return
     try {
       if (contexto.state !== 'running') await contexto.resume()
     } catch {

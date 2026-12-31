@@ -11,6 +11,7 @@ describe('configSchema (lectura tolerante)', () => {
       esquema: 1,
       instalacion: {
         estado: 'pendiente',
+        nivel: 'ia',
         reinstalar_componentes: false,
         fases: { motor: 'pendiente', componentes: 'pendiente', modelo: 'pendiente' },
         perfil_hardware: null,
@@ -20,6 +21,8 @@ describe('configSchema (lectura tolerante)', () => {
         version_manifiesto: null,
         hardware: { gpu: null, vram_mb: null }
       },
+      novedades: { vista: null },
+      funciones: { elegidas: null, modelos: [] },
       separacion: {
         modo: 'calidad',
         rapido_aceptado: null,
@@ -34,6 +37,7 @@ describe('configSchema (lectura tolerante)', () => {
         voz_guia_silenciada: true,
         transicion_s: 4,
         subrayar_cantado: false,
+        salida: null,
         secundaria: null
       },
       editor: {
@@ -45,7 +49,8 @@ describe('configSchema (lectura tolerante)', () => {
         },
         omitir_aviso_letra_lista: false,
         revision_autoescucha: true,
-        carriles_juntos: false
+        carriles_juntos: false,
+        salida: { tipo: 'karaoke', id: null, etiqueta: null }
       },
       biblioteca: { agrupar: 'ninguno', ancho_cola: null },
       sala: { youtube: true, videos: 'reproducir' },
@@ -64,6 +69,8 @@ describe('configSchema (lectura tolerante)', () => {
         fps: 30,
         carpeta: null,
         coros: true,
+        graficos: null,
+        factor_graficos: null,
         factor_corrector: 1
       },
       aviso_youtube_aceptado: null,
@@ -105,6 +112,7 @@ describe('configSchema (lectura tolerante)', () => {
       voz_guia_silenciada: true,
       transicion_s: 4,
       subrayar_cantado: false,
+      salida: null,
       secundaria: null
     })
   })
@@ -134,6 +142,7 @@ describe('configSchema (lectura tolerante)', () => {
         voz_guia_silenciada: true,
         transicion_s: 4,
         subrayar_cantado: false,
+        salida: null,
         secundaria: null
       },
       aviso_youtube_aceptado: '2026-11-03T10:00:00Z',
@@ -163,6 +172,8 @@ describe('configSchema (lectura tolerante)', () => {
     expect(ok({ editor: { carriles_juntos: true } })).toBe(true)
     expect(ok({ exportacion: { coros: false } })).toBe(true)
     expect(ok({ exportacion: { coros: 'no' } })).toBe(false)
+    expect(ok({ exportacion: { graficos: true } })).toBe(true)
+    expect(ok({ exportacion: { factor_graficos: 1 } })).toBe(false)
     expect(ok({ exportacion: { carpeta: '/x' } })).toBe(false)
   })
   it('el renderer ya no puede escribir estilo_predeterminado (0170)', () => {

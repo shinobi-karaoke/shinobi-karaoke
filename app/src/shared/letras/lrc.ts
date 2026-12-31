@@ -5,6 +5,7 @@ import {
   type Letra,
   type Palabra
 } from '../letra'
+import { textoConApoyo } from '../apoyo'
 import { textoEnPantalla } from '../reparto'
 import { gruposParaLrc } from '../solapes'
 import { comprobarTamanoTexto, limpiarTexto, normalizarLetra, type GeneradorId } from './normalizar'
@@ -259,9 +260,9 @@ export function exportarLrc(
   const grupos = gruposParaLrc(letra, opciones.duracionMs)
   lineas.forEach((e, i) => {
     if (e.tipo !== 'linea' || e.inicio_ms === null) return
-    // Sin partes; el coro va entre paréntesis (sin duplicarlos) para que al importar se reconozca (ADR 0029 §2).
+    // Sin partes; el coro va entre paréntesis (sin duplicarlos) para que al importar se reconozca (ADR 0029 §2 y 0049).
     const { texto, parentesis } = textoEnPantalla(e)
-    salida.push(`${marca(e.inicio_ms)}${parentesis ? `(${texto})` : texto}`)
+    salida.push(`${marca(e.inicio_ms)}${parentesis ? `(${texto})` : textoConApoyo(e)}`)
     const grupo = grupos.get(e.id)
     if (grupo && grupo.finMs < 0) return
     const fin = grupo ? grupo.finMs : finEfectivo(letra, e.id, opciones.duracionMs)

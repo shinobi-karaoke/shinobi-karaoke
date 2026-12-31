@@ -30,7 +30,8 @@ def test_cabecera_termina_en_linea_en_blanco_y_se_puede_separar():
 
 
 def test_perfiles_cubren_las_seis_combinaciones_y_torch_es_exacto():
-    assert {p.nombre for p in cr.PERFILES} == {
+    completos = [p for p in cr.PERFILES if not p.basico_de and not p.voz_de]
+    assert {p.nombre for p in completos} == {
         "darwin-arm64-mps",
         "darwin-x64-cpu",
         "win32-x64-cpu",
@@ -38,8 +39,58 @@ def test_perfiles_cubren_las_seis_combinaciones_y_torch_es_exacto():
         "linux-x64-cpu",
         "linux-x64-cuda",
     }
-    for p in cr.PERFILES:
+    for p in completos:
         assert p.no_soportado or p.torch.startswith("torch==")
+
+
+def _fijados(nombre: str) -> dict[str, tuple[str, frozenset[str]]]:
+    """Versión y huellas de cada paquete de un archivo de requisitos."""
+    paquetes: dict[str, tuple[str, set[str]]] = {}
+    actual = ""
+    for linea in (cr.DESTINO / f"{nombre}.txt").read_text(encoding="utf-8").splitlines():
+        if linea and linea[0].isalnum() and "==" in linea:
+            actual, version = linea.split(" ")[0].split("==")
+            paquetes[actual] = (version, set())
+        elif "--hash=" in linea:
+            paquetes[actual][1].add(linea.split("--hash=")[1].split(" ")[0])
+    return {k: (v, frozenset(h)) for k, (v, h) in paquetes.items()}
+
+
+def test_el_motor_basico_es_un_subconjunto_exacto_de_cada_perfil_completo():
+    # Añadir los componentes de IA no puede cambiar nada de lo que ya está en uso (ADR 0047 §2).
+    basicos = [p for p in cr.PERFILES if p.basico_de]
+    assert len(basicos) == 3
+    for b in basicos:
+        plataforma = b.nombre.removesuffix("-basico")
+        fijados = _fijados(b.nombre)
+        assert {"av", "yt-dlp", "deno", "numpy", "soundfile"} <= fijados.keys()
+        assert not {"torch", "onnxruntime", "audio-separator"} & fijados.keys()
+        completos = [
+            p
+            for p in cr.PERFILES
+            if not p.basico_de
+            and not p.voz_de
+            and not p.no_soportado
+            and p.nombre.startswith(plataforma)
+        ]
+        assert completos
+        for c in completos:
+            completo = _fijados(c.nombre)
+            for paquete, datos in fijados.items():
+                assert completo.get(paquete) == datos, (b.nombre, c.nombre, paquete)
+
+
+def test_la_voz_solo_anade_paquetes_nuevos_a_cada_perfil():
+    voces = [p for p in cr.PERFILES if p.voz_de]
+    assert len(voces) == 3
+    for v in voces:
+        nuevos = _fijados(v.nombre).keys()
+        assert {"espeakng-loader", "faster-whisper", "ctranslate2", "tokenizers"} <= nuevos
+        plataforma = v.nombre.removesuffix("-voz")
+        for p in cr.PERFILES:
+            if p.voz_de or p.no_soportado or not p.nombre.startswith(plataforma):
+                continue
+            assert not nuevos & _fijados(p.nombre).keys(), (v.nombre, p.nombre)
 
 
 def test_los_archivos_versionados_llevan_la_cabecera_del_script():

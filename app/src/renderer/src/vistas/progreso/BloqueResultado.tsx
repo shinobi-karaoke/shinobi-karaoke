@@ -3,7 +3,7 @@ import { Check, Info, TriangleAlert, type LucideIcon } from 'lucide-react'
 import type { Preparacion } from '@shared/cancion'
 import { Boton } from '../../componentes/Boton'
 import { Icono } from '../../componentes/Icono'
-import { motivoElige } from '../letra/preparacion'
+import { motivoElige, textoComoSeEligio } from '../letra/preparacion'
 import { K } from '../editor/comprobar/textos'
 import type { ResultadoPrep } from './preparacion'
 import { PREP } from './textosPreparacion'
@@ -63,9 +63,15 @@ export function BloqueResultado({
       lineas = [
         registro?.eleccion?.por === 'usuario'
           ? PREP.r1.letraUsuario
-          : registro?.eleccion?.sin_comprobar
-            ? PREP.r1.letraSinComprobar
-            : PREP.r1.letraApp,
+          : (textoComoSeEligio(
+              {
+                metodo: registro?.eleccion?.metodo,
+                local: registro?.eleccion?.lrclib_id === null,
+                sinComprobar: registro?.eleccion?.sin_comprobar
+              },
+              true
+            ) ??
+            (registro?.eleccion?.sin_comprobar ? PREP.r1.letraSinComprobar : PREP.r1.letraApp)),
         ...(desfaseCorregidoMs && !registro?.eleccion?.sin_comprobar
           ? [K.desfase.corregido(desfaseCorregidoMs)]
           : []),

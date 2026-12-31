@@ -220,7 +220,7 @@ describe('calcularPosicionMenu', () => {
       maxHeight: undefined
     })
   })
-  it('más alto que la ventana: usa el lado con más espacio y limita la altura', () => {
+  it('más alto que la ventana: usa todo su alto y se desplaza por dentro', () => {
     const p = calcularPosicionMenu(
       disp,
       { width: 192, height: 700 },
@@ -228,9 +228,8 @@ describe('calcularPosicionMenu', () => {
       8,
       4
     )
-    expect(p.maxHeight).toBeDefined()
-    expect(p.top + p.maxHeight!).toBeLessThanOrEqual(640 - 8)
-    expect(p.top).toBeGreaterThanOrEqual(8)
+    expect(p.top).toBe(8)
+    expect(p.maxHeight).toBe(640 - 16)
   })
   it('abajo cuando cabe', () => {
     expect(calcularPosicionMenu(disp, menu, { width: 1000, height: 800 }, 8, 4)).toEqual({

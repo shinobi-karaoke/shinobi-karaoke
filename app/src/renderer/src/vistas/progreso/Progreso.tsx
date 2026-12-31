@@ -233,7 +233,7 @@ const mensajeToast = (err: unknown): { codigo: string; mensaje: string } => {
 /** Vista 04: subpasos de la fuente (descarga y preparación) y de la separación (Fase 3). */
 export function Progreso({ id }: { id: string }) {
   const { ir } = useNavegacion()
-  const bloqueo = useAccionBloqueable()
+  const bloqueo = useAccionBloqueable(id)
   const vivos = useTrabajosVivos()
   const datos = useDatos(id)
   const raiz = useRef<HTMLElement>(null)

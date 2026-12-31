@@ -2,10 +2,12 @@ import { useId, useState } from 'react'
 import { ChevronDown, ChevronRight, TriangleAlert } from 'lucide-react'
 import { finEfectivo } from '@shared/letra'
 import { contador, numeroDeLinea } from '@shared/letras/tiempos'
+import type { Sensibilidad } from '@shared/silencios'
 import { solapadas } from '@shared/solapes'
 import { P } from '../partes'
 import { Boton } from '../../../componentes/Boton'
 import { Dialogo } from '../../../componentes/Dialogo'
+import { ControlSegmentado } from '../../../componentes/ControlSegmentado'
 import { Icono } from '../../../componentes/Icono'
 import estilos from './silencios.module.css'
 import { S } from './textos'
@@ -21,6 +23,7 @@ interface Props {
   duracionMs: number
   mac: boolean
   ocupado?: boolean
+  alElegir(sensibilidad: Sensibilidad): void
   alConfirmar(): void
   alCancelar(): void
 }
@@ -30,12 +33,14 @@ export function DialogoAjustarSilencios({
   duracionMs,
   mac,
   ocupado,
+  alElegir,
   alConfirmar,
   alCancelar
 }: Props) {
-  const { propuesta, letraAntes, espera, obsoleto } = abierta
+  const { propuesta, propuestas, sensibilidad, letraAntes, espera, obsoleto } = abierta
   const [verLineas, setVerLineas] = useState(false)
   const idLista = useId()
+  const idAyuda = useId()
   const total = contador(letraAntes).total
   const solapaExcluidas = solapadas(letraAntes, duracionMs).size
   const activa = propuesta.espera !== null
@@ -56,6 +61,7 @@ export function DialogoAjustarSilencios({
             variante="primario"
             data-confirmar-silencios
             aria-busy={ocupado || undefined}
+            disabled={propuesta.lineasCambiadas === 0}
             onClick={alConfirmar}
           >
             {S.aplicar}
@@ -69,6 +75,23 @@ export function DialogoAjustarSilencios({
         </p>
       )}
       <p>{S.dialogo.explicacion}</p>
+      <div className={estilos.sensibilidad}>
+        <span aria-hidden="true">{S.sensibilidad.titulo}</span>
+        <ControlSegmentado
+          etiqueta={S.sensibilidad.titulo}
+          describedBy={idAyuda}
+          valor={sensibilidad}
+          onCambio={alElegir}
+          opciones={(['baja', 'normal', 'alta'] as const).map((valor) => ({
+            valor,
+            etiqueta: `${S.sensibilidad.opciones[valor]} (${propuestas[valor].lineasCambiadas})`,
+            nombre: `${S.sensibilidad.opciones[valor]}: ${S.lineas(propuestas[valor].lineasCambiadas, total)}`
+          }))}
+        />
+      </div>
+      <p id={idAyuda} className={estilos.nota}>
+        {S.sensibilidad.ayuda[sensibilidad]}
+      </p>
       <ul className={estilos.recuentos}>
         <li>{S.lineas(propuesta.lineasCambiadas, total)}</li>
         {solapaExcluidas > 0 && <li>{P.solapaExcluidas(solapaExcluidas)}</li>}

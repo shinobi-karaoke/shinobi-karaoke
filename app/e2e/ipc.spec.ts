@@ -57,7 +57,6 @@ test('window.shinobi.biblioteca.listar() devuelve la semilla y el renderer no ve
       'alCambiarSesion',
       'alCambiarTemas',
       'alPosicionSesion',
-      'alineacion',
       'almacenamiento',
       'app',
       'avisos',
@@ -68,6 +67,7 @@ test('window.shinobi.biblioteca.listar() devuelve la semilla y el renderer no ve
       'exportacion',
       'fondos',
       'fuente',
+      'funciones',
       'historial',
       'letras',
       'listas',
@@ -82,7 +82,8 @@ test('window.shinobi.biblioteca.listar() devuelve la semilla y el renderer no ve
       'sistema',
       'temas',
       'trabajos',
-      'ventana'
+      'ventana',
+      'voz'
     ])
     expect(r.clavesPicos).toEqual(['leer', 'solicitar'])
     expect([r.ipcRenderer, r.require, r.process]).toEqual(['undefined', 'undefined', 'undefined'])

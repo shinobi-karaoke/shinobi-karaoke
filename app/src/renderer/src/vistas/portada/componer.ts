@@ -95,7 +95,7 @@ const hex = (c: Rgb): string =>
   `#${c.map((n) => Math.round(n).toString(16).padStart(2, '0')).join('')}`
 const distancia = (a: Rgb, b: Rgb): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 
-function aHsl(c: Rgb): Rgb {
+export function aHsl(c: Rgb): Rgb {
   const [r, g, b] = c.map((n) => n / 255) as Rgb
   const max = Math.max(r, g, b)
   const min = Math.min(r, g, b)
@@ -106,7 +106,7 @@ function aHsl(c: Rgb): Rgb {
   return [h * 60, d / (1 - Math.abs(2 * l - 1)), l]
 }
 
-function deHsl(h: number, s: number, l: number): Rgb {
+export function deHsl(h: number, s: number, l: number): Rgb {
   const f = (n: number): number => {
     const k = (n + h / 30) % 12
     return 255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))

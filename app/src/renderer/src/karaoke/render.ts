@@ -1,4 +1,12 @@
-import { CUENTA_MS, ESPERA_LEGADA, UMBRAL_PRIMERA_ENTRADA_MS, type Espera } from '@shared/espera'
+import {
+  CUENTA_MS,
+  ESPERA_LEGADA,
+  SILENCIO_SIN_LETRA_MS,
+  UMBRAL_PRIMERA_ENTRADA_MS,
+  esperaDelHueco,
+  type Espera,
+  type EsperaHueco
+} from '@shared/espera'
 import {
   APARICION_BLOQUE_MS,
   ANTICIPO_CAMBIO_MS,
@@ -102,6 +110,8 @@ export interface FotogramaLetra {
    * 0,35 en espera (ADR 0029 §4 bis, propuesta 040). Ausente fuera de las zonas.
    */
   opacidadZona?: number
+  /** 0–1: la letra se desvanece durante un silencio muy largo. Ausente = 1. */
+  visibilidad?: number
 }
 
 export type ContextoRender = {
@@ -212,11 +222,13 @@ function construirIndice(
   })
   const nominal = reducido ? 0 : DURACION_CAMBIO_MS[pantalla.transicion]
   const corriente = pantalla.transicion === 'corriente' && !reducido
-  const conIndicadores = espera.puntos || espera.barra || espera.cuenta
   /** Con la cuenta en el centro, la línea no puede llegar antes de tiempo. */
   const esperada = (i: number) =>
-    conIndicadores &&
-    (i === 0 ? espera.primera_entrada : lineas[i]!.inicio_ms - fines[i - 1]! >= espera.umbral_ms)
+    esperaDelHueco(
+      espera,
+      lineas[i]!.espera,
+      i === 0 ? null : lineas[i]!.inicio_ms - fines[i - 1]!
+    ) !== null
   const entrada = (i: number, libre: number): number => {
     const { inicio_ms } = lineas[i]!
     if (nominal === 0 || esperada(i)) return inicio_ms
@@ -374,17 +386,34 @@ function dibujar(
   }
 }
 
-function esperaEn(
+/** La letra vuelve con tiempo para leerla antes de cantar. */
+const REGRESO_LETRA_MS = 4000
+
+/** Cuánto se ve la letra en un hueco con indicador: en uno muy largo se va y vuelve antes de la entrada. */
+function visibilidadEnHueco(
   cfg: Espera,
+  t: number,
+  { origenMs, destinoMs, primera }: EsperaFotograma,
+  fundidoMs: number
+): number {
+  if (primera || cfg.ocultar_letra === false || destinoMs - origenMs < SILENCIO_SIN_LETRA_MS)
+    return 1
+  const rampa = (desde: number) =>
+    fundidoMs === 0 ? (t >= desde ? 1 : 0) : Math.max(0, Math.min(1, (t - desde) / fundidoMs))
+  return Math.max(1 - rampa(origenMs + RETIRADA_MS), rampa(destinoMs - REGRESO_LETRA_MS))
+}
+
+function esperaEn(
+  cancion: Espera,
+  propia: EsperaHueco | undefined,
   t: number,
   previaFin: number | null,
   destino: number
 ): EsperaFotograma | null {
-  if (!cfg.puntos && !cfg.barra && !cfg.cuenta) return null
   const primera = previaFin === null
-  if (primera && !cfg.primera_entrada) return null
+  const cfg = esperaDelHueco(cancion, propia, primera ? null : destino - previaFin)
+  if (!cfg) return null
   const origen = primera ? destino - UMBRAL_PRIMERA_ENTRADA_MS : previaFin
-  if (!primera && destino - origen < cfg.umbral_ms) return null
   const restante = destino - t
   const cuentaActiva = restante <= CUENTA_MS
   const digito = Math.ceil(restante / 1000) as 1 | 2 | 3
@@ -628,8 +657,19 @@ export function fotogramaEn(
   const finHueco = previa ? indice.finesMax[previaPos]! : -Infinity
   const espera =
     !actual && t >= finHueco && sigLinea
-      ? esperaEn(ctx.espera ?? ESPERA_LEGADA, t, previa ? finHueco : null, sigLinea.inicio_ms)
+      ? esperaEn(
+          ctx.espera ?? ESPERA_LEGADA,
+          sigLinea.espera,
+          t,
+          previa ? finHueco : null,
+          sigLinea.inicio_ms
+        )
       : null
+  const visibilidad = espera
+    ? visibilidadEnHueco(ctx.espera ?? ESPERA_LEGADA, t, espera, indice.retiradaMs)
+    : 1
+  // En zonas, el silencio que cuenta es el de la canción entera: lo aplica `fotogramasDeZonas`.
+  if (visibilidad < 1 && !subida) for (const linea of salida) linea.retirada *= visibilidad
   const aparicion =
     indice.aparicionMs === 0
       ? 1
@@ -662,7 +702,8 @@ export function fotogramaEn(
       : null,
     siguiente: sigLinea ? dibujar(sigLinea, 0, () => 0) : null,
     claveLineas: salida.map((l) => l.id).join(','),
-    ...(subida && { opacidadZona: niveles!.zona })
+    ...(subida && { opacidadZona: niveles!.zona }),
+    ...(visibilidad < 1 && { visibilidad })
   }
 }
 

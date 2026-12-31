@@ -200,18 +200,17 @@ const api: ApiShinobi = {
   fondos: {
     elegir: () => invocar(CANALES.fondos.elegir),
     cancelar: () => invocar(CANALES.fondos.cancelar),
+    guardarImagen: (jpeg) => invocar(CANALES.fondos.guardarImagen, jpeg),
     alProgreso: (cb) => suscribir(CANALES.eventos.fondosProgreso, cb)
   },
-  alineacion: {
-    estado: () => invocar(CANALES.alineacion.estado),
-    descargarModelo: (idioma) => invocar(CANALES.alineacion.descargarModelo, { idioma }),
-    cancelarDescarga: (idioma) => invocar(CANALES.alineacion.cancelarDescarga, { idioma }),
-    quitarModelo: (idioma) => invocar(CANALES.alineacion.quitarModelo, { idioma }),
-    previsualizar: (peticion) => invocar(CANALES.alineacion.previsualizar, peticion),
-    alinear: (peticion) => invocar(CANALES.alineacion.alinear, peticion),
-    cancelar: (trabajoId) => invocar(CANALES.alineacion.cancelar, { trabajoId }),
-    alProgreso: (cb) => suscribir(CANALES.eventos.alineacionProgreso, cb),
-    alResultado: (cb) => suscribir(CANALES.eventos.alineacionResultado, cb)
+  voz: {
+    sincronizar: (peticion) => invocar(CANALES.voz.sincronizar, peticion),
+    transcribir: (id) => invocar(CANALES.voz.transcribir, id),
+    completar: (peticion) => invocar(CANALES.voz.completar, peticion),
+    valorar: (id) => invocar(CANALES.voz.valorar, id),
+    comprobadas: (peticion) => invocar(CANALES.voz.comprobadas, peticion),
+    cancelar: (id) => invocar(CANALES.voz.cancelar, id),
+    alProgreso: (cb) => suscribir(CANALES.eventos.vozProgreso, cb)
   },
   trabajos: {
     listar: () => invocar(CANALES.trabajos.listar),
@@ -291,7 +290,8 @@ const api: ApiShinobi = {
   runtime: {
     estado: () => invocar(CANALES.runtime.estado),
     requisitos: (opciones) => invocar(CANALES.runtime.requisitos, opciones),
-    instalar: () => invocar(CANALES.runtime.instalar),
+    instalar: (funciones) =>
+      funciones ? invocar(CANALES.runtime.instalar, funciones) : invocar(CANALES.runtime.instalar),
     pausar: () => invocar(CANALES.runtime.pausar),
     detalles: () => invocar(CANALES.runtime.detalles),
     estimarSeparacion: (duracionMs, modelo) =>
@@ -301,6 +301,13 @@ const api: ApiShinobi = {
     cancelarVolverACalidad: () => invocar(CANALES.runtime.cancelarVolverACalidad),
     alProgreso: (cb) => suscribir(CANALES.eventos.runtimeProgreso, cb),
     alCambiar: (cb) => suscribir(CANALES.eventos.runtimeCambio, cb)
+  },
+  funciones: {
+    estado: () => invocar(CANALES.funciones.estado),
+    instalar: (ids) => invocar(CANALES.funciones.instalar, ids),
+    cancelar: () => invocar(CANALES.funciones.cancelar),
+    quitar: (id) => invocar(CANALES.funciones.quitar, id),
+    alCambiar: (cb) => suscribir(CANALES.eventos.funcionesCambio, cb)
   },
   app: {
     guardadoPendiente: (pendiente) => invocar(CANALES.app.guardadoPendiente, pendiente),

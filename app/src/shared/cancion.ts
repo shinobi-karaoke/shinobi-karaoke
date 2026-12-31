@@ -1,6 +1,8 @@
+import { IDIOMAS_VOZ } from './idioma'
 import { z } from 'zod'
 import { portadaSchema } from './portada'
 import { camposExtraGuardados } from './datosExtra'
+import { calidadSchema } from './calidad'
 import { estiloSchema } from './estilo'
 import { letraSchema } from './letra'
 import { aparienciaSchema } from './temas'
@@ -39,6 +41,18 @@ export const metadatosSchema = z.object({
 export const USOS_VIDEO = ['tal_cual', 'fondo'] as const
 export type UsoVideo = (typeof USOS_VIDEO)[number]
 
+export const eleccionVozSchema = z.object({
+  /** `null` = detectarlo; `otro` = uno que las funciones de voz no admiten. */
+  idioma: z.enum([...IDIOMAS_VOZ, 'otro']).nullable(),
+  mezcla: z.boolean(),
+  letra: z.enum(['buscar', 'pegar', 'transcribir']),
+  transcribir_si_falta: z.boolean(),
+  sincronizar: z.boolean(),
+  /** «Tiene coros de apoyo» (ADR 0049): al sincronizar, lo que va entre paréntesis cede a la voz principal. */
+  coros: z.literal(true).optional().catch(undefined)
+})
+export type EleccionVoz = z.infer<typeof eleccionVozSchema>
+
 export const fuenteSchema = z.object({
   tipo: z.enum(['archivo', 'youtube']),
   nombre_original: z.string().nullable(),
@@ -53,6 +67,8 @@ export const fuenteSchema = z.object({
    * consta como hecha. Lectura tolerante; las versiones anteriores lo descartan y ven la canción sin pistas.
    */
   instrumental: z.literal(true).optional().catch(undefined),
+  /** Cómo se eligió prepararla en «Añadir canción» (ADR 0047 §5); ausente = lo de siempre. */
+  eleccion: eleccionVozSchema.optional().catch(undefined),
   /** Karaoke que ya viene en video (ADR 0037): se ve `estilo.fondo_medio` tal cual, sin letra encima. */
   tal_cual: z.literal(true).optional().catch(undefined),
   /** Karaoke de YouTube sin descargar (ADR 0042): su imagen y su sonido llegan en directo por `url`. */
@@ -121,7 +137,9 @@ export const PASOS_PREPARACION = [
   'buscando_letra',
   'esperando_separacion',
   'comprobando',
-  'ajustando_fines'
+  'ajustando_fines',
+  'transcribiendo',
+  'sincronizando'
 ] as const
 export type PasoPreparacion = (typeof PASOS_PREPARACION)[number]
 /** Por qué la elección automática no eligió (ADR 0025 §3, revisión de 0235): mismo catálogo que `let.prep.motivo.*`. */
@@ -131,8 +149,14 @@ export const MOTIVOS_NO_ELIGE = [
   'duda',
   'noCoincide',
   'soloTexto',
-  'sinComprobar'
+  'sinComprobar',
+  /** Ninguna se parece a lo que se oye, o ninguna encaja al alinearla con la voz (ADR 0051). */
+  'noSeOye',
+  'noEncaja'
 ] as const
+/** Cómo se eligió la letra cuando no fue por sus tiempos (ADR 0051). */
+export const METODOS_ELECCION = ['oida', 'alineada'] as const
+export type MetodoEleccion = (typeof METODOS_ELECCION)[number]
 export type MotivoNoElige = (typeof MOTIVOS_NO_ELIGE)[number]
 export const RESULTADOS_BUSQUEDA = [
   'elegida',
@@ -171,7 +195,9 @@ export const preparacionSchema = z.object({
       fecha: fechaIso.catch(CREADA_POR_DEFECTO),
       lrclib_id: z.number().int().nullable().catch(null),
       /** La app la eligió sin poder comprobarla con la voz (0.2.3; 0.2.2 ignora el campo). */
-      sin_comprobar: z.literal(true).optional().catch(undefined)
+      sin_comprobar: z.literal(true).optional().catch(undefined),
+      /** Se eligió por lo que se oye, no por sus tiempos (ADR 0051). */
+      metodo: z.enum(METODOS_ELECCION).optional().catch(undefined)
     })
     .nullable()
     .optional()
@@ -226,6 +252,8 @@ export const cancionSchema = z.object({
   letra: letraSchema.nullable(),
   /** Registro de la preparación desatendida (0.2.2). 0.2.1 lo descarta al leer. */
   preparacion: preparacionSchema.optional().catch(undefined),
+  /** Nota de calidad (ADR 0049); solo vale mientras su huella sea la de la letra. */
+  calidad: calidadSchema.optional().catch(undefined),
   /** Selección de tema (ADR 0016 §2). Ausente equivale a propio; no se añade al leer. */
   apariencia: aparienciaSchema.optional(),
   /** Con `propio`, la autoridad; con `tema`/`heredar`, la instantánea de respaldo. */

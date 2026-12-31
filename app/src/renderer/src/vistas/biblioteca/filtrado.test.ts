@@ -1,5 +1,11 @@
 import { agruparCanciones } from './agrupacion'
-import { contarPorFiltro, etiquetasEnUso, filtrarCanciones, normalizarBusqueda } from './filtrado'
+import {
+  contarPorFiltro,
+  etiquetasEnUso,
+  filtrarCanciones,
+  normalizarBusqueda,
+  ordenarPorNota
+} from './filtrado'
 import { resumenPrueba } from './resumenPrueba'
 
 const lista = resumenPrueba({ id: 'a', titulo: 'Canción', artista: 'Ñandú', estado: 'lista' })
@@ -90,6 +96,35 @@ describe('género, etiquetas e invitados (ADR 0039)', () => {
     expect(grupos.map((g) => [g.tipo, g.total])).toEqual([
       ['genero', 2],
       ['sinGenero', 1]
+    ])
+  })
+})
+
+describe('nota de calidad (ADR 0049)', () => {
+  const con = (id: string, nota: 'buena' | 'repasar' | 'revisar', revisarMs: number) =>
+    resumenPrueba({ id, calidad: { nota, revisarMs, segundaEscucha: true } })
+  const canciones = [
+    lista,
+    con('buena', 'buena', 0),
+    con('poco', 'revisar', 1000),
+    con('mucho', 'revisar', 90_000),
+    con('medio', 'repasar', 5000)
+  ]
+
+  it('filtra por nota, también las que no la tienen', () => {
+    const ids = (n: 'revisar' | 'sin') =>
+      filtrarCanciones(canciones, 'todas', '', null, null, null, n).map((c) => c.id)
+    expect(ids('revisar')).toEqual(['poco', 'mucho'])
+    expect(ids('sin')).toEqual(['a'])
+  })
+
+  it('ordena por lo que hay que revisar, sin nota al final', () => {
+    expect(ordenarPorNota(canciones).map((c) => c.id)).toEqual([
+      'mucho',
+      'poco',
+      'medio',
+      'buena',
+      'a'
     ])
   })
 })

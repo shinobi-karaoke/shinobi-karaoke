@@ -5,7 +5,8 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties
+  type CSSProperties,
+  type ReactNode
 } from 'react'
 import { Users } from 'lucide-react'
 import { fondoVisible, normalizarEstilo, type Estilo } from '@shared/estilo'
@@ -17,8 +18,10 @@ import {
   tieneReparto,
   variosCantantes,
   type InicialParte,
+  colorDeParte,
   type Parte
 } from '@shared/reparto'
+import { palabrasEnPantalla, tienePalabrasDeCoro } from '@shared/apoyo'
 import { Shuriken } from '../componentes/Shuriken'
 import { Icono } from '../componentes/Icono'
 import estilosComponentes from '../componentes/componentes.module.css'
@@ -98,19 +101,31 @@ const claveNodo = (zona: string, id: string): string => `${zona}:${id}`
 const claveIndicador = (zona: string, cual: 'barra' | 'cuenta' | 'puntos' | 'fila'): string =>
   `${zona}#${cual}`
 
+/**
+ * Los textos de un nodo, en orden. Con palabras de coro (ADR 0049) hay varios: un rango sobre todos daría dos
+ * veces la caja de las que van en su propio elemento.
+ */
+function textosDe(nodo: Node): Node[] {
+  return nodo.hasChildNodes() ? Array.from(nodo.childNodes).flatMap(textosDe) : [nodo]
+}
+
 function medirBarridos(nodo: HTMLElement | null, subrayar: boolean): MedicionBarrido[] {
   return Array.from(nodo?.querySelectorAll<HTMLElement>('[data-barrido]') ?? [], (barrido) => {
     const capa = barrido.lastElementChild as HTMLElement
     const rango = document.createRange()
-    rango.selectNodeContents(barrido.firstChild!)
+    const cajasDe = (texto: Node): DOMRect[] => {
+      rango.selectNodeContents(texto)
+      return Array.from(rango.getClientRects ? rango.getClientRects() : [])
+        .filter((caja) => caja.width > 0)
+        .sort((a, b) => a.top - b.top)
+    }
     const origen = capa.getBoundingClientRect()
     // Tanto el rango como la capa incluyen la transformación del puesto de la línea.
     const escala = origen.width / parseFloat(getComputedStyle(capa).width)
     const cajas =
-      escala > 0 && Number.isFinite(escala) && rango.getClientRects
-        ? Array.from(rango.getClientRects())
-            .filter((caja) => caja.width > 0)
-            .sort((a, b) => a.top - b.top)
+      escala > 0 && Number.isFinite(escala)
+        ? textosDe(barrido.firstChild!)
+            .flatMap(cajasDe)
             .map(
               (caja) =>
                 new DOMRect(
@@ -163,7 +178,9 @@ function ajustarReduccion(nodo: HTMLElement): void {
   }
 }
 
-function Barrido({ texto, barrido }: { texto: string; barrido: boolean }) {
+type PalabraVista = { texto: string; coro: boolean }
+
+function Barrido({ texto, barrido }: { texto: ReactNode; barrido: boolean }) {
   if (!barrido) return <>{texto}</>
   return (
     <span className={estilos.barrido} data-barrido="">
@@ -175,27 +192,60 @@ function Barrido({ texto, barrido }: { texto: string; barrido: boolean }) {
   )
 }
 
+/** Una línea sin tiempos por palabra con unas palabras de coro: un solo barrido, con esas en su estilo. */
+function TextoConApoyo({ palabras }: { palabras: readonly PalabraVista[] }) {
+  return (
+    <span>
+      {palabras.map((p, i) => (
+        <Fragment key={i}>
+          {i > 0 && ' '}
+          {p.coro ? (
+            <span className={estilos.apoyo} data-apoyo="">
+              {p.texto}
+            </span>
+          ) : (
+            p.texto
+          )}
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
 /** La estructura (palabra a palabra o línea entera) depende de la letra, no del instante. */
 function TextoLinea({
   texto,
   palabras,
   barrido,
-  parentesis = false
+  parentesis = false,
+  apoyo = null
 }: {
   texto: string
   palabras: string[] | null
   barrido: boolean
   /** Coro: «(» con la primera palabra y «)» con la última; el texto guardado no los trae. */
   parentesis?: boolean
+  /** Con palabras de coro dentro de la línea (ADR 0049): todas, tal como se ven. */
+  apoyo?: readonly PalabraVista[] | null
 }) {
+  if (apoyo && (!barrido || !palabras)) {
+    return <Barrido texto={<TextoConApoyo palabras={apoyo} />} barrido={barrido} />
+  }
   if (!barrido || !palabras) {
     return <Barrido texto={parentesis ? `(${texto})` : texto} barrido={barrido} />
   }
   return palabras.map((palabra, i) => (
-    <span key={i} className={estilos.palabra}>
+    <span
+      key={i}
+      className={`${estilos.palabra} ${apoyo?.[i]?.coro ? estilos.apoyo : ''}`}
+      data-apoyo={apoyo?.[i]?.coro ? '' : undefined}
+    >
       {i > 0 && ' '}
       <Barrido
-        texto={`${parentesis && i === 0 ? '(' : ''}${palabra}${parentesis && i === palabras.length - 1 ? ')' : ''}`}
+        texto={
+          apoyo?.[i]?.texto ??
+          `${parentesis && i === 0 ? '(' : ''}${palabra}${parentesis && i === palabras.length - 1 ? ')' : ''}`
+        }
         barrido
       />
     </span>
@@ -301,6 +351,14 @@ export function PantallaLetra({
     return { partes, insignias, parentesis, varios: variosCantantes(letra) }
   }, [letra])
   const variosCant = !!reparto?.varios
+  // Palabras de coro dentro de una línea (ADR 0049): solo cambian cómo se ve la línea, no las zonas.
+  const apoyos = useMemo(
+    () =>
+      new Map(
+        letra.lineas.filter(tienePalabrasDeCoro).map((l) => [l.id, palabrasEnPantalla(l)] as const)
+      ),
+    [letra.lineas]
+  )
   const animarFondo =
     fondo.tipo === 'degradado' && !!fondo.movimiento && !fondoEstatico && !reducido
   const espera = estilo.espera
@@ -594,7 +652,8 @@ export function PantallaLetra({
         {
           ...variablesEstilo(estilo),
           // Con varios cantantes la insignia necesita sitio: 80 % en lugar de 88 % (ADR 0029 §4).
-          ...(variosCant && { '--k-ancho-linea': '80%' })
+          ...(variosCant && { '--k-ancho-linea': '80%' }),
+          ...(apoyos.size > 0 && { '--k-apoyo': colorDeParte(estilo, 'coro') })
         } as CSSProperties
       }
     >
@@ -716,6 +775,7 @@ export function PantallaLetra({
                     palabras={(original && palabrasVisibles(original)?.map((p) => p.texto)) || null}
                     barrido={barrido}
                     parentesis={reparto?.parentesis.has(linea.id)}
+                    apoyo={apoyos.get(linea.id)}
                   />
                 )
                 const contenido = estilo.letra.lectura ? (

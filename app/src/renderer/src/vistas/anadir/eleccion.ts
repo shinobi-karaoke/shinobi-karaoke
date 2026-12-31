@@ -1,4 +1,5 @@
-import type { UsoVideo } from '@shared/cancion'
+import type { ReactNode } from 'react'
+import type { EleccionVoz, UsoVideo } from '@shared/cancion'
 
 /** Tipo de audio de la primera pantalla de «Añadir canción» (docs/ux/03 · «Ya es instrumental», ADR 0035). */
 export type TipoAudioElegido = 'voz' | 'instrumental'
@@ -26,6 +27,9 @@ export interface PropsPasoAnadir {
   alAtras(): void
   /** Guardar también el video, y para qué (ADR 0037). */
   video?: UsoVideo
+  /** «Cómo se prepara», para encima de los botones de «Revisa los datos». */
+  prepara?: ReactNode
+  eleccion?: EleccionVoz
 }
 
 const SIN_VOZ = /\b(karaoke|instrumental|backing[\s_-]*track|sin[\s_-]*voz)\b/i

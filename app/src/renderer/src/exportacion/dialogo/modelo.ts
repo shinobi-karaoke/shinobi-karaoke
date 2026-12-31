@@ -7,6 +7,7 @@ import {
   type Fps,
   type FormatoId,
   type PerfilesIpc,
+  type MotivoSinGraficos,
   type PerfilIpc,
   type Proporcion,
   type Resolucion
@@ -26,6 +27,8 @@ export interface OpcionesExportacion {
   fps: Fps
   /** Incluir la voz en los coros (solo cuenta con «Solo instrumental», voz y coros con nivel > 0). Ausente = sí. */
   coros?: boolean
+  /** Usar la tarjeta gráfica (ADR 0050). `null` o ausente = sin elegir: lo que recomiende el equipo. */
+  graficos?: boolean | null
 }
 
 /** La casilla se ofrece: «Solo instrumental», voz separada y coros con nivel > 0 (spec 10 · 0.2.3). */
@@ -33,6 +36,18 @@ export const corosAplican = (
   audio: AudioExportacion,
   c: { vozDisponible: boolean; nivelCoros: number | null }
 ): boolean => audio === 'instrumental' && c.vozDisponible && (c.nivelCoros ?? 0) > 0
+
+/** Casilla de la tarjeta gráfica; `null` = no se ofrece (MP4 o Mac). */
+export function graficosDe(
+  perfiles: PerfilesIpc | null,
+  o: Pick<OpcionesExportacion, 'formato' | 'graficos'>
+): { marcada: boolean; motivo: MotivoSinGraficos | null } | null {
+  if (o.formato === 'mp4_h264' || !perfiles?.graficos) return null
+  const g = perfiles.graficos[o.formato]
+  return g.disponible
+    ? { marcada: o.graficos ?? g.recomendado, motivo: null }
+    : { marcada: false, motivo: g.motivo ?? 'no_comprobado' }
+}
 
 export const porcentajeCoros = (nivel: number): number => Math.round(nivel * 100)
 

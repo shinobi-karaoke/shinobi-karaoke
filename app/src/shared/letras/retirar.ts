@@ -42,6 +42,7 @@ export function retirarCamposObsoletos(
   resultado.lineas = nueva.lineas.map((linea) => {
     const copia: ElementoLetra = { ...linea }
     if (copia.fin_ms === null || copia.tipo === 'pausa') delete copia.origen_fin
+    if (copia.inicio_ms === null || copia.tipo === 'pausa') delete copia.origen_inicio
     if (copia.tipo === 'pausa') {
       delete copia.revisada
       delete copia.alineacion

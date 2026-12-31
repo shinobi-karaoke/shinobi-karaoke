@@ -613,19 +613,39 @@ describe('guardarTiempos en una visita', () => {
     expect(aPeticionTiempos(id, (await enDisco(id)).letra!)).toEqual(peticion)
   })
 
-  it('rechaza ids, longitud, orden y sesiones que ya no coinciden', async () => {
+  it('guarda las líneas en el orden nuevo, con su texto y su comodín, y vuelve al anterior', async () => {
+    const { id, peticion, sesionId } = await abrir(false)
+    const [a, p, b] = peticion.tiempos
+    await servicio.guardarTiempos(
+      { ...peticion, tiempos: [{ ...b!, espera: 'cuenta' }, p!, a!] },
+      sesionId
+    )
+    const textos = async () => (await enDisco(id)).letra!.lineas.map((l) => [l.texto, l.espera])
+    expect(await textos()).toEqual([
+      ['El aire vuelve', 'cuenta'],
+      ['', undefined],
+      ['Canta el río', undefined]
+    ])
+    await servicio.guardarTiempos(peticion, sesionId)
+    expect((await textos()).map(([t]) => t)).toEqual(['Canta el río', '', 'El aire vuelve'])
+  })
+
+  it('rechaza ids, longitud y sesiones que ya no coinciden, y un orden que cruza tiempos', async () => {
     const { id, peticion, sesionId } = await abrir()
     const caduca = { codigo: 'LETRA_DESACTUALIZADA' }
     const tiempos = peticion.tiempos
     for (const alterados of [
       tiempos.slice(1),
       tiempos.map((t, i) => (i === 0 ? { ...t, id: 'otro' } : t)),
-      tiempos.toReversed()
+      tiempos.map((t) => ({ ...t, id: tiempos[0]!.id }))
     ]) {
       await expect(
         servicio.guardarTiempos({ ...peticion, tiempos: alterados }, sesionId)
       ).rejects.toMatchObject(caduca)
     }
+    await expect(
+      servicio.guardarTiempos({ ...peticion, tiempos: tiempos.toReversed() }, sesionId)
+    ).rejects.toMatchObject({ codigo: 'ARGUMENTOS_NO_VALIDOS' })
     const nueva = servicio.abrirEdicion(id)!
     servicio.cerrarEdicion(sesionId)
     await expect(servicio.guardarTiempos(peticion, sesionId)).rejects.toMatchObject(caduca)
@@ -996,5 +1016,97 @@ describe('registro de la preparación (0.2.2)', () => {
       estado: 'lista_para_revisar',
       eleccionAutomatica: true
     })
+  })
+})
+
+describe('letra completa y coros de apoyo (ADR 0049)', () => {
+  async function abrir() {
+    const id = await cancionConFuente(biblioteca, datos, { mezcla: silencioFlac() })
+    await servicio.guardar({
+      cancionId: id,
+      origen: 'lrclib',
+      lrclib_id: 33,
+      lineas: [el('a', 'Canta el río (el río)', 1000), el('b', 'El aire vuelve', 9000)]
+    })
+    await servicio.ponerVozSinLetra(id, [{ desde_ms: 5000, hasta_ms: 7000 }])
+    const { cancion, sesionId } = servicio.abrirEdicion(id)!
+    const [ia, ib] = cancion.letra!.lineas.map((l) => l.id) as [string, string]
+    const t = (idl: string, inicio_ms: number) => ({
+      id: idl,
+      inicio_ms,
+      fin_ms: inicio_ms + 1500,
+      palabras: null
+    })
+    return { id, sesionId, ia, ib, t }
+  }
+
+  it('guarda las marcas y las quita si dejan de venir', async () => {
+    const { id, sesionId, ia, ib, t } = await abrir()
+    const base = { cancionId: id, offset_ms: 0 }
+    const marcada = { ...t(ia, 1000), palabras_coro: [[3, 5]] as [number, number][] }
+    await servicio.guardarTiempos(
+      { ...base, tiempos: [{ ...marcada, seccion: 'estrofa' }, t(ib, 9000)] },
+      sesionId
+    )
+    expect((await enDisco(id)).letra).toMatchObject({
+      lineas: [{ palabras_coro: [[3, 5]], seccion: 'estrofa' }, {}],
+      // Sin `voz_sin_letra` en la petición, los tramos se conservan.
+      voz_sin_letra: [{ desde_ms: 5000, hasta_ms: 7000 }]
+    })
+    await servicio.guardarTiempos(
+      { ...base, tiempos: [t(ia, 1000), t(ib, 9000)], voz_sin_letra: null },
+      sesionId
+    )
+    const { letra } = await enDisco(id)
+    expect(letra).not.toHaveProperty('voz_sin_letra')
+    expect(letra!.lineas[0]).not.toHaveProperty('palabras_coro')
+    expect(letra!.lineas[0]).not.toHaveProperty('seccion')
+  })
+
+  it('corregir el texto lleva la marca a sus palabras', async () => {
+    const { id, sesionId, ia, ib, t } = await abrir()
+    await servicio.guardarTiempos(
+      {
+        cancionId: id,
+        offset_ms: 0,
+        tiempos: [{ ...t(ia, 1000), palabras_coro: [[3, 5]] }, t(ib, 9000)]
+      },
+      sesionId
+    )
+    await servicio.editarTextoLinea(
+      { cancionId: id, id: ia, texto: 'Canta hoy el río (el río)' },
+      sesionId
+    )
+    expect((await enDisco(id)).letra!.lineas[0]!.palabras_coro).toEqual([[4, 6]])
+  })
+
+  it('añade una línea y solo deja quitar las añadidas en la visita', async () => {
+    const { id, sesionId, ia, ib, t } = await abrir()
+    const base = { cancionId: id, offset_ms: 0 }
+    const nueva = { id: 'nueva-1', texto: 'vuelve la luna' }
+    await servicio.guardarTiempos(
+      { ...base, tiempos: [t(ia, 1000), t(nueva.id, 5000), t(ib, 9000)], nuevas: [nueva] },
+      sesionId
+    )
+    expect((await enDisco(id)).letra!.lineas.map((l) => [l.id, l.texto, l.inicio_ms])).toEqual([
+      [ia, 'Canta el río (el río)', 1000],
+      [nueva.id, 'vuelve la luna', 5000],
+      [ib, 'El aire vuelve', 9000]
+    ])
+    // Sin decirlo, falta una línea: no se acepta. Una que ya estaba tampoco se puede quitar.
+    await expect(
+      servicio.guardarTiempos({ ...base, tiempos: [t(ia, 1000), t(ib, 9000)] }, sesionId)
+    ).rejects.toMatchObject({ codigo: 'LETRA_DESACTUALIZADA' })
+    await expect(
+      servicio.guardarTiempos(
+        { ...base, tiempos: [t(ia, 1000), t(nueva.id, 5000)], quitadas: [ib] },
+        sesionId
+      )
+    ).rejects.toThrow()
+    await servicio.guardarTiempos(
+      { ...base, tiempos: [t(ia, 1000), t(ib, 9000)], quitadas: [nueva.id] },
+      sesionId
+    )
+    expect((await enDisco(id)).letra!.lineas.map((l) => l.id)).toEqual([ia, ib])
   })
 })

@@ -1,14 +1,17 @@
 import { promises as fsp } from 'node:fs'
 import { join } from 'node:path'
 import {
+  conRequisitos,
   esCodigoError,
   requisitosDe,
   type CodigoError,
   type Config,
+  type FuncionId,
   type Manifiesto,
   type ModeloManifiesto,
   type PerfilHardware,
-  type Plataforma
+  type Plataforma,
+  type RequisitosPerfil
 } from '../../shared'
 import { modoSeparacionVigente, type ServicioConfig } from '../configuracion'
 import { escribirJsonAtomico, leerJson } from '../persistencia'
@@ -22,8 +25,10 @@ import {
   modeloPresente,
   totalModelo,
   verificarModelo,
+  type ModeloDescargable,
   type OpcionesDescarga
 } from './modelos'
+import { argumentosComprobar, argumentosInstalar } from './requisitos'
 import { ErrorRuntime, clasificarStderr, entornoUv, type EjecutorUv } from './uv'
 
 /**
@@ -93,7 +98,7 @@ export interface Diagnosticador {
 }
 
 export interface DescargadorModelos {
-  descargar(modelo: ModeloManifiesto, opciones: OpcionesDescarga): Promise<void>
+  descargar(modelo: ModeloDescargable, opciones: OpcionesDescarga): Promise<void>
 }
 
 export interface MedidorDirectorio {
@@ -209,14 +214,6 @@ export function interpreteVenv(dirRuntime: string, plataforma: NodeJS.Platform):
 const SO_UV: Record<string, string> = { macos: 'macos', windows: 'windows', linux: 'linux' }
 const ARQ_UV: Record<string, string> = { x64: 'x86_64', arm64: 'aarch64' }
 
-const COMPROBAR_SIN_DIFFQ = [
-  'from importlib.metadata import distributions',
-  'from importlib.util import find_spec',
-  'nombres = {(d.metadata.get("Name") or "").lower().replace("_", "-").replace(".", "-") for d in distributions()}',
-  'if nombres & {"diffq", "diffq-fixed"} or find_spec("diffq") is not None:',
-  '    raise SystemExit("El entorno todavía contiene DiffQ")'
-].join('\n')
-
 /** Variante de libc en la clave de uv: Linux exige `gnu` (o `musl`); macOS y Windows usan `none`. */
 const LIBC_UV: Record<string, string> = { macos: 'none', windows: 'none', linux: 'gnu' }
 
@@ -286,7 +283,17 @@ export interface GestorRuntime {
 export interface OpcionesInstalar {
   /** Modelo que descarga la fase de modelo en vez del vigente (solo `rapido`, 0057). */
   modelo?: ModeloManifiesto['id']
+  /**
+   * Configuración inicial (ADR 0047 §4): instala solo el motor básico y guarda las funciones elegidas,
+   * que añade después `InstaladorFunciones`. Sin efecto si los componentes ya estaban instalados.
+   */
+  funciones?: readonly FuncionId[]
 }
+
+/** ¿Hace falta el modelo de separación? No con solo el motor básico ni si no se eligió esa función. */
+export const necesitaModeloSeparacion = (c: Config): boolean =>
+  c.instalacion.nivel === 'ia' &&
+  (c.funciones.elegidas === null || c.funciones.elegidas.includes('separar'))
 
 class Pausa extends Error {}
 
@@ -319,6 +326,19 @@ export function crearGestorRuntime(deps: DependenciasGestor): GestorRuntime {
   function modeloVigente(cfg: Config = deps.config.obtener()): ModeloManifiesto | undefined {
     const id = modoSeparacionVigente(cfg)
     return deps.manifiesto.modelos.find((m) => m.id === id)
+  }
+
+  /** Requisitos del nivel instalado: los del motor básico o los completos del perfil (ADR 0047 §2). */
+  function requisitosVigentes(
+    cfg: Config,
+    plataforma: Plataforma | null,
+    perfil: PerfilHardware | null
+  ): RequisitosPerfil | null {
+    if (plataforma === null || perfil === null) return null
+    const completos = requisitosDe(deps.manifiesto, plataforma, perfil)
+    if (completos === null || cfg.instalacion.nivel === 'ia') return completos
+    const basico = deps.manifiesto.basico[plataforma]
+    return basico ? { ...basico, bytes_disco: null, bytes_cache: null, medido: false } : null
   }
 
   /** Defensa: Rápido nunca se descarga sin el consentimiento guardado. */
@@ -364,10 +384,8 @@ export function crearGestorRuntime(deps: DependenciasGestor): GestorRuntime {
     const previos = await deps.deteccion.requisitosPrevios()
     const plataforma = previos.plataforma
     const perfilInstalado = previos.perfil
-    const req =
-      plataforma !== null && perfilInstalado !== null
-        ? requisitosDe(deps.manifiesto, plataforma, perfilInstalado)
-        : null
+    const req = requisitosVigentes(cfg0, plataforma, perfilInstalado)
+    const conModelo = forzado !== undefined || necesitaModeloSeparacion(cfg0)
 
     // ---- Estado de progreso -------------------------------------------------
     const estados: Record<FaseVisible, EstadoFase> = {
@@ -382,7 +400,7 @@ export function crearGestorRuntime(deps: DependenciasGestor): GestorRuntime {
     const recalcularTotales = (): void => {
       totales.motor = plataforma ? (deps.manifiesto.python.bytes_descarga[plataforma] ?? 0) : 0
       totales.componentes = req?.bytes_descarga ?? 0
-      const m = modeloObjetivo()
+      const m = conModelo ? modeloObjetivo() : undefined
       totales.modelo = m ? totalModelo(m) : 0
       for (const f of FASES_VISIBLES) if (estados[f] === 'completada') hechos[f] = totales[f]
     }
@@ -636,32 +654,14 @@ export function crearGestorRuntime(deps: DependenciasGestor): GestorRuntime {
               'componentes',
               async () => Math.max(0, (await deps.medidor.bytes(dirCache)) - baseCache),
               async () => {
-                await uv([
-                  'pip',
-                  'install',
-                  '--python',
-                  python,
-                  '--require-hashes',
-                  '--excludes',
-                  join(deps.rutaCodigoWorker, 'requisitos', 'exclusiones.txt'),
-                  '--index-strategy',
-                  'unsafe-best-match',
-                  '-r',
-                  join(deps.raizRecursos, req.requisitos)
-                ])
-                await uv([
-                  'run',
-                  '--offline',
-                  '--no-project',
-                  '--no-python-downloads',
-                  '--python',
-                  python,
-                  '--',
-                  python,
-                  '-I',
-                  '-c',
-                  COMPROBAR_SIN_DIFFQ
-                ])
+                await uv(
+                  argumentosInstalar({
+                    python,
+                    rutaCodigoWorker: deps.rutaCodigoWorker,
+                    requisitos: join(deps.raizRecursos, req.requisitos)
+                  })
+                )
+                await uv(argumentosComprobar(python))
               },
               // La caché de uv va descomprimida: su progreso se mide contra bytes_cache.
               req.bytes_cache ?? req.bytes_descarga
@@ -681,6 +681,12 @@ export function crearGestorRuntime(deps: DependenciasGestor): GestorRuntime {
               if (e instanceof Pausa) throw e
               log('aviso', `uv cache clean falló: ${String(e)}`) // no es fatal
             }
+          }
+          if (cfg0.instalacion.nivel === 'basico') {
+            // Sin PyTorch no hay nada que diagnosticar: vale el perfil previsto.
+            perfilFinal = perfilInstalado
+            await deps.config.actualizar({ instalacion: { perfil_hardware: perfilInstalado } })
+            return
           }
           // Diagnóstico: "Comprobando tu equipo…"
           hechos.componentes = Math.max(hechos.componentes, Math.floor(totales.componentes * 0.99))
@@ -718,8 +724,8 @@ export function crearGestorRuntime(deps: DependenciasGestor): GestorRuntime {
       }
 
       // ---- 5. Modelo --------------------------------------------------------
-      const modelo = modeloObjetivo()
-      if (!modelo) {
+      const modelo = conModelo ? modeloObjetivo() : null
+      if (modelo === undefined) {
         throw Object.assign(
           new ErrorRuntime('MODELO_NO_DISPONIBLE', 'El manifiesto no tiene el modelo vigente'),
           {
@@ -729,9 +735,11 @@ export function crearGestorRuntime(deps: DependenciasGestor): GestorRuntime {
       }
       recalcularTotales()
       const yaTieneModelo =
+        modelo !== null &&
         estados.modelo === 'completada' &&
         deps.config.obtener().separacion.modelos_descargados.includes(modelo.id)
-      if (!yaTieneModelo) {
+      if (modelo === null) await guardarFase('modelo', 'completada')
+      else if (!yaTieneModelo) {
         estados.modelo = 'pendiente'
         hechos.modelo = 0
         await fase('modelo', async () => {
@@ -824,10 +832,8 @@ export function crearGestorRuntime(deps: DependenciasGestor): GestorRuntime {
     const previos = await deps.deteccion.requisitosPrevios()
     const plataforma = previos.plataforma
     const perfilPrev = previos.perfil
-    const req =
-      plataforma !== null && perfilPrev !== null
-        ? requisitosDe(deps.manifiesto, plataforma, perfilPrev)
-        : null
+    const req = requisitosVigentes(cfg, plataforma, perfilPrev)
+    const conModelo = necesitaModeloSeparacion(cfg)
     // Si la app se cerró después de guardar el diagnóstico, un marcador residual no se reutiliza.
     const marcador = cfg.instalacion.reinstalar_componentes ? null : await leerMarcador(dirRuntime)
     const hayVenv = await existe(python)
@@ -844,7 +850,8 @@ export function crearGestorRuntime(deps: DependenciasGestor): GestorRuntime {
         !marcadorCoincide(marcador, plataforma, perfilPrev, req.sha256_requisitos)
       )
         motivo = 'marcador'
-      else if (!modelo || !(await modeloPresente(modelo, dirModelos))) motivo = 'modelo'
+      else if (conModelo && (!modelo || !(await modeloPresente(modelo, dirModelos))))
+        motivo = 'modelo'
       log('info', `Comprobación barata del runtime: ${motivo ?? 'correcta'} (${ahora() - t0} ms)`)
       if (motivo === null) return { resultado: 'completa' }
       await deps.config.actualizar({
@@ -881,6 +888,18 @@ export function crearGestorRuntime(deps: DependenciasGestor): GestorRuntime {
     ) {
       return { resultado: 'pendiente' }
     }
+    if (cfg.instalacion.nivel === 'basico') {
+      await deps.config.actualizar({
+        instalacion: {
+          estado: 'completa',
+          fases: { motor: 'completada', componentes: 'completada', modelo: 'completada' },
+          perfil_hardware: perfilPrev,
+          version_manifiesto: deps.manifiesto.version,
+          error: null
+        }
+      })
+      return { resultado: 'reutilizada' }
+    }
     emitirVerificando(true)
     try {
       let diag: ResultadoDiagnostico | null = null
@@ -914,7 +933,7 @@ export function crearGestorRuntime(deps: DependenciasGestor): GestorRuntime {
         return { resultado: 'pendiente' }
       }
       const modelo = modeloVigente(deps.config.obtener())
-      const modeloOk = modelo !== undefined && validos.includes(modelo.id)
+      const modeloOk = !conModelo || (modelo !== undefined && validos.includes(modelo.id))
       await deps.config.actualizar({
         instalacion: {
           estado: modeloOk ? 'completa' : 'pendiente',
@@ -975,10 +994,22 @@ export function crearGestorRuntime(deps: DependenciasGestor): GestorRuntime {
     }
     const ctrl = new AbortController()
     control = ctrl
-    actual = ejecutar(ctrl.signal, opciones.modelo).finally(() => {
-      actual = null
-      control = null
-    })
+    const elegir = async (): Promise<void> => {
+      if (!opciones.funciones) return
+      const { instalacion } = deps.config.obtener()
+      const nueva =
+        instalacion.fases.componentes !== 'completada' && instalacion.estado !== 'dañada'
+      await deps.config.actualizar({
+        ...(nueva ? { instalacion: { nivel: 'basico' as const } } : {}),
+        funciones: { elegidas: conRequisitos(opciones.funciones) }
+      })
+    }
+    actual = elegir()
+      .then(() => ejecutar(ctrl.signal, opciones.modelo))
+      .finally(() => {
+        actual = null
+        control = null
+      })
     return actual
   }
 

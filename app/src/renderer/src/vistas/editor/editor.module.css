@@ -652,6 +652,14 @@
 }
 
 /* Fila «Canta» del panel Sincronía y chip del riel (0.2.3 · feature 1). */
+.esperaHueco {
+  display: grid;
+  gap: var(--e-1);
+  width: 100%;
+}
+.esperaHueco small {
+  color: var(--texto-2);
+}
 .filaCanta {
   display: flex;
   gap: var(--e-2);
@@ -798,6 +806,12 @@
   align-items: center;
   width: 100%;
 }
+.sinOnda {
+  margin: 0 0 var(--e-1);
+  color: var(--aviso);
+  font-size: var(--t-pequeno);
+}
+
 .filaVozCoros input {
   width: 100%;
   min-width: 0;
@@ -810,4 +824,19 @@
 .linea {
   grid-auto-flow: column;
   grid-auto-columns: auto;
+}
+
+/* Parte de la canción que empieza en la fila (propuesta 052): rótulo sobre el texto, sin cambiar el alto. */
+.linea:has(> .rotuloSeccion) {
+  position: relative;
+  border-block-start: 1px solid var(--borde-control);
+}
+.rotuloSeccion {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: var(--e-2);
+  color: var(--acento-texto);
+  font-size: 11px;
+  line-height: 1.2;
+  pointer-events: none;
 }

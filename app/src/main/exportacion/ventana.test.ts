@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import { CANALES } from '../../shared/canales'
+import { anchoDeBloque, bloquesDeFranja, leerFranja } from '../../shared/exportacion'
 import { crearVentanaExportacion, probarCaptura, type DepsVentanaExportacion } from './ventana'
 
 /** `respeta`: sigue el tamaño pedido; `recorta`: nace recortada y `setContentSize` la arregla; `rebelde`: no se deja fijar. */
@@ -149,6 +150,74 @@ describe('crearVentanaExportacion', () => {
     const c = await v.capturar()
     expect(c).toMatchObject({ asentada: false, intentos: 5 })
     expect(c.imagen[0]).toBe(5)
+  })
+
+  describe('con franja de control (ADR 0050 §5)', () => {
+    /** Captura de 640×488 cuya franja dice `n` y cuyo video vale `gris`. */
+    const conFranja = (n: number | null, gris: number): Buffer<ArrayBuffer> => {
+      const b = Buffer.alloc(640 * 488 * 4, gris)
+      if (n === null) return b
+      const paso = anchoDeBloque(640)
+      const fila = Buffer.alloc(640 * 4)
+      bloquesDeFranja(n).forEach((blanco, i) =>
+        fila.fill(blanco ? 255 : 0, i * paso * 4, (i + 1) * paso * 4)
+      )
+      for (let y = 480; y < 488; y++) fila.copy(b, y * 640 * 4)
+      return b
+    }
+    const abrir = async (capturas: Buffer<ArrayBuffer>[], plazoFranjaMs = 1000) => {
+      const m = montar()
+      m.deps.registrar = vi.fn()
+      m.deps.plazoFranjaMs = plazoFranjaMs
+      m.wc.capturePage = () =>
+        Promise.resolve({
+          getSize: () => ({ width: 640, height: 488 }),
+          toBitmap: () => capturas.shift()!
+        })
+      const v = await crearVentanaExportacion({ ...opciones, franja: true }, m.deps)
+      const pintar = async (n: number) => {
+        const p = v.pintar(n)
+        v.confirmarListo({ trabajoId: opciones.trabajoId, n })
+        await p
+      }
+      return { ...m, v, pintar }
+    }
+
+    it('basta una captura si dice el fotograma pedido, y la franja no llega al video', async () => {
+      const { v, pintar, ventana } = await abrir([conFranja(5, 9)])
+      expect(ventana.setContentSize).toHaveBeenCalledWith(640, 488)
+      await pintar(5)
+      const c = await v.capturar()
+      expect(c).toMatchObject({ asentada: true, intentos: 1 })
+      expect(c.imagen.length).toBe(640 * 480 * 4)
+      expect(c.imagen.every((x) => x === 9)).toBe(true)
+    })
+
+    it('descarta los cuadros atrasados, aunque se repitan', async () => {
+      const { v, pintar } = await abrir([conFranja(4, 1), conFranja(4, 1), conFranja(5, 2)])
+      await pintar(5)
+      const c = await v.capturar()
+      expect(c).toMatchObject({ asentada: true, intentos: 3 })
+      expect(c.imagen[0]).toBe(2)
+    })
+
+    it('si no se puede leer, vuelve al método de siempre y lo anota', async () => {
+      const { v, pintar, deps } = await abrir(
+        Array.from({ length: 5 }, () => conFranja(null, 7)),
+        0
+      )
+      await pintar(5)
+      expect(await v.capturar()).toMatchObject({ asentada: true, intentos: 2 })
+      expect(await v.capturar()).toMatchObject({ asentada: true, intentos: 2 })
+      expect(deps.registrar).toHaveBeenCalledOnce()
+    })
+
+    it('la franja lee cualquier número y rechaza lo que no es una franja', () => {
+      for (const n of [0, 1, 255, 65_536, 9_999_999])
+        expect(leerFranja(conFranja(n, 3), 640, 480)).toBe(n)
+      for (const gris of [0, 128, 255])
+        expect(leerFranja(conFranja(null, gris), 640, 480)).toBeNull()
+    })
   })
 
   it('bloquea la navegación', async () => {

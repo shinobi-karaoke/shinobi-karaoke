@@ -20,9 +20,10 @@ Desarrollo: `uv sync --locked`, `uv run pytest`, `uv run ruff check`, `uv run ru
 
 Pruebas (marcadores en `pyproject.toml`, ADR 0009 §8):
 
-- Normales (sin red ni descargas): `uv run pytest`. Es lo que ejecuta la CI. Excluye `red` y `pesado`.
+- Normales (sin red ni descargas): `uv run pytest`. Es lo que ejecuta la CI. Excluye `red`, `pesado` y `grafica`.
 - `red` (necesitan Internet): `SHINOBI_TESTS_RED=1 uv run pytest -m red`. Sin la variable se omiten.
 - `pesado` (necesitan el *extra* `separacion` o descargas de mas de 50 MB): `uv sync --extra separacion` y `uv run pytest -m pesado`. El *extra* instala PyTorch y audio-separator; no se usa en la CI normal.
+- `grafica` (necesitan una tarjeta gráfica con codificador AV1; ADR 0050): `uv run pytest -m grafica -s`.
 
 Audio de prueba: `tests/audio_prueba.py` genera audio sintetico (tonos, silencio, videos negros) en `tmp_path` mediante los *fixtures* de `tests/conftest.py`; no se versiona audio de terceros.
 

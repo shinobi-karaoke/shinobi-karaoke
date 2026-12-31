@@ -1,5 +1,6 @@
 """Comando `exportar`: fotogramas BGRA por stdin + audio -> MKV (AV1) o WebM (VP9) con Opus, o MP4
-(H.264 + AAC) con los códecs del equipo (ADR 0041).
+(H.264 + AAC) con los códecs del equipo (ADR 0041). Con `codificador`, AV1 o VP9 los codifica la
+tarjeta gráfica (ADR 0050).
 
 ADR 0019 §4. Base: docs/spikes/0019-exportacion/codificar.py (solo referencia). Sin estado propio y
 sin escribir fuera de `temporal`; en cualquier error el temporal se borra.
@@ -16,7 +17,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from . import h264_sistema, protocolo
+from . import graficos, h264_sistema, protocolo
 from .errores import ArgumentosNoValidos, ErrorWorker
 
 FRECUENCIA = 48000
@@ -158,6 +159,9 @@ def _validar(args: dict[str, Any]) -> dict[str, Any]:
     ancho, alto = entero("ancho", 2), entero("alto", 2)
     if ancho % 2 or alto % 2:
         raise ArgumentosNoValidos("'ancho' y 'alto' deben ser pares")
+    codificador = args.get("codificador")
+    if codificador is not None and codificador not in graficos.CANDIDATOS.get(args["formato"], ()):
+        raise ArgumentosNoValidos("'codificador' no es de la tarjeta gráfica o no es del formato")
     hilos = args.get("hilos") or 0
     if isinstance(hilos, bool) or not isinstance(hilos, int) or hilos < 0:
         raise ArgumentosNoValidos("'hilos' debe ser un entero >= 0")
@@ -172,6 +176,7 @@ def _validar(args: dict[str, Any]) -> dict[str, Any]:
         "audio": audio,
         "parametros": parametros,
         "hilos": hilos,
+        "codificador": codificador,
     }
 
 
@@ -236,6 +241,7 @@ def _exportar(cfg: dict[str, Any], entrada: BinaryIO | None, estado: dict[str, A
         codec = h264_sistema.codificador_de_video(ancho, alto, fps)
         disponible = codec is not None and h264_sistema.hay_audio()
     else:
+        codec = cfg["codificador"] or codec
         disponible = codificador_disponible(codec) and codificador_disponible("libopus")
     if not disponible:
         raise ErrorWorker("SIN_CODIFICADOR", "Este equipo no puede codificar ese formato")
@@ -253,6 +259,9 @@ def _exportar(cfg: dict[str, Any], entrada: BinaryIO | None, estado: dict[str, A
     if mp4:
         opciones = h264_sistema.opciones(codec, int(cfg["parametros"]["crf"]))
         pix_fmt = h264_sistema.pix_fmt(codec)
+    elif cfg["codificador"]:
+        opciones = graficos.opciones(codec, int(cfg["parametros"]["crf"]))
+        pix_fmt = graficos.pix_fmt(codec)
     else:
         opciones = _opciones(cfg["formato"], cfg["parametros"])
         pix_fmt = "yuv420p"
@@ -263,7 +272,7 @@ def _exportar(cfg: dict[str, Any], entrada: BinaryIO | None, estado: dict[str, A
     ctx.time_base = Fraction(1, fps)
     ctx.gop_size = fps * 5
     ctx.color_range, ctx.colorspace, ctx.color_primaries, ctx.color_trc = 1, 1, 1, 1
-    if cfg["hilos"]:
+    if cfg["hilos"] and not cfg["codificador"]:
         ctx.thread_count = cfg["hilos"]
     sonido = salida.add_stream(
         h264_sistema.AUDIO if mp4 else "libopus", rate=FRECUENCIA, layout="stereo"
@@ -275,6 +284,17 @@ def _exportar(cfg: dict[str, Any], entrada: BinaryIO | None, estado: dict[str, A
         if mp4
         else None
     )
+
+    def codificar_video(trama) -> None:
+        try:
+            paquetes = video.encode(trama)
+        except Exception as e:
+            if not cfg["codificador"]:
+                raise
+            # Al abrir o a mitad: main repite el video con el codificador por software.
+            raise ErrorWorker("CODIFICADOR_GRAFICO", f"{codec}: {type(e).__name__}: {e}") from e
+        for paquete in paquetes:
+            salida.mux(paquete)
 
     escritas = 0
 
@@ -320,8 +340,7 @@ def _exportar(cfg: dict[str, Any], entrada: BinaryIO | None, estado: dict[str, A
             format=pix_fmt, dst_colorspace="ITU709", dst_color_range="MPEG", threads=0
         )
         yuv.pts = n
-        for paquete in video.encode(yuv):
-            salida.mux(paquete)
+        codificar_video(yuv)
         audio_hasta((n + 1) / fps)
         estado["fotograma"] = n + 1
         ahora = time.monotonic()
@@ -330,8 +349,7 @@ def _exportar(cfg: dict[str, Any], entrada: BinaryIO | None, estado: dict[str, A
             protocolo.progreso("codificando", (n + 1) / total, {"fotograma": n + 1, "total": total})
 
     protocolo.progreso("finalizando", None)
-    for paquete in video.encode(None):
-        salida.mux(paquete)
+    codificar_video(None)
     audio_hasta(mezcla.shape[1] / FRECUENCIA)
     for t in a_aac.resample(None) if a_aac else []:
         for paquete in sonido.encode(t):

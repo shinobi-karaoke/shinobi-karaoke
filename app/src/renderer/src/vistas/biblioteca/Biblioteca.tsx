@@ -36,6 +36,7 @@ import { useCatalogoTemas } from '../../temas/useCatalogoTemas'
 import { datosLrclibDe } from '../anadir/CamposDatos'
 import { DialogoConfirmar, DialogoEditarDatos, type InicialEditar } from './DialogosCancion'
 import { DialogoPortada } from '../portada/DialogoPortada'
+import { DialogoTemaPortada } from '../portada/DialogoTemaPortada'
 import { BandejaPendientes } from './BandejaPendientes'
 import { BarraSeleccion } from './BarraSeleccion'
 import { Buscador } from './Buscador'
@@ -79,6 +80,9 @@ import {
   contarBandeja,
   contarPorFiltro,
   etiquetasEnUso,
+  FILTROS_NOTA,
+  ordenarPorNota,
+  type FiltroNota,
   filtrarCanciones,
   type FiltroBiblioteca
 } from './filtrado'
@@ -102,6 +106,7 @@ import {
   type BibliotecaDatos
 } from './useBiblioteca'
 import { abrirExportarPaquete, abrirImportarPaquete } from './paquete/almacen'
+import { useFunciones } from '../funciones/useFunciones'
 import { exportarLetras } from './paquete/letras'
 import { PAQ } from './paquete/textos'
 import estilos from './biblioteca.module.css'
@@ -123,27 +128,55 @@ function Esqueletos() {
   )
 }
 
+/** Biblioteca vacía (docs/ux/02 · Funciones opcionales): tres caminos, dos de ellos sin ningún modelo. */
+const VACIA = {
+  ayuda: 'Elige cómo empezar.',
+  karaoke: 'Buscar un karaoke en YouTube',
+  karaokeAyuda: 'Con la letra ya en el video. Lo cantas al momento.',
+  karaokeBoton: 'Buscar karaoke',
+  instrumental: 'Añadir un instrumental',
+  instrumentalAyuda: 'Un archivo tuyo sin voz. Buscamos la letra.',
+  instrumentalBoton: 'Elegir instrumental',
+  cancion: 'Convertir una canción en karaoke',
+  cancionAyuda: 'Desde un archivo, una carpeta o YouTube. Separamos la voz por ti.',
+  cancionSin:
+    'Necesita la función «Separar la voz del instrumental». Puedes descargarla al añadirla.'
+} as const
+
 function EstadoVacio() {
   const { ir } = useNavegacion()
+  const { estado: funciones } = useFunciones()
+  const sinSeparar = funciones !== null && !funciones.instaladas.includes('separar')
   return (
     <div className={estilos.vacio}>
       <Shuriken size={88} className={estilos.vacioIcono} />
       <h1 id="titulo-vista" className="t-display" tabIndex={-1} data-foco-inicial>
         Tu biblioteca está vacía
       </h1>
-      <p>
-        Añade tu primera canción desde un archivo de tu ordenador o un enlace de YouTube, o varias a
-        la vez desde una carpeta o una lista. Shinobi Karaoke separará la voz para que puedas cantar
-        encima.
-      </p>
-      <Boton
-        variante="primario"
-        tamano="grande"
-        data-anadir-cancion
-        onClick={() => ir({ tipo: 'anadir' })}
-      >
-        Añadir canción
-      </Boton>
+      <p>{VACIA.ayuda}</p>
+      <ul className={estilos.caminos}>
+        <li>
+          <strong>{VACIA.karaoke}</strong>
+          <span>{VACIA.karaokeAyuda}</span>
+          <Boton onClick={() => ir({ tipo: 'anadir', empezar: 'karaoke' })}>
+            {VACIA.karaokeBoton}
+          </Boton>
+        </li>
+        <li>
+          <strong>{VACIA.instrumental}</strong>
+          <span>{VACIA.instrumentalAyuda}</span>
+          <Boton onClick={() => ir({ tipo: 'anadir', empezar: 'instrumental' })}>
+            {VACIA.instrumentalBoton}
+          </Boton>
+        </li>
+        <li>
+          <strong>{VACIA.cancion}</strong>
+          <span>{sinSeparar ? VACIA.cancionSin : VACIA.cancionAyuda}</span>
+          <Boton variante="primario" data-anadir-cancion onClick={() => ir({ tipo: 'anadir' })}>
+            Añadir canción
+          </Boton>
+        </li>
+      </ul>
       <Boton variante="fantasma" onClick={() => abrirImportarPaquete()}>
         {PAQ.vacioEnlace}
       </Boton>
@@ -178,6 +211,7 @@ export function reiniciarFiltroDeSesion(): void {
 type DialogoActivo =
   | { tipo: 'datos'; id: string; inicial: InicialEditar }
   | { tipo: 'portada'; id: string }
+  | { tipo: 'temaPortada'; id: string }
   | { tipo: 'borrador'; id: string }
   | { tipo: 'eliminar'; id: string }
   | { tipo: 'cancelar'; id: string; paso: 'fuente' | 'separacion'; trabajoId: string }
@@ -234,7 +268,7 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
   const vivos = useTrabajosVivos()
   const exportacion = useExportaciones()
   const sesion = useSesion()
-  const { edicionBloqueada, abrirBloqueo } = sesion
+  const sesionRef = useRef(sesion)
   const agregarACola = useAgregarACola()
   const [activa, setActiva] = useState<string | null>(null)
   const [filtro, setFiltroEstado] = useState<FiltroBiblioteca>(filtroDeSesion)
@@ -311,6 +345,12 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
   // Si la etiqueta deja de usarse, el filtro se quita solo.
   const etiqueta =
     etiquetaElegida !== null && etiquetas.includes(etiquetaElegida) ? etiquetaElegida : null
+  // Nota de calidad (docs/ux/02): filtro y orden, solo si alguna canción la tiene.
+  const hayNotas = useMemo(() => canciones.some((c) => c.calidad), [canciones])
+  const [notaElegida, setNotaElegida] = useState<FiltroNota | null>(null)
+  const [ordenNota, setOrdenNota] = useState(false)
+  const nota = hayNotas ? notaElegida : null
+  const porNota = hayNotas && ordenNota && !listaAbierta && !enHistorial
   const [movida, setMovida] = useState<{ id: string; grupoId: string; titulo: string } | null>(null)
   const [anuncio, setAnuncio] = useState('')
   const [cambioDeVista, setCambioDeVista] = useState(0)
@@ -334,23 +374,25 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
     id?: string
   } | null>(null)
 
-  const visibles = useMemo(
-    () => filtrarCanciones(enLista, filtro, busqueda, anclada, casilla, etiqueta),
-    [enLista, filtro, busqueda, anclada, casilla, etiqueta]
-  )
+  const visibles = useMemo(() => {
+    const v = filtrarCanciones(enLista, filtro, busqueda, anclada, casilla, etiqueta, nota)
+    return porNota ? ordenarPorNota(v) : v
+  }, [enLista, filtro, busqueda, anclada, casilla, etiqueta, nota, porNota])
   const { buscando, coincidencias } = useBusquedaLetra(busqueda, canciones)
   // Solo las que no están ya en la rejilla, en el orden de la biblioteca y con el mismo filtro.
   const enLetra = useMemo(() => {
     if (coincidencias.length === 0) return []
     const porId = new Map(coincidencias.map((c) => [c.id, c]))
     const arriba = new Set(visibles.map((c) => c.id))
-    return filtrarCanciones(enLista, filtro, '', null, casilla, etiqueta).flatMap((resumen) => {
-      const coincidencia = porId.get(resumen.id)
-      return coincidencia && !resumen.danada && !arriba.has(resumen.id)
-        ? [{ resumen, coincidencia }]
-        : []
-    })
-  }, [coincidencias, visibles, enLista, filtro, casilla, etiqueta])
+    return filtrarCanciones(enLista, filtro, '', null, casilla, etiqueta, nota).flatMap(
+      (resumen) => {
+        const coincidencia = porId.get(resumen.id)
+        return coincidencia && !resumen.danada && !arriba.has(resumen.id)
+          ? [{ resumen, coincidencia }]
+          : []
+      }
+    )
+  }, [coincidencias, visibles, enLista, filtro, casilla, etiqueta, nota])
   // Los grupos por fecha se calculan al mostrar la vista (no bajo el cursor ni al pasar la medianoche).
   const [ahora] = useState(() => new Date())
   const grupos = useMemo(
@@ -549,7 +591,7 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
       setAnuncio(letra > 0 ? BUS.letraAnuncio(recuento, letra) : recuento)
     }, RETRASO_ANUNCIO_MS)
     return () => clearTimeout(plazo)
-  }, [busqueda, filtro, agrupar, etiqueta])
+  }, [busqueda, filtro, agrupar, etiqueta, nota, porNota])
 
   // «Editar datos» movió la canción de grupo: se despliega el grupo, se enfoca y se anuncia.
   useEffect(() => {
@@ -723,6 +765,8 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
   const vivosRef = useRef(vivos)
   useEffect(() => {
     vivosRef.current = vivos
+    // «Continuar» puede repetirse desde el aviso de bloqueo, con la salida del editor ya cambiada.
+    sesionRef.current = sesion
   })
 
   /** Toast de error con el texto del código (`bib.toast.errorgenerico`) y "Copiar detalles". */
@@ -803,17 +847,21 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
           progresoVisto: progresoVisto(id)
         })
         // Con sesión abierta, Letra y Editor no se abren: se explica en `edi.bloqueo` (spec 06, E1).
-        if (edicionBloqueada && (paso === 'letra' || paso === 'editor')) {
-          abrirBloqueo()
+        const { bloqueoDe, abrirBloqueo } = sesionRef.current
+        const bloqueo = paso === 'letra' || paso === 'editor' ? bloqueoDe(id) : null
+        const abrir = (): void =>
+          ir({ tipo: 'cancion', id, paso: paso === 'anadir' ? 'fuente' : paso })
+        if (bloqueo) {
+          abrirBloqueo(bloqueo, abrir)
           return
         }
         // Fuente sin completar: resumen de la fuente de esa canción (wireframe E), no una vista nueva.
-        ir({ tipo: 'cancion', id, paso: paso === 'anadir' ? 'fuente' : paso })
+        abrir()
       } catch {
         mostrarToast({ tipo: 'error', mensaje: 'No se pudo abrir la canción.' })
       }
     },
-    [ir, edicionBloqueada, abrirBloqueo]
+    [ir]
   )
 
   const { abrirDialogoPantallas } = sesion
@@ -874,6 +922,7 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
       reproducirEnOtraPantalla: (id) => abrirDialogoPantallas({ inicio: { cancionId: id } }),
       editarDatos: (id) => void abrirEditarDatos(id),
       cambiarPortada: (id) => setDialogo({ tipo: 'portada', id }),
+      crearTemaPortada: (id) => setDialogo({ tipo: 'temaPortada', id }),
       alternarFavorita: (id) =>
         void cambiarLista({
           tipo: favoritas.has(id) ? 'quitar' : 'agregar',
@@ -1232,7 +1281,8 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
   const idsDeTodas = new Set(canciones.map((c) => c.id))
   const pendientesCola = sesion.estado?.pendientes.length ?? 0
   const cuentas = contarPorFiltro(canciones)
-  const filtrando = filtro !== 'todas' || busqueda.trim() !== '' || etiqueta !== null
+  const filtrando =
+    filtro !== 'todas' || busqueda.trim() !== '' || etiqueta !== null || nota !== null
   const texto = busqueda.trim()
   const agrupacion = AGRUPACIONES.find((a) => a.valor === agrupar) ?? AGRUPACIONES[0]!
 
@@ -1393,6 +1443,31 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
                     }))}
                   />
                 )}
+                {hayNotas && (
+                  <MenuContextual
+                    etiqueta={BUS.notaMenu}
+                    textoBoton={BUS.nota(nota)}
+                    items={[
+                      ...[null, ...FILTROS_NOTA].map((n) => ({
+                        id: n ?? 'todas',
+                        etiqueta: n === null ? BUS.notaTodas : BUS.notas[n],
+                        marcado: n === nota,
+                        alSeleccionar: () => setNotaElegida(n)
+                      })),
+                      ...(listaAbierta || enHistorial
+                        ? []
+                        : [
+                            {
+                              id: 'orden',
+                              etiqueta: BUS.notaOrden,
+                              separadorAntes: true,
+                              marcado: ordenNota,
+                              alSeleccionar: () => setOrdenNota((o) => !o)
+                            }
+                          ])
+                    ]}
+                  />
+                )}
                 {!listaAbierta && !enHistorial && (
                   <MenuContextual
                     etiqueta={BUS.agruparMenu}
@@ -1498,7 +1573,9 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
                           : LIS.vacia
                       : etiqueta !== null && texto === ''
                         ? BUS.sinEtiqueta(etiqueta)
-                        : textoSinResultados(filtro, texto)}
+                        : nota !== null && texto === ''
+                          ? BUS.sinNota
+                          : textoSinResultados(filtro, texto)}
                 </p>
               )
             )}
@@ -1614,6 +1691,9 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
         )}
         {dialogo?.tipo === 'portada' && dialogoResumen && (
           <DialogoPortada resumen={dialogoResumen} alCerrar={() => setDialogo(null)} />
+        )}
+        {dialogo?.tipo === 'temaPortada' && dialogoResumen && (
+          <DialogoTemaPortada resumen={dialogoResumen} alCerrar={() => setDialogo(null)} />
         )}
         {dialogo?.tipo === 'borrador' && dialogoResumen && (
           <DialogoConfirmar

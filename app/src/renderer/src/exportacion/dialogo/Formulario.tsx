@@ -47,6 +47,7 @@ export interface PropsFormulario {
   alCambiarResolucion(r: Resolucion): void
   alCambiarFps(f: Fps): void
   alCambiarFormato(f: FormatoId): void
+  alCambiarGraficos(marcada: boolean): void
   alCambiarDestino(): void
   /** `CANCION_EXPORTANDOSE` y esa exportación sigue: su `trabajoId` (V36). */
   exportacionExistente?: string | null
@@ -179,6 +180,7 @@ export function Formulario(p: PropsFormulario) {
           alCambiarResolucion={p.alCambiarResolucion}
           alCambiarFps={p.alCambiarFps}
           alCambiarFormato={p.alCambiarFormato}
+          alCambiarGraficos={p.alCambiarGraficos}
         />
         <div className={estilos.fila}>
           <label htmlFor={idDestino} className={estilos.etiquetaFila}>

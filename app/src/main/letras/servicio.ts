@@ -1,3 +1,5 @@
+import { marcarCoros } from '../../shared/eleccionVoz'
+import { aplicarSincronia, type LineaAlineada } from '../../shared/sincronia'
 import { randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { basename } from 'node:path'
@@ -11,6 +13,7 @@ import {
   type Cancion,
   type EdicionLetraIpc,
   type ElementoLetra,
+  type HuecoVoz,
   type Letra,
   type Preparacion
 } from '../../shared'
@@ -31,6 +34,7 @@ import {
   type GuardarTiempos,
   type GuardarLetra
 } from '../../shared/letrasBusqueda'
+import { conTexto } from '../../shared/apoyo'
 import { corregirDesfase } from '../../shared/encaje'
 import { normalizarReparto, validarReparto } from '../../shared/reparto'
 import { ErrorBiblioteca } from '../biblioteca/operaciones'
@@ -97,7 +101,13 @@ export class ServicioLetras {
   private readonly ahora: () => Date
   private readonly debounceMs: number
   private readonly datosLrclib: OpcionesServicioLetras['datosLrclib']
-  private visita: { id: string; cancionId: string; referencia: Letra | null } | null = null
+  /** `anadidas`: líneas que el editor ha puesto en esta visita; solo esas se pueden quitar. */
+  private visita: {
+    id: string
+    cancionId: string
+    referencia: Letra | null
+    anadidas: Set<string>
+  } | null = null
   private readonly alLiberar = new Set<(cancionId: string) => void>()
   private readonly escriturasTiempos = new Map<string, Promise<ResumenCancion>>()
 
@@ -117,7 +127,7 @@ export class ServicioLetras {
    */
   async guardar(
     peticion: GuardarLetra,
-    opciones: { porPreparacion?: boolean; datosLrclib?: RegistroLrclibDatos } = {}
+    opciones: { porPreparacion?: boolean; coros?: boolean; datosLrclib?: RegistroLrclibDatos } = {}
   ): Promise<ResumenCancion> {
     const cancion = this.biblioteca.obtener(peticion.cancionId)
     if (!cancion) throw noValido('La canción no existe o está dañada.')
@@ -137,6 +147,7 @@ export class ServicioLetras {
       lineas = normalizarLetra(peticion.lineas.map(soloTextoYTiempos)).map((l) =>
         l.tipo === 'linea' && l.fin_ms !== null ? { ...l, origen_fin: 'letra' as const } : l
       )
+      if (opciones.coros) lineas = marcarCoros(lineas)
       const idioma = detectarIdioma(lineas)
       letra = letraSchema.parse({
         origen: peticion.origen,
@@ -241,7 +252,12 @@ export class ServicioLetras {
     const liberada = this.soltarVisita()
     const cancion = this.biblioteca.obtener(cancionId)
     if (cancion) {
-      this.visita = { id: randomUUID(), cancionId, referencia: structuredClone(cancion.letra) }
+      this.visita = {
+        id: randomUUID(),
+        cancionId,
+        referencia: structuredClone(cancion.letra),
+        anadidas: new Set()
+      }
     }
     // Se avisa con la visita nueva ya puesta: quien escuche no debe escribir bajo ella.
     if (liberada) this.avisarLiberada(liberada)
@@ -293,13 +309,15 @@ export class ServicioLetras {
     const { letra } = cancion
     const visita = this.visita
     const referencia = visita?.referencia
+    // El editor puede haber movido líneas: cuentan las que hay, no su orden.
+    const enReferencia = new Map(referencia?.lineas.map((l) => [l.id, l]))
     if (
       visita?.id !== sesionId ||
       visita.cancionId !== cancionId ||
       !letra ||
       !referencia ||
       letra.lineas.length !== referencia.lineas.length ||
-      letra.lineas.some((linea, i) => linea.id !== referencia.lineas[i]?.id)
+      letra.lineas.some((linea) => !enReferencia.has(linea.id))
     ) {
       throw new ErrorBiblioteca(
         'LETRA_DESACTUALIZADA',
@@ -314,12 +332,12 @@ export class ServicioLetras {
     if (actual.texto === texto) {
       if (resumen) return this.escriturasTiempos.get(cancionId) ?? resumen
     }
-    const lineas = letra.lineas.map((l, j) => (j === i ? { ...sinPalabras(l), texto } : l))
+    const lineas = letra.lineas.map((l, j) => (j === i ? conTexto(sinPalabras(l), texto) : l))
     const nueva = letraSchema.safeParse({ ...letra, lineas })
     if (!nueva.success) throw noValido('El texto de la línea no es válido.')
 
     // Se actualiza antes de ceder el turno: el siguiente `guardarTiempos` ya ve el texto nuevo.
-    referencia.lineas[i] = { ...referencia.lineas[i]!, texto }
+    enReferencia.get(id)!.texto = texto
     return this.escribirTiempos(cancionId, nueva.data)
   }
 
@@ -400,6 +418,45 @@ export class ServicioLetras {
     return puestos
   }
 
+  /**
+   * Pone los tiempos escuchados con la voz (ADR 0047). `null`: el editor tiene abierta la canción y no se
+   * escribió. Lo hecho a mano se respeta (`aplicarSincronia`).
+   */
+  async aplicarSincronia(
+    cancionId: string,
+    alineadas: readonly LineaAlineada[],
+    dudosas: ReadonlySet<string> = new Set(),
+    /** Sustituyen a las guardadas (versos largos partidos por la preparación, ADR 0051). */
+    lineas?: readonly ElementoLetra[]
+  ): Promise<{ lineas: number } | null> {
+    if (this.visita?.cancionId === cancionId) return null
+    const cancion = this.biblioteca.obtener(cancionId)
+    if (!cancion?.letra) return { lineas: 0 }
+    const letra = lineas ? { ...cancion.letra, lineas: [...lineas] } : cancion.letra
+    const r = aplicarSincronia(letra, alineadas, {
+      duracionMs: cancion.metadatos.duracion_ms,
+      dudosas
+    })
+    if (r.cambiadas.length === 0) return { lineas: 0 }
+    const nueva = letraSchema.safeParse(r.letra)
+    if (!nueva.success) return { lineas: 0 }
+    await this.escribirTiempos(cancionId, nueva.data, false)
+    return { lineas: r.cambiadas.length }
+  }
+
+  /** Anota la voz que la letra no trae (ADR 0049). Con el editor abierto no escribe: lo hace él. */
+  async ponerVozSinLetra(cancionId: string, huecos: readonly HuecoVoz[]): Promise<void> {
+    const letra = this.biblioteca.obtener(cancionId)?.letra
+    if (!letra || this.visita?.cancionId === cancionId) return
+    const { voz_sin_letra: antes, ...resto } = letra
+    if (!antes && huecos.length === 0) return
+    await this.escribirTiempos(
+      cancionId,
+      { ...resto, ...(huecos.length > 0 ? { voz_sin_letra: [...huecos] } : {}) },
+      false
+    )
+  }
+
   /** El editor tiene abierta la letra de esa canción. */
   enEdicion(cancionId: string): boolean {
     return this.visita?.cancionId === cancionId
@@ -417,16 +474,38 @@ export class ServicioLetras {
     const { letra } = cancion
     const visita = this.visita
     const referencia = visita?.referencia
+    const guardadas = new Map(letra?.lineas.map((l) => [l.id, l]))
+    const iniciales = new Map(referencia?.lineas.map((l) => [l.id, l]))
+    // Líneas añadidas en esta visita, y las que se quitan al deshacerlo (ADR 0049). Repetir la petición vale.
+    const suyas = visita?.id === sesionId ? visita.anadidas : new Set<string>()
+    for (const { id, texto } of peticion.nuevas ?? []) {
+      if (guardadas.has(id)) continue
+      const vacia: ElementoLetra = {
+        id,
+        tipo: 'linea',
+        texto,
+        inicio_ms: null,
+        fin_ms: null,
+        palabras: null
+      }
+      guardadas.set(id, vacia)
+      iniciales.set(id, vacia)
+    }
+    for (const id of peticion.quitadas ?? []) {
+      if (!suyas.has(id)) continue
+      guardadas.delete(id)
+      iniciales.delete(id)
+    }
     if (
       visita?.id !== sesionId ||
       visita.cancionId !== cancionId ||
       !letra ||
       !referencia ||
-      letra.lineas.length !== tiempos.length ||
-      referencia.lineas.length !== tiempos.length ||
-      letra.lineas.some(
-        (linea, i) => linea.id !== tiempos[i]?.id || linea.id !== referencia.lineas[i]?.id
-      )
+      guardadas.size !== tiempos.length ||
+      iniciales.size !== tiempos.length ||
+      // El editor puede reordenar líneas; añadirlas y quitarlas, solo declarándolo.
+      new Set(tiempos.map((t) => t.id)).size !== tiempos.length ||
+      tiempos.some((t) => !guardadas.has(t.id) || !iniciales.has(t.id))
     ) {
       throw new ErrorBiblioteca(
         'LETRA_DESACTUALIZADA',
@@ -437,19 +516,42 @@ export class ServicioLetras {
     // Cambiar el desfase mueve la letra entera respecto a la voz: las líneas dadas por buenas dejan de
     // estar comprobadas (ADR 0024 §4, pregunta 0172). Vale aunque el cliente envíe `revisada`.
     const cambiaDesfase = offset_ms !== letra.offset_ms
-    const lineas = letra.lineas.map((guardada, i): ElementoLetra => {
-      const inicial = referencia.lineas[i]!
-      const { inicio_ms, fin_ms, palabras, origen_palabras, origen_fin, revisada, parte } =
-        tiempos[i]!
+    const lineas = tiempos.map((tiempo, i): ElementoLetra => {
+      const guardada = guardadas.get(tiempo.id)!
+      const inicial = iniciales.get(tiempo.id)!
+      const {
+        inicio_ms,
+        fin_ms,
+        palabras,
+        origen_palabras,
+        origen_fin,
+        origen_inicio,
+        revisada,
+        parte,
+        espera,
+        palabras_coro,
+        seccion,
+        alineacion
+      } = tiempo
       // `origen_palabras` solo se escribe con palabras manuales: en cualquier otro caso se quita.
       // `origen_fin` y `revisada` son el estado completo de la línea: ausentes = a mano / sin revisar.
       const linea = sinPalabras(guardada)
       delete linea.origen_fin
+      delete linea.origen_inicio
       delete linea.revisada
+      delete linea.alineacion
+      if (alineacion) linea.alineacion = alineacion
       // `parte` ausente = `c1` (el editor envía el reparto completo); una pausa no la lleva (ADR 0029 §1).
       delete linea.parte
       if (parte && linea.tipo === 'linea') linea.parte = parte
+      delete linea.espera
+      if (espera && linea.tipo === 'linea') linea.espera = espera
+      delete linea.palabras_coro
+      if (palabras_coro && linea.tipo === 'linea') linea.palabras_coro = palabras_coro
+      delete linea.seccion
+      if (seccion && linea.tipo === 'linea') linea.seccion = seccion
       if (origen_fin) linea.origen_fin = origen_fin
+      if (origen_inicio) linea.origen_inicio = origen_inicio
       if (revisada && !cambiaDesfase) linea.revisada = revisada
       if (linea.tipo === 'pausa') {
         if (
@@ -461,13 +563,13 @@ export class ServicioLetras {
         return { ...linea, inicio_ms, fin_ms, palabras: null }
       }
       if (palabras === null) return { ...linea, inicio_ms, fin_ms, palabras }
-      if (origen_palabras === 'manual') {
-        // Palabras hechas a mano: se validan contra el texto guardado y el fin de la línea (el fijado o,
+      if (origen_palabras === 'manual' || origen_palabras === 'auto') {
+        // Palabras hechas a mano o por la sincronía: se validan contra el texto guardado y el fin de la línea (el fijado o,
         // si no hay, el inicio del siguiente elemento); no se comparan con la referencia.
         const tope = fin_ms ?? tiempos[i + 1]?.inicio_ms ?? null
         if (validarPalabrasManuales({ texto: linea.texto, inicio_ms, palabras }, tope).length > 0)
           throw noValido('Las palabras no son válidas para la línea.')
-        return { ...linea, inicio_ms, fin_ms, palabras, origen_palabras: 'manual' }
+        return { ...linea, inicio_ms, fin_ms, palabras, origen_palabras }
       }
       const originales = inicial.palabras
       if (
@@ -494,7 +596,7 @@ export class ServicioLetras {
     })
 
     // `desfase_corregido_ms`: número = se anota, `null` = se borra, ausente = igual (ADR 0024 §1).
-    const { desfase_corregido_ms, partes: partesPrevias, ...sinDesfase } = letra
+    const { desfase_corregido_ms, partes: partesPrevias, voz_sin_letra, ...sinDesfase } = letra
     // Reparto (ADR 0029 §2): `partes` null = quitar, ausente = conservar.
     const partes = peticion.partes === undefined ? partesPrevias : peticion.partes
     const desfase =
@@ -506,7 +608,13 @@ export class ServicioLetras {
       desfase_corregido_ms !== undefined && peticion.desfase_corregido_ms === null
         ? { desfase_descartado: true as const }
         : {}
-    const candidata = { ...sinDesfase, lineas, ...(partes ? { partes } : {}) }
+    const huecos = peticion.voz_sin_letra === undefined ? voz_sin_letra : peticion.voz_sin_letra
+    const candidata = {
+      ...sinDesfase,
+      lineas,
+      ...(partes ? { partes } : {}),
+      ...(huecos?.length ? { voz_sin_letra: huecos } : {})
+    }
     if (validarReparto(candidata).length > 0) throw noValido('El reparto no es válido.')
     const nueva = letraSchema.safeParse({
       ...normalizarReparto(candidata),
@@ -515,6 +623,9 @@ export class ServicioLetras {
       ...(desfase != null ? { desfase_corregido_ms: desfase } : {})
     })
     if (!nueva.success) throw noValido('Los tiempos no son válidos.')
+    // La referencia sigue a las líneas que hay: la siguiente petición parte de esta letra.
+    for (const { id } of peticion.nuevas ?? []) suyas.add(id)
+    referencia.lineas = [...iniciales.values()].map((l) => ({ ...l }))
     const resumen = this.biblioteca.obtenerResumen(cancionId)
     if (resumen && JSON.stringify(nueva.data) === JSON.stringify(letra)) {
       return this.escriturasTiempos.get(cancionId) ?? resumen

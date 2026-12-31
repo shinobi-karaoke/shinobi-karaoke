@@ -265,8 +265,13 @@ export function fotogramasDeZonas(
         : { ...f, opacidadZona: ZONA_OPACIDAD_INACTIVA }
     }
     const esta = zona.id === destino
+    const { visibilidad = 1 } = global
     return {
       ...f,
+      lineas:
+        visibilidad < 1
+          ? f.lineas.map((l) => ({ ...l, retirada: l.retirada * visibilidad }))
+          : f.lineas,
       titulo: null,
       aparicion: global.aparicion,
       espera: esta ? global.espera : null,

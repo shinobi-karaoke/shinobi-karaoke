@@ -38,6 +38,7 @@ import {
   type VistaLineaTiempo
 } from './lineaTiempo'
 import { E } from './textos'
+import { FALTA, SECCION } from './textosLetraCompleta'
 import { R } from './revision/textos'
 import estilos from './pistaSincronia.module.css'
 
@@ -101,6 +102,11 @@ interface Props {
     /** Franjas de destino que aparecen (o dejan de aparecer) durante un arrastre: el editor las cuenta en el alto. */
     alArrastrar?(franjas: number): void
   }
+  /** Tramos cantados sin letra (ADR 0049), en tiempo de audio: se ven rayados. */
+  huecos?: readonly { desde_ms: number; hasta_ms: number }[]
+  /** Partes de la canción (propuesta 052), en tiempo de audio: rótulos que llevan a su línea. */
+  secciones?: readonly { id: string; nombre: string; ms: number }[]
+  irASeccion?(id: string): void
   /** Líneas seleccionadas (varias se mueven juntas al arrastrar). */
   seleccionadas?: readonly string[]
   /** La pista deja aquí la función que cancela el arrastre en curso (Esc, ADR 0029 §5); `true` si cancelaba algo. */
@@ -314,6 +320,9 @@ export function PistaSincronia({
   zoomRevision = 0,
   reparto,
   mensajeOnda,
+  huecos,
+  secciones,
+  irASeccion,
   seleccionadas,
   cancelarArrastreRef
 }: Props) {
@@ -676,6 +685,30 @@ export function PistaSincronia({
               )
             }
           />
+          {secciones?.map((s, i) => {
+            const sigue = secciones[i + 1]?.ms ?? duracionMs
+            // La parte en la que empieza el intervalo visible conserva su rótulo en el borde.
+            if (sigue <= inicioMs || s.ms >= finMs) return null
+            const desde = tiempoAPixel(vista, 100, Math.max(s.ms, inicioMs))
+            const hasta = tiempoAPixel(vista, 100, Math.min(sigue, finMs))
+            return (
+              <button
+                key={s.id}
+                type="button"
+                className={estilos.seccion}
+                data-seccion={s.id}
+                title={SECCION.ir(s.nombre)}
+                aria-label={SECCION.ir(s.nombre)}
+                // Con el teclado se salta desde Funciones › «Partes de la canción».
+                tabIndex={-1}
+                disabled={inactiva}
+                style={{ left: `${desde}%`, maxWidth: `${hasta - desde}%` }}
+                onClick={() => irASeccion?.(s.id)}
+              >
+                {s.nombre}
+              </button>
+            )
+          })}
         </div>
         <div
           className={`${estilos.pista} ${conCarriles ? estilos.conCarriles : ''} ${conSubfilas ? estilos.conSubfilas : ''}`}
@@ -731,6 +764,23 @@ export function PistaSincronia({
                 </div>
               )
             })}
+          {huecos?.map((h) => {
+            const visible = recortarIntervalo({ inicioMs: h.desde_ms, finMs: h.hasta_ms }, vista)
+            if (!visible) return null
+            const izquierda = tiempoAPixel(vista, 100, visible.inicioMs)
+            return (
+              <span
+                key={h.desde_ms}
+                className={estilos.hueco}
+                title={FALTA.region}
+                data-hueco-voz=""
+                style={{
+                  left: `${izquierda}%`,
+                  width: `${tiempoAPixel(vista, 100, visible.finMs) - izquierda}%`
+                }}
+              />
+            )
+          })}
           {modelo.pausas
             .filter((p) => p.tiempoMs >= inicioMs && p.tiempoMs <= finMs)
             .map((p) => (

@@ -1,4 +1,5 @@
 import { normalizarBusqueda } from '@shared/busqueda'
+import { NOTAS } from '@shared/calidad'
 import { recuentosBandeja } from '@shared/derivados'
 import { claveTexto } from '@shared/identidad'
 import type { ResumenCancionIpc } from '@shared/ipc'
@@ -6,6 +7,23 @@ import { esListaParaRevisar } from './tarjeta'
 import type { CasillaBandeja } from './textosPreparacion'
 
 export { normalizarBusqueda }
+
+/** Filtro por nota de calidad (ADR 0049). */
+export const FILTROS_NOTA = [...NOTAS, 'sin'] as const
+export type FiltroNota = (typeof FILTROS_NOTA)[number]
+
+const cumpleNota = (c: ResumenCancionIpc, nota: FiltroNota): boolean =>
+  (c.calidad?.nota ?? 'sin') === nota
+
+const PESO_NOTA = { revisar: 0, repasar: 1, buena: 2 } as const
+
+/** Primero las que hay que revisar y, a igual nota, las que tienen más por escuchar; sin nota, al final. */
+export function ordenarPorNota(canciones: readonly ResumenCancionIpc[]): ResumenCancionIpc[] {
+  const peso = (c: ResumenCancionIpc): number => (c.calidad ? PESO_NOTA[c.calidad.nota] : 3)
+  return [...canciones].sort(
+    (a, b) => peso(a) - peso(b) || (b.calidad?.revisarMs ?? 0) - (a.calidad?.revisarMs ?? 0)
+  )
+}
 
 export type FiltroBiblioteca = 'todas' | 'listas' | 'borradores'
 
@@ -90,7 +108,8 @@ export function filtrarCanciones(
   busqueda: string,
   siempre?: string | null,
   casilla?: CasillaBandeja | null,
-  etiqueta?: string | null
+  etiqueta?: string | null,
+  nota?: FiltroNota | null
 ): ResumenCancionIpc[] {
   return canciones.filter(
     (c) =>
@@ -98,7 +117,8 @@ export function filtrarCanciones(
       (cumpleFiltro(c, filtro) &&
         cumpleBusqueda(c, busqueda) &&
         (!casilla || casillaDe(c) === casilla) &&
-        (!etiqueta || tieneEtiqueta(c, etiqueta)))
+        (!etiqueta || tieneEtiqueta(c, etiqueta)) &&
+        (!nota || cumpleNota(c, nota)))
   )
 }
 

@@ -1,0 +1,121 @@
+/* Funciones opcionales (docs/ux/13). Solo tokens. */
+.bloque {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  width: 100%;
+  text-align: left;
+}
+.bloque h2,
+.bloque h3,
+.bloque p {
+  margin: 0;
+}
+.ayuda {
+  color: var(--texto-2);
+}
+.usos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--e-3) var(--e-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.usos strong,
+.opcion strong {
+  display: block;
+}
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.opcion {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--e-3);
+  padding: var(--e-3) var(--e-4);
+  border: 1px solid var(--borde);
+  border-radius: var(--r-m);
+  background: var(--fondo-1);
+}
+label.opcion {
+  cursor: pointer;
+}
+.opcion input {
+  align-self: start;
+  margin-top: 3px;
+}
+.cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-1);
+  min-width: 0;
+}
+.cifra {
+  color: var(--texto-2);
+  white-space: nowrap;
+}
+.etiqueta {
+  margin-left: var(--e-2);
+  color: var(--info);
+  font-size: var(--t-pequeno);
+  font-weight: 400;
+}
+.aptitud {
+  display: flex;
+  gap: var(--e-2);
+  align-items: flex-start;
+  font-size: var(--t-pequeno);
+}
+.aptitud svg {
+  flex: none;
+  margin-top: 2px;
+}
+.exito {
+  color: var(--exito);
+}
+.aviso {
+  color: var(--aviso);
+}
+.error {
+  color: var(--error);
+}
+.resumen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-2);
+  width: 100%;
+  margin: 0;
+}
+.resumen div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--e-3);
+}
+.resumen dt {
+  color: var(--texto-2);
+}
+.resumen dd {
+  margin: 0;
+}
+.fila {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-2);
+  padding: var(--e-3) 0;
+  border-top: 1px solid var(--borde);
+}
+.filaCabeza {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--e-4);
+}
+.filaCabeza > button {
+  flex: none;
+}

@@ -1,3 +1,4 @@
+import type { PasoPreparacion } from '@shared/cancion'
 import { aplicaPrepararEntrada } from '@shared/derivados'
 import type { EventoProgresoIpc, ResumenCancionIpc, TrabajoIpc } from '@shared/ipc'
 import type { EstadoSesionIpc } from '@shared/sesion'
@@ -145,8 +146,10 @@ function lineaDePreparando(r: ResumenCancionIpc): LineaPasoDatos | null {
   const texto = {
     buscando_letra: BIB_PREP.paso.buscando,
     comprobando: BIB_PREP.paso.comprobando,
-    ajustando_fines: BIB_PREP.paso.fines
-  }[r.preparacion?.paso as 'buscando_letra' | 'comprobando' | 'ajustando_fines']
+    ajustando_fines: BIB_PREP.paso.fines,
+    transcribiendo: BIB_PREP.paso.transcribiendo,
+    sincronizando: BIB_PREP.paso.sincronizando
+  }[r.preparacion?.paso as Exclude<PasoPreparacion, 'esperando_separacion'>]
   return texto ? { tipo: 'curso', texto, barra: null } : null
 }
 

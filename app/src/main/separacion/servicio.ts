@@ -17,7 +17,8 @@ import {
   type EstimacionCancion,
   type Manifiesto,
   type ModeloId,
-  type TrabajoIpc
+  type TrabajoIpc,
+  puedeSeparar
 } from '../../shared'
 import type { CambioCancion, ResumenCancion } from '../biblioteca'
 import { buscarAudio } from '../biblioteca/audio'
@@ -210,6 +211,9 @@ export class ServicioSeparacion {
       }
       if (this.deps.config.obtener().instalacion.estado !== 'completa') {
         throw new ErrorSeparacion('RUNTIME_NO_DISPONIBLE', 'El motor de audio no está instalado.')
+      }
+      if (!puedeSeparar(this.deps.config.obtener())) {
+        throw new ErrorSeparacion('MODELO_NO_DISPONIBLE', 'FUNCION_NO_INSTALADA')
       }
       this.deps.gestor.encolar(this.peticion(cancionId))
     } finally {

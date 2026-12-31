@@ -1,7 +1,8 @@
+import { buscarLrcJunto, guardarLetraLocal } from '../letras/letraLocal'
 import { extraDe } from '../../shared/datosExtra'
 import type { ServicioLote } from './lote'
 import { access, constants, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   esCodigoError,
   metadatosEditablesSchema,
@@ -64,6 +65,8 @@ export interface ImportacionLeida {
   larga: boolean
   /** El archivo tiene imagen: se puede guardar su video (ADR 0037). */
   conVideo: boolean
+  /** Hay un `.lrc` con su mismo nombre al lado (ADR 0051): su nombre, nunca la ruta. */
+  letraLocal: string | null
 }
 
 /** Subconjunto del servicio de biblioteca que usa la importación. */
@@ -173,6 +176,12 @@ export class ServicioImportacionArchivo {
         this.deps.valoresDatos?.() ?? { artistas: [], albumes: [] }
       )
       imp.propuesta = propuesta
+      // Se copia ya: el original podría moverse antes de confirmar.
+      const letraLocal = (await guardarLetraLocal(entrada, imp.ruta, this.deps.registrar))
+        ? await buscarLrcJunto(entrada)
+        : null
+      if (imp.controlador.signal.aborted)
+        throw new ErrorImportacion('CANCELADO', 'Importación cancelada.')
       imp.estado = 'lista'
       return {
         importacionId: imp.id,
@@ -186,7 +195,8 @@ export class ServicioImportacionArchivo {
         datos: propuesta.datos,
         gananciaDb: r.data.ganancia_db,
         larga: r.data.duracion_ms > UMBRAL_LARGA_MS,
-        conVideo: r.data.con_video === true
+        conVideo: r.data.con_video === true,
+        letraLocal: letraLocal && basename(letraLocal)
       }
     } catch (e) {
       imp.terminar()
@@ -265,6 +275,11 @@ export class ServicioImportacionArchivo {
           }
         })
         this.actual = null
+        await guardarLetraLocal(
+          imp.entrada,
+          join(this.deps.dirDatos, 'biblioteca', cancionId),
+          this.deps.registrar
+        )
         await this.borrarCarpeta(id)
         // Una canción de lote con el archivo perdido sigue su camino con el archivo nuevo (ADR 0026 §2).
         this.deps.alFuenteLista?.(cancionId)
@@ -279,7 +294,11 @@ export class ServicioImportacionArchivo {
             propuesta: imp.propuesta
           },
           { titulo: m.data.titulo, artista: m.data.artista, album },
-          { video: opciones.video, ...(opciones.instrumental ? { instrumental: true } : {}) }
+          {
+            video: opciones.video,
+            ...(opciones.instrumental ? { instrumental: true } : {}),
+            ...(opciones.eleccion ? { eleccion: opciones.eleccion } : {})
+          }
         )
         this.actual = null
         await this.borrarCarpeta(id)
@@ -302,7 +321,8 @@ export class ServicioImportacionArchivo {
           mezcla: r.mezcla,
           miniatura: null,
           ganancia_db: r.ganancia_db,
-          ...(opciones?.instrumental ? { instrumental: true as const } : {})
+          ...(opciones?.instrumental ? { instrumental: true as const } : {}),
+          ...(opciones?.eleccion ? { eleccion: opciones.eleccion } : {})
         },
         pasos: {
           fuente: {

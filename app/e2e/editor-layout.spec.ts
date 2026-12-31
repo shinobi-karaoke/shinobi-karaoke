@@ -490,7 +490,7 @@ test.describe('divisores accesibles (0159)', () => {
     await conEditor('div-teclado', async (v) => {
       await abrirEditor(v, T19)
       const seleccionada = () =>
-        v.getByRole('option', { selected: true }).getAttribute('aria-label')
+        v.locator('[role="option"][aria-selected="true"]').getAttribute('aria-label')
       const linea = await seleccionada()
       const lista = divisor(v, 'lista')
       await lista.focus()

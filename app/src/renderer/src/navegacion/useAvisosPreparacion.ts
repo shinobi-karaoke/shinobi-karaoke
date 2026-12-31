@@ -61,17 +61,17 @@ export function useAvisosPreparacion(vista: Vista, ir: (v: Vista) => void): void
                     : BIB_PREP.accion.anadirLetra,
               alAccionar: () => {
                 const editor = tipo === 'revisar'
-                if (editor && sesionRef.current.edicionBloqueada) {
-                  sesionRef.current.abrirBloqueo()
-                  return
-                }
-                irRef.current({
-                  tipo: 'cancion',
-                  id: ev.id,
-                  paso: editor ? 'editor' : 'letra',
-                  // «Revisar» de un toast abre el recorrido de revisión (spec 06, F11-E11).
-                  ...(editor ? { revisar: true } : {})
-                })
+                const abrir = (): void =>
+                  irRef.current({
+                    tipo: 'cancion',
+                    id: ev.id,
+                    paso: editor ? 'editor' : 'letra',
+                    // «Revisar» de un toast abre el recorrido de revisión (spec 06, F11-E11).
+                    ...(editor ? { revisar: true } : {})
+                  })
+                const bloqueo = editor ? sesionRef.current.bloqueoDe(ev.id) : null
+                if (bloqueo) sesionRef.current.abrirBloqueo(bloqueo, abrir)
+                else abrir()
               }
             }
           })

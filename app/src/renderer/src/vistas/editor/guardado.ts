@@ -42,6 +42,8 @@ export class GuardadoEditor {
   private destruido = false
   /** Texto de cada línea tal y como está escrito (id → texto). */
   private textos = new Map<string, string>()
+  /** La letra escrita lleva tramos sin letra: al vaciarlos hay que decirlo. */
+  private conHuecos = false
   private actual: EstadoGuardado['estado'] = 'guardado'
   private readonly reloj: NonNullable<Opciones['temporizador']>
 
@@ -56,6 +58,7 @@ export class GuardadoEditor {
 
   /** La letra del disco cambió fuera del editor (recarga): sus textos son los confirmados. */
   sincronizarTextos(letra: Letra): void {
+    this.conHuecos = letra.voz_sin_letra !== undefined
     this.textos = new Map(
       letra.lineas.filter((l) => l.tipo === 'linea').map((l) => [l.id, l.texto])
     )
@@ -73,13 +76,28 @@ export class GuardadoEditor {
         this.textos.set(linea.id, linea.texto)
       }
     }
+    // Líneas que la letra escrita aún no tiene, y las añadidas que se quitan al deshacer (ADR 0049).
+    const lineas = letra.lineas.filter((l) => l.tipo === 'linea')
+    const vivas = new Set(lineas.map((l) => l.id))
+    const nuevas = lineas
+      .filter((l) => !this.textos.has(l.id))
+      .map(({ id, texto }) => ({ id, texto }))
+    const quitadas = [...this.textos.keys()].filter((id) => !vivas.has(id))
     // El reparto viaja siempre completo y en su forma canónica; `null` quita `partes` cuando ya no
     // guarda nada (ADR 0029 §2). Normalizar aquí cubre también datos raros que se leyeron con tolerancia.
     const canonica = normalizarReparto(letra)
     await api.guardarTiempos({
       ...aPeticionTiempos(cancionId, canonica),
-      partes: canonica.partes ?? null
+      partes: canonica.partes ?? null,
+      ...(canonica.voz_sin_letra || this.conHuecos
+        ? { voz_sin_letra: canonica.voz_sin_letra ?? null }
+        : {}),
+      ...(nuevas.length > 0 ? { nuevas } : {}),
+      ...(quitadas.length > 0 ? { quitadas } : {})
     })
+    this.conHuecos = canonica.voz_sin_letra !== undefined
+    for (const l of nuevas) this.textos.set(l.id, l.texto)
+    for (const id of quitadas) this.textos.delete(id)
   }
 
   cambiarLetra(letra: Letra): void {

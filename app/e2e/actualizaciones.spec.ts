@@ -172,7 +172,7 @@ test.describe('Aviso de versión nueva', () => {
     [1280, 800],
     [1024, 576]
   ] as const) {
-    test(`primer arranque: la mención del aviso se ve y no hay scroll a ${ancho}x${alto} (F3-P1)`, async () => {
+    test(`primer arranque: la mención del aviso se alcanza y nada se sale a lo ancho a ${ancho}x${alto} (F3-P1)`, async () => {
       const datos = crearTemporal('actualizaciones-pa')
       const carpeta = crearTemporal('actualizaciones-pa-esc')
       mkdirSync(carpeta, { recursive: true })
@@ -207,13 +207,15 @@ test.describe('Aviso de versión nueva', () => {
           ({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0]!.setContentSize(w!, h!),
           [ancho, alto]
         )
-        await expect(v.getByText('Hola. Vamos a preparar tu estudio de karaoke.')).toBeVisible()
-        await expect(v.getByText(PA_ACTUALIZACIONES)).toBeVisible()
+        await expect(v.getByText('Te damos la bienvenida a Shinobi Karaoke')).toBeVisible()
+        // La lista de funciones es más alta que la ventana: se llega desplazándose (spec 13).
+        await v.getByText(PA_ACTUALIZACIONES).scrollIntoViewIfNeeded()
+        await expect(v.getByText(PA_ACTUALIZACIONES)).toBeInViewport()
         const m = await v.evaluate(() => ({
-          alto: document.documentElement.scrollHeight,
-          ventana: window.innerHeight
+          ancho: document.documentElement.scrollWidth,
+          ventana: window.innerWidth
         }))
-        expect(m.alto).toBeLessThanOrEqual(m.ventana)
+        expect(m.ancho).toBeLessThanOrEqual(m.ventana)
       } finally {
         await app.close()
         doble.servidor.close()
