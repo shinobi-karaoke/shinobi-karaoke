@@ -26,6 +26,15 @@ export const S = {
       'Shinobi Karaoke llevará el fin de cada línea al último momento con voz antes de la siguiente, sin cortar en las pausas cortas ni contar respiraciones. Las líneas sin un silencio al final, las que tienen tiempos por palabra hechos a mano y las pausas no cambian.',
     cancelar: 'Cancelar'
   },
+  sensibilidad: {
+    titulo: 'Sensibilidad',
+    opciones: { baja: 'Baja', normal: 'Normal', alta: 'Alta' },
+    ayuda: {
+      baja: 'Solo corta en silencios muy claros. Útil si se pierden finales suaves.',
+      normal: 'La recomendada para la mayoría de las canciones.',
+      alta: 'Corta aunque quede eco o un coro de fondo. Útil si las líneas terminan tarde.'
+    }
+  },
   lineas: (n: number, total: number): string =>
     n === 0
       ? 'Ningún fin cambia.'

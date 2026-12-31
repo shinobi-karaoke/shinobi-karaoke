@@ -652,6 +652,14 @@
 }
 
 /* Fila «Canta» del panel Sincronía y chip del riel (0.2.3 · feature 1). */
+.esperaHueco {
+  display: grid;
+  gap: var(--e-1);
+  width: 100%;
+}
+.esperaHueco small {
+  color: var(--texto-2);
+}
 .filaCanta {
   display: flex;
   gap: var(--e-2);

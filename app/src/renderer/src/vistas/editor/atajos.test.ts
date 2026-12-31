@@ -131,7 +131,10 @@ it('C abre «¿Quién canta?» fuera de campos de texto, sin Mayús y fuera del 
   expect(accionDeTecla(con('c', 'KeyC'), opciones)).toEqual({ tipo: 'quien_canta' })
   expect(accionDeTecla(con('c', 'KeyC'), { ...opciones, enCampoTexto: true })).toBeNull()
   expect(accionDeTecla(con('c', 'KeyC'), { ...opciones, sync: true })).toBeNull()
-  expect(accionDeTecla(con('C', 'KeyC', { shiftKey: true }), opciones)).toBeNull()
+  expect(accionDeTecla(con('C', 'KeyC', { shiftKey: true }), opciones)).toEqual({
+    tipo: 'parte_sonando',
+    parte: 'coro'
+  })
   expect(accionDeTecla(con('c', 'KeyC', { ctrlKey: true }), opciones)).toBeNull()
 })
 

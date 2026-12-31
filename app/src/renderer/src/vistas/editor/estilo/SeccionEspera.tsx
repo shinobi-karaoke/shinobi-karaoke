@@ -208,6 +208,18 @@ export function SeccionEspera({
             />
             {T.primera}
           </label>
+          <label className={estilosPanel.casilla}>
+            <input
+              type="checkbox"
+              checked={espera.ocultar_letra !== false}
+              disabled={ninguno}
+              onChange={(e) => cambiar({ ocultar_letra: e.currentTarget.checked }, 'ocultar')}
+            />
+            {T.ocultar}
+          </label>
+          {!ninguno && espera.ocultar_letra !== false && (
+            <p className={estilos.nota}>{T.ocultarAyuda}</p>
+          )}
           <CampoUmbral
             valor={espera.umbral_ms}
             alCambiar={(ms) => control.cambiar({ ...espera, umbral_ms: ms }, 'espera.umbral')}

@@ -613,19 +613,39 @@ describe('guardarTiempos en una visita', () => {
     expect(aPeticionTiempos(id, (await enDisco(id)).letra!)).toEqual(peticion)
   })
 
-  it('rechaza ids, longitud, orden y sesiones que ya no coinciden', async () => {
+  it('guarda las líneas en el orden nuevo, con su texto y su comodín, y vuelve al anterior', async () => {
+    const { id, peticion, sesionId } = await abrir(false)
+    const [a, p, b] = peticion.tiempos
+    await servicio.guardarTiempos(
+      { ...peticion, tiempos: [{ ...b!, espera: 'cuenta' }, p!, a!] },
+      sesionId
+    )
+    const textos = async () => (await enDisco(id)).letra!.lineas.map((l) => [l.texto, l.espera])
+    expect(await textos()).toEqual([
+      ['El aire vuelve', 'cuenta'],
+      ['', undefined],
+      ['Canta el río', undefined]
+    ])
+    await servicio.guardarTiempos(peticion, sesionId)
+    expect((await textos()).map(([t]) => t)).toEqual(['Canta el río', '', 'El aire vuelve'])
+  })
+
+  it('rechaza ids, longitud y sesiones que ya no coinciden, y un orden que cruza tiempos', async () => {
     const { id, peticion, sesionId } = await abrir()
     const caduca = { codigo: 'LETRA_DESACTUALIZADA' }
     const tiempos = peticion.tiempos
     for (const alterados of [
       tiempos.slice(1),
       tiempos.map((t, i) => (i === 0 ? { ...t, id: 'otro' } : t)),
-      tiempos.toReversed()
+      tiempos.map((t) => ({ ...t, id: tiempos[0]!.id }))
     ]) {
       await expect(
         servicio.guardarTiempos({ ...peticion, tiempos: alterados }, sesionId)
       ).rejects.toMatchObject(caduca)
     }
+    await expect(
+      servicio.guardarTiempos({ ...peticion, tiempos: tiempos.toReversed() }, sesionId)
+    ).rejects.toMatchObject({ codigo: 'ARGUMENTOS_NO_VALIDOS' })
     const nueva = servicio.abrirEdicion(id)!
     servicio.cerrarEdicion(sesionId)
     await expect(servicio.guardarTiempos(peticion, sesionId)).rejects.toMatchObject(caduca)

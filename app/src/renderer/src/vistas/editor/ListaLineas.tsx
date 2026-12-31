@@ -56,6 +56,8 @@ interface Props {
   /** Menú contextual de la fila: «Escuchar la línea (Mayús + L)» y «Borrar tiempos de esta línea (Supr)». */
   escucharLinea?(id: string): void
   borrarTiempos?(): void
+  /** Sube o baja la línea seleccionada un puesto en la letra. */
+  moverLinea?(sentido: -1 | 1): void
   /** Líneas seleccionadas (la principal es `seleccion`); sin ellas, solo la principal. */
   seleccionadas?: readonly string[]
   /** Colores de las partes para los chips; solo se usa con reparto. */
@@ -95,6 +97,7 @@ export function ListaLineas({
   motivoPreciso,
   escucharLinea,
   borrarTiempos,
+  moverLinea,
   seleccionadas,
   estilo,
   seleccionarVarias,
@@ -205,6 +208,24 @@ export function ListaLineas({
       etiqueta: E.preciso.escucharDesdeMenu,
       alSeleccionar: () => escuchar(id)
     })
+    if (moverLinea) {
+      const lineas = letra.lineas.filter((l) => l.tipo === 'linea')
+      items.push(
+        {
+          id: 'subir',
+          etiqueta: E.moverLinea.subir,
+          separadorAntes: true,
+          noDisponible: lineas[0]?.id === id ? E.moverLinea.primera : undefined,
+          alSeleccionar: () => moverLinea(-1)
+        },
+        {
+          id: 'bajar',
+          etiqueta: E.moverLinea.bajar,
+          noDisponible: lineas.at(-1)?.id === id ? E.moverLinea.ultima : undefined,
+          alSeleccionar: () => moverLinea(1)
+        }
+      )
+    }
     if (borrarTiempos) {
       items.push({
         id: 'borrar',

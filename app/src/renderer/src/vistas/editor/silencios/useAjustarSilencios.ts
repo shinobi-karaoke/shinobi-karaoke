@@ -3,7 +3,13 @@ import type { Espera } from '@shared/espera'
 import type { ApiShinobi, EstadoPicos } from '@shared/ipc'
 import type { Letra } from '@shared/letra'
 import { contador } from '@shared/letras/tiempos'
-import { detectarVoz, type PropuestaSilencios } from '@shared/silencios'
+import {
+  PARAMETROS_SILENCIOS,
+  SENSIBILIDADES,
+  detectarVoz,
+  type PropuestaSilencios,
+  type Sensibilidad
+} from '@shared/silencios'
 import { proponerAjusteSilenciosSinSolapes } from '@shared/solapes'
 import { mostrarToast } from '../../../componentes/gestorToasts'
 import type { AccionEditor } from '../estado'
@@ -46,8 +52,10 @@ export function motivosSilencios(e: EntradaMotivos): Motivo[] {
   return motivos
 }
 
+export type Propuestas = Record<Sensibilidad, PropuestaSilencios>
+
 export type ResultadoAjuste =
-  | { ok: true; propuesta: PropuestaSilencios }
+  | { ok: true; propuestas: Propuestas }
   | { ok: false; motivo: 'preparando' | 'error' | 'noDisponible' }
 
 interface EntradaCalculo {
@@ -70,14 +78,23 @@ export async function calcularAjuste(e: EntradaCalculo): Promise<ResultadoAjuste
           : 'noDisponible'
     return { ok: false, motivo }
   }
-  const voz = detectarVoz({ pasoMs: picos.pasoMs, pares: picos.pares })
+  const proponer = (sensibilidad: Sensibilidad): PropuestaSilencios => {
+    const p = { ...PARAMETROS_SILENCIOS, umbralRelativoDb: SENSIBILIDADES[sensibilidad] }
+    const voz = detectarVoz({ pasoMs: picos.pasoMs, pares: picos.pares }, p)
+    // Las líneas que suenan a la vez que otras no se tocan (la voz separada mezcla a los dos cantantes).
+    return proponerAjusteSilenciosSinSolapes(e.letra, voz, {
+      duracionMs: e.duracionMs,
+      espera: e.espera,
+      p
+    })
+  }
   return {
     ok: true,
-    // Las líneas que suenan a la vez que otras no se tocan (la voz separada mezcla a los dos cantantes).
-    propuesta: proponerAjusteSilenciosSinSolapes(e.letra, voz, {
-      duracionMs: e.duracionMs,
-      espera: e.espera
-    })
+    propuestas: {
+      baja: proponer('baja'),
+      normal: proponer('normal'),
+      alta: proponer('alta')
+    }
   }
 }
 
@@ -92,7 +109,10 @@ export function mismosRecuentos(a: PropuestaSilencios, b: PropuestaSilencios): b
 }
 
 export interface PropuestaAbierta {
+  /** La de la sensibilidad elegida. */
   propuesta: PropuestaSilencios
+  propuestas: Propuestas
+  sensibilidad: Sensibilidad
   /** Letra sobre la que se calculó (para mostrar los fines anteriores). */
   letraAntes: Letra
   espera: Espera
@@ -150,12 +170,20 @@ export function useAjustarSilencios(opciones: Opciones) {
     try {
       const r = await calcular()
       if (!r.ok) return avisarFalta(r.motivo)
-      if (r.propuesta.lineasCambiadas === 0) {
+      const { propuestas } = r
+      if (Object.values(propuestas).every((p) => p.lineasCambiadas === 0)) {
         mostrarToast({ tipo: 'info', mensaje: S.nada })
         anunciar(S.nada)
         return
       }
-      setAbierta({ propuesta: r.propuesta, letraAntes: letra, espera, obsoleto: false })
+      setAbierta({
+        propuesta: propuestas.normal,
+        propuestas,
+        sensibilidad: 'normal',
+        letraAntes: letra,
+        espera,
+        obsoleto: false
+      })
     } catch {
       avisarFalta('error')
     } finally {
@@ -175,13 +203,23 @@ export function useAjustarSilencios(opciones: Opciones) {
         setAbierta(null)
         return avisarFalta(r.motivo)
       }
-      const { propuesta } = r
+      const { sensibilidad } = abierta
+      const { propuestas } = r
+      const propuesta = propuestas[sensibilidad]
       if (propuesta.lineasCambiadas === 0 || !mismosRecuentos(abierta.propuesta, propuesta)) {
-        if (propuesta.lineasCambiadas === 0) {
+        if (Object.values(propuestas).every((p) => p.lineasCambiadas === 0)) {
           setAbierta(null)
           mostrarToast({ tipo: 'info', mensaje: S.nada })
           anunciar(S.nada)
-        } else setAbierta({ propuesta, letraAntes: letra, espera, obsoleto: true })
+        } else
+          setAbierta({
+            propuesta,
+            propuestas,
+            sensibilidad,
+            letraAntes: letra,
+            espera,
+            obsoleto: true
+          })
         return
       }
       despachar({
@@ -211,6 +249,11 @@ export function useAjustarSilencios(opciones: Opciones) {
   }, [abierta, calcular, despachar, anunciar])
 
   const cancelar = useCallback(() => setAbierta(null), [])
+  const elegir = useCallback(
+    (sensibilidad: Sensibilidad) =>
+      setAbierta((a) => a && { ...a, sensibilidad, propuesta: a.propuestas[sensibilidad] }),
+    []
+  )
 
-  return { buscando, abierta, resaltadas, pedir, confirmar, cancelar, mac: esMac() }
+  return { buscando, abierta, resaltadas, pedir, confirmar, cancelar, elegir, mac: esMac() }
 }
