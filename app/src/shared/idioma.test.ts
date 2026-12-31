@@ -11,6 +11,12 @@ describe('detectarIdioma', () => {
       'en'
     )
   })
+  it('portugués, sin confundirlo con el español', () => {
+    expect(
+      detectarIdioma('A lua foi embora e eu não sei voltar\nVocê levou a minha canção com o mar')
+    ).toBe('pt')
+    expect(detectarIdioma('De noche me quedo sin la luna\ny no sé para qué te canto')).toBe('es')
+  })
   it('sin texto suficiente o desconocido: null', () => {
     expect(detectarIdioma('')).toBeNull()
     expect(detectarIdioma('la la la')).toBeNull()

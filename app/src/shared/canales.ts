@@ -152,6 +152,13 @@ export const CANALES = {
     volverACalidad: 'runtime:volverACalidad',
     cancelarVolverACalidad: 'runtime:cancelarVolverACalidad'
   },
+  /** Funciones opcionales (ADR 0047). */
+  funciones: {
+    estado: 'funciones:estado',
+    instalar: 'funciones:instalar',
+    cancelar: 'funciones:cancelar',
+    quitar: 'funciones:quitar'
+  },
   app: {
     // El editor tiene cambios sin escribir (0090).
     guardadoPendiente: 'app:guardadoPendiente',
@@ -267,14 +274,10 @@ export const CANALES = {
     cancelar: 'fondos:cancelar'
   },
   /** Sincronía con la voz (ADR 0028 §3; canales confirmados en la pregunta 0166). */
-  alineacion: {
-    estado: 'alineacion:estado',
-    descargarModelo: 'alineacion:descargarModelo',
-    cancelarDescarga: 'alineacion:cancelarDescarga',
-    quitarModelo: 'alineacion:quitarModelo',
-    previsualizar: 'alineacion:previsualizar',
-    alinear: 'alineacion:alinear',
-    cancelar: 'alineacion:cancelar'
+  voz: {
+    sincronizar: 'voz:sincronizar',
+    transcribir: 'voz:transcribir',
+    cancelar: 'voz:cancelar'
   },
   eventos: {
     cancion: 'evento:cancion',
@@ -293,6 +296,7 @@ export const CANALES = {
     runtimeProgreso: 'runtime:progreso',
     /** Cambio de fase, estado o error del runtime (0036). */
     runtimeCambio: 'runtime:cambio',
+    funcionesCambio: 'funciones:cambio',
     /** Main pide confirmar el cierre con una instalación en curso (0036). */
     solicitudCierre: 'app:solicitudCierre',
     /** La consulta de YouTube espera o provoca una actualización de yt-dlp (0050). */
@@ -348,9 +352,7 @@ export const CANALES = {
     listasCambio: 'listas:cambio',
     historialCambio: 'historial:cambio',
     /** Progreso de la alineación y de la descarga de modelos (ADR 0028 §3.2). */
-    alineacionProgreso: 'alineacion:progreso',
-    /** Resultado de una alineación, en tiempo de audio (pregunta 0166). */
-    alineacionResultado: 'alineacion:resultado'
+    vozProgreso: 'voz:progreso'
   }
 } as const
 
@@ -433,6 +435,10 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.runtime.aceptarYUsarRapido]: PRINCIPAL,
   [CANALES.runtime.volverACalidad]: PRINCIPAL,
   [CANALES.runtime.cancelarVolverACalidad]: PRINCIPAL,
+  [CANALES.funciones.estado]: PRINCIPAL,
+  [CANALES.funciones.instalar]: PRINCIPAL,
+  [CANALES.funciones.cancelar]: PRINCIPAL,
+  [CANALES.funciones.quitar]: PRINCIPAL,
   [CANALES.app.guardadoPendiente]: PRINCIPAL,
   [CANALES.app.registrarError]: PRINCIPAL,
   [CANALES.app.confirmarCierre]: PRINCIPAL,
@@ -545,11 +551,7 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.almacenamiento.vaciarCaches]: PRINCIPAL,
   [CANALES.fondos.elegir]: PRINCIPAL,
   [CANALES.fondos.cancelar]: PRINCIPAL,
-  [CANALES.alineacion.estado]: PRINCIPAL,
-  [CANALES.alineacion.descargarModelo]: PRINCIPAL,
-  [CANALES.alineacion.cancelarDescarga]: PRINCIPAL,
-  [CANALES.alineacion.quitarModelo]: PRINCIPAL,
-  [CANALES.alineacion.previsualizar]: PRINCIPAL,
-  [CANALES.alineacion.alinear]: PRINCIPAL,
-  [CANALES.alineacion.cancelar]: PRINCIPAL
+  [CANALES.voz.sincronizar]: PRINCIPAL,
+  [CANALES.voz.transcribir]: PRINCIPAL,
+  [CANALES.voz.cancelar]: PRINCIPAL
 }

@@ -54,7 +54,12 @@ describe('gesto de marcadores', () => {
     expect(e.pasado).toHaveLength(0)
 
     const confirmada = reducirEditor(e, { tipo: 'confirmar_marcador', gesto: segunda, ahora: 0 })
-    expect(confirmada.actual.letra).toBe(segunda.resultado?.letra)
+    // Lo mismo que se previsualizó, y el inicio consta como puesto a mano (ADR 0047).
+    const [movida, ...resto] = segunda.resultado!.letra.lineas
+    expect(confirmada.actual.letra.lineas).toEqual([
+      { ...movida, origen_inicio: 'manual' },
+      ...resto
+    ])
     expect(confirmada.version).toBe(1)
     expect(confirmada.pasado).toHaveLength(1)
     expect(reducirEditor(confirmada, { tipo: 'deshacer' }).actual.letra).toBe(e.actual.letra)

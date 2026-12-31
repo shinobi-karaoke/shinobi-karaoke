@@ -31,6 +31,11 @@ const modeloSeparacion = z.enum(['calidad', 'rapido'])
 const instalacionSchema = z
   .object({
     estado: z.enum(['pendiente', 'en_curso', 'completa', 'dañada']).default('pendiente'),
+    /**
+     * Qué hay instalado (ADR 0047 §4): `basico` o también los componentes de IA. Las instalaciones
+     * anteriores no lo guardan y siempre fueron completas: por eso el valor por defecto es `ia`.
+     */
+    nivel: z.enum(['basico', 'ia']).default('ia'),
     reinstalar_componentes: z.boolean().default(false),
     fases: z
       .object({
@@ -338,6 +343,22 @@ const alineacionSchema = objetoTolerante({
   modelos_descargados: z.array(z.string().min(1).max(16)).max(32).catch([])
 })
 
+/** Funciones opcionales (ADR 0047); solo las cambia main. */
+const funcionesSchema = objetoTolerante({
+  /** Elegidas en la configuración inicial; `null` si la instalación es anterior a esa pantalla. */
+  elegidas: z
+    .array(z.enum(['separar', 'sincronizar', 'transcribir']))
+    .nullable()
+    .catch(null),
+  /** Modelos descargados y verificados, aparte del de separación. */
+  modelos: z.array(z.enum(['separar', 'sincronizar', 'transcribir'])).catch([])
+})
+
+/** Última versión cuyas novedades se enseñaron (docs/ux/14). */
+const novedadesSchema = objetoTolerante({
+  vista: z.string().max(40).nullable().catch(null)
+})
+
 export const configSchema = z.object({
   esquema: z.literal(VERSION_ESQUEMA_CONFIG).default(VERSION_ESQUEMA_CONFIG),
   instalacion: instalacionSchema,
@@ -347,6 +368,7 @@ export const configSchema = z.object({
   biblioteca: bibliotecaSchema,
   sala: salaSchema,
   musica: musicaSchema,
+  novedades: novedadesSchema,
   exportacion: exportacionSchema,
   aviso_youtube_aceptado: z.iso.datetime().nullable().default(null),
   /** Aviso legal propio de las listas de YouTube (ADR 0026 §3, 0.2.2). */
@@ -355,6 +377,7 @@ export const configSchema = z.object({
   preparacion: preparacionSchema,
   copias: copiasSchema,
   alineacion: alineacionSchema,
+  funciones: funcionesSchema,
   ultima_comprobacion_ytdlp: z.iso.datetime().nullable().default(null),
   estilo_predeterminado: estiloSchema.default(() => estiloPredeterminado())
 })

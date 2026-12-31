@@ -257,7 +257,7 @@ describe('vista previa', () => {
     expect(api.fuente.confirmarYoutube).toHaveBeenCalledWith(
       'q1',
       { titulo: 'Otro título', artista: 'Queen', album: null },
-      undefined
+      {}
     )
   })
 

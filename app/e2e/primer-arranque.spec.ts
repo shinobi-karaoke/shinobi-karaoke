@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import type { ApiShinobi } from '../src/shared/ipc'
-import { manifiestoSchema, requisitosDe, bytesTotalesInstalacion } from '../src/shared/manifiesto'
+import { manifiestoSchema, requisitosDe } from '../src/shared/manifiesto'
 import { configPredeterminada } from '../src/shared/config'
 import { contenidoDiminuto, manifiestoParaEscenario } from '../src/main/runtime/falso/escenario'
 import { crearTemporal } from './temporales'
@@ -79,7 +79,8 @@ const leerConfig = (datos: string): ReturnType<typeof configPredeterminada> =>
     typeof configPredeterminada
   >
 
-const BIENVENIDA = 'Hola. Vamos a preparar tu estudio de karaoke.'
+const BIENVENIDA = 'Te damos la bienvenida a Shinobi Karaoke'
+const SOLO_BASICO = 'Instalar solo el motor básico'
 
 /** Artefactos del perfil simulado Linux x64 con la ruta de Python del equipo que ejecuta la prueba. */
 function instalarRuntimeEnDisco(datos: string, conModelo: boolean): void {
@@ -130,38 +131,55 @@ function escribirConfigCompleta(datos: string): void {
   writeFileSync(join(datos, 'config.json'), JSON.stringify(config))
 }
 
+/** Instalación a medias de una versión anterior (sin `funciones.elegidas`): B5 y las tres fases. */
+function escribirConfigAnterior(datos: string): void {
+  const config = configPredeterminada()
+  config.instalacion.estado = 'pendiente'
+  config.instalacion.fases.motor = 'completada'
+  mkdirSync(datos, { recursive: true })
+  writeFileSync(join(datos, 'config.json'), JSON.stringify(config))
+}
+
+test('0. Solo el motor básico: sin modelos ni diagnóstico, y se puede entrar', async () => {
+  const e = preparar('pa0', { plataforma: 'linux-x64', gpu: null })
+  const app = await lanzar(e)
+  try {
+    const v = await app.firstWindow()
+    await v.getByRole('button', { name: SOLO_BASICO }).click()
+    await expect(v.getByRole('heading', { name: 'Todo listo' })).toBeVisible()
+    await v.getByRole('button', { name: 'Empezar' }).click()
+    await expect(v.getByRole('heading', { name: 'Tu biblioteca está vacía' })).toBeVisible()
+    const cfg = leerConfig(e.datos)
+    expect(cfg.instalacion).toMatchObject({ estado: 'completa', nivel: 'basico' })
+    expect(cfg.funciones.elegidas).toEqual([])
+    expect(cuenta(e, 'descarga')).toBe(0)
+    expect(cuenta(e, 'uv', 'pip install')).toBe(1)
+  } finally {
+    await app.close()
+  }
+})
+
 test('1. CPU, todo bien: B1 con las cifras del manifiesto, B2, B3 y la Biblioteca vacía', async () => {
   const e = preparar('pa1', { plataforma: 'linux-x64', gpu: null })
   const app = await lanzar(e)
   try {
     const v = await app.firstWindow()
     await expect(v.getByRole('heading', { name: BIENVENIDA })).toBeVisible()
-    const gb = (n: number): string => String(Math.round((n / 1e9) * 10) / 10).replace('.', ',')
-    const total = bytesTotalesInstalacion(manifiesto, 'linux-x64', 'cpu') as number
-    await expect(v.getByText(`Descarga: unos ${gb(total)} GB para tu equipo`)).toBeVisible()
-    await v.getByRole('button', { name: 'Preparar Shinobi Karaoke' }).click()
+    await v.getByRole('checkbox', { name: 'Separar la voz del instrumental' }).check()
+    await v.getByRole('button', { name: 'Descargar e instalar' }).click()
 
     await expect(v.getByRole('heading', { name: 'Preparando Shinobi Karaoke' })).toBeVisible()
-    for (const fase of [
-      'Preparando el motor de audio',
-      'Instalando componentes',
-      'Descargando el modelo de separación'
-    ]) {
-      await expect(v.getByText(fase).first()).toBeVisible()
-    }
-    await expect(
-      v.getByText(/separaremos las pistas con el modelo Calidad usando el procesador/).first()
-    ).toBeVisible()
-
+    await expect(v.getByText('Descargando el modelo de separación')).toHaveCount(0)
     await expect(v.getByRole('heading', { name: 'Todo listo' })).toBeVisible()
-    await expect(v.getByText('Modelo de separación: Calidad, con el procesador.')).toBeVisible()
+    // Se entra sin esperar a los modelos: se añaden con la app en marcha.
     await v.getByRole('button', { name: 'Empezar' }).click()
     await expect(v.getByRole('heading', { name: 'Tu biblioteca está vacía' })).toBeVisible()
+    await expect.poll(() => leerConfig(e.datos).separacion.modelos_descargados).toEqual(['calidad'])
 
     const cfg = leerConfig(e.datos)
     expect(cfg.instalacion.estado).toBe('completa')
     expect(cfg.instalacion.perfil_hardware).toBe('cpu')
-    expect(cfg.separacion.modelos_descargados).toEqual(['calidad'])
+    expect(cfg.instalacion.nivel).toBe('ia')
     expect(cuenta(e, 'uv', 'python install')).toBe(1)
     expect(cuenta(e, 'descarga')).toBe(1)
   } finally {
@@ -171,13 +189,13 @@ test('1. CPU, todo bien: B1 con las cifras del manifiesto, B2, B3 y la Bibliotec
 
 test('2. Sin espacio: B1 avisa y "Comprobar de nuevo" con más espacio habilita "Preparar"', async () => {
   const e = preparar('pa2', { espacioLibre: { desdeArchivo: 'espacio.txt' } })
-  writeFileSync(join(e.escenario, '..', 'espacio.txt'), '1000000000')
+  writeFileSync(join(e.escenario, '..', 'espacio.txt'), '100000000')
   const app = await lanzar(e)
   try {
     const v = await app.firstWindow()
     await expect(v.getByRole('heading', { name: BIENVENIDA })).toBeVisible()
-    await expect(v.getByText(/Necesitas [\d,]+ GB libres y tienes 1 GB\./)).toBeVisible()
-    const preparar = v.getByRole('button', { name: 'Preparar Shinobi Karaoke' })
+    await expect(v.getByText('No hay espacio suficiente.')).toBeVisible()
+    const preparar = v.getByRole('button', { name: SOLO_BASICO })
     // Con poco espacio el botón único es "Comprobar de nuevo" y no se puede preparar.
     await expect(preparar).toHaveCount(0)
 
@@ -185,7 +203,7 @@ test('2. Sin espacio: B1 avisa y "Comprobar de nuevo" con más espacio habilita 
     await v.getByRole('button', { name: 'Comprobar de nuevo' }).click()
     await expect(preparar).toBeEnabled()
     await expect(v.getByRole('button', { name: 'Comprobar de nuevo' })).toHaveCount(0)
-    await expect(v.getByText(/Necesitas [\d,]+ GB libres y tienes/)).toHaveCount(0)
+    await expect(v.getByText('No hay espacio suficiente.')).toHaveCount(0)
   } finally {
     await app.close()
   }
@@ -198,7 +216,7 @@ test('3. SIN_CONEXION en componentes: B4 con su texto y "Reintentar" termina sin
   const app = await lanzar(e)
   try {
     const v = await app.firstWindow()
-    await v.getByRole('button', { name: 'Preparar Shinobi Karaoke' }).click()
+    await v.getByRole('button', { name: SOLO_BASICO }).click()
     const aviso = v.getByRole('alert')
     await expect(aviso).toContainText('Sin conexión a internet.')
     await expect(aviso).toContainText('No perderás lo que ya se ha descargado.')
@@ -206,7 +224,7 @@ test('3. SIN_CONEXION en componentes: B4 con su texto y "Reintentar" termina sin
     await expect(v.getByRole('heading', { name: 'Todo listo' })).toBeVisible()
     expect(cuenta(e, 'uv', 'python install')).toBe(1)
     expect(cuenta(e, 'uv', 'pip install')).toBe(2)
-    expect(cuenta(e, 'descarga')).toBe(1)
+    expect(cuenta(e, 'descarga')).toBe(0)
   } finally {
     await app.close()
   }
@@ -214,9 +232,10 @@ test('3. SIN_CONEXION en componentes: B4 con su texto y "Reintentar" termina sin
 
 test('4. Pausar y salir durante el modelo cierra la app; al relanzar, B5 continúa y termina', async () => {
   const e = preparar('pa4', { fases: { ...FASES_RAPIDAS, modelo: { ms: 30_000 } } })
+  escribirConfigAnterior(e.datos)
   const app = await lanzar(e)
   const v = await app.firstWindow()
-  await v.getByRole('button', { name: 'Preparar Shinobi Karaoke' }).click()
+  await v.getByRole('button', { name: 'Continuar la preparación' }).click()
   await expect
     .poll(
       () =>
@@ -256,10 +275,11 @@ test('5. Rebaja cuda -> cpu por memoria: aviso, sigue Calidad (el total no baja)
     diagnostico: { perfil: 'cpu', motivoRebaja: 'memoria' },
     fases: { ...FASES_RAPIDAS, motor: { ms: 800 }, componentes: { ms: 1200 }, modelo: { ms: 1200 } }
   })
+  escribirConfigAnterior(e.datos)
   const app = await lanzar(e)
   try {
     const v = await app.firstWindow()
-    await expect(v.getByRole('heading', { name: BIENVENIDA })).toBeVisible()
+    await expect(v.getByRole('heading', { name: 'Continuamos donde lo dejamos' })).toBeVisible()
     await v.evaluate(() => {
       const api = (globalThis as unknown as { shinobi: ApiShinobi }).shinobi
       const w = globalThis as unknown as { __progreso: { total: number; pct: number }[] }
@@ -268,7 +288,7 @@ test('5. Rebaja cuda -> cpu por memoria: aviso, sigue Calidad (el total no baja)
         w.__progreso.push({ total: p.totalGlobal, pct: p.porcentajeGlobal })
       )
     })
-    await v.getByRole('button', { name: 'Preparar Shinobi Karaoke' }).click()
+    await v.getByRole('button', { name: 'Continuar la preparación' }).click()
     await expect(
       v
         .getByText(/no tiene memoria suficiente: separaremos las pistas con el modelo Calidad/)
@@ -348,10 +368,11 @@ test('9. Calidad no se puede preparar (VERIFICACION_FALLIDA): B4 ofrece Rápido;
   const e = preparar('pa9', {
     fallo: { fase: 'modelo', modelo: 'calidad', codigo: 'VERIFICACION_FALLIDA', veces: 'siempre' }
   })
+  escribirConfigAnterior(e.datos)
   const app = await lanzar(e)
   try {
     const v = await app.firstWindow()
-    await v.getByRole('button', { name: 'Preparar Shinobi Karaoke' }).click()
+    await v.getByRole('button', { name: 'Continuar la preparación' }).click()
     const aviso = v.getByRole('alert')
     await expect(aviso).toContainText('El archivo descargado no es correcto.')
     await expect(aviso).toContainText('Si no puedes esperar, hay otra opción: el modelo Rápido')
@@ -395,10 +416,11 @@ test('10. Falla también la descarga de Rápido: B4 sin oferta y "Reintentar" te
   const e = preparar('pa10', {
     fallo: { fase: 'modelo', codigo: 'VERIFICACION_FALLIDA', veces: 2 }
   })
+  escribirConfigAnterior(e.datos)
   const app = await lanzar(e)
   try {
     const v = await app.firstWindow()
-    await v.getByRole('button', { name: 'Preparar Shinobi Karaoke' }).click()
+    await v.getByRole('button', { name: 'Continuar la preparación' }).click()
     await expect(v.getByRole('button', { name: 'Usar el modelo Rápido…' })).toBeVisible()
     await v.getByRole('button', { name: 'Usar el modelo Rápido…' }).click()
     await v.getByRole('button', { name: 'Usar el modelo Rápido', exact: true }).click()
@@ -429,10 +451,11 @@ test('11. SIN_CONEXION al descargar el modelo: B4 no ofrece Rápido', async () =
   const e = preparar('pa11', {
     fallo: { fase: 'modelo', codigo: 'SIN_CONEXION', veces: 'siempre' }
   })
+  escribirConfigAnterior(e.datos)
   const app = await lanzar(e)
   try {
     const v = await app.firstWindow()
-    await v.getByRole('button', { name: 'Preparar Shinobi Karaoke' }).click()
+    await v.getByRole('button', { name: 'Continuar la preparación' }).click()
     const aviso = v.getByRole('alert')
     await expect(aviso).toContainText('Sin conexión a internet.')
     await expect(aviso).not.toContainText('modelo Rápido')

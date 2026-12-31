@@ -20,6 +20,7 @@ import {
   type PropuestaDatos,
   type ResultadoBusquedaIpc,
   type ResultadoInfoYoutube,
+  type EleccionVoz,
   type UsoVideo,
   type ValoresDatosIpc
 } from '../../shared'
@@ -658,7 +659,9 @@ export class ServicioYoutube {
             },
             datos,
             opciones?.instrumental,
-            opciones?.video
+            opciones?.video,
+            false,
+            opciones?.eleccion
           )
       this.consultas.delete(consultaId)
       return resumen
@@ -716,7 +719,8 @@ export class ServicioYoutube {
     metadatos: DatosNuevaCancion['metadatos'],
     instrumental?: boolean,
     video?: UsoVideo,
-    directo = false
+    directo = false,
+    eleccion?: EleccionVoz
   ): Promise<ResumenCancion> {
     const { biblioteca } = this.deps
     let resumen = await biblioteca.crear({
@@ -730,7 +734,8 @@ export class ServicioYoutube {
         miniatura: null,
         ganancia_db: 0,
         ...(instrumental ? { instrumental: true as const } : {}),
-        ...(video ? { video_pendiente: video } : {})
+        ...(video ? { video_pendiente: video } : {}),
+        ...(eleccion ? { eleccion } : {})
       },
       pasos: {
         fuente: { estado: 'pendiente', actualizado: this.ahora().toISOString(), error: null }

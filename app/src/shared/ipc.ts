@@ -1,3 +1,10 @@
+import {
+  lineaAlineadaSchema,
+  resultadoTranscribirSchema,
+  type LineaAlineada,
+  type ResultadoTranscribir
+} from './sincronia'
+import { FUNCIONES, type FuncionId } from './funciones'
 import { historialSchema, type EntradaHistorial } from './historial'
 import { listasSchema, operacionListaSchema, type Lista, type OperacionLista } from './listas'
 import { z } from 'zod'
@@ -6,6 +13,7 @@ import { CANALES } from './canales'
 import type { AbrirCancionIpc, AvisoTrabajoIpc } from './avisos'
 import {
   cancionSchema,
+  eleccionVozSchema,
   ESTADOS_PASO,
   ESTADOS_PREPARACION,
   MODALIDADES,
@@ -713,6 +721,7 @@ export const configParcialRendererSchema = z.strictObject({
   sala: z
     .strictObject({ youtube: z.boolean().optional(), videos: z.enum(VIDEOS_SALA).optional() })
     .optional(),
+  novedades: z.strictObject({ vista: z.string().max(40).nullable().optional() }).optional(),
   // Música entre canciones (ADR 0045).
   musica: z
     .strictObject({
@@ -925,6 +934,8 @@ export const estadoRuntimeSchema = z.object({
   /** B4 puede ofrecer el modelo Rápido (0057): fallo definitivo de Calidad y sin `rapidoPendiente`. */
   ofrecerRapido: z.boolean(),
   /** "Volver a Calidad" en curso o fallida; operación del runtime, no un trabajo (0057). */
+  /** Solo motor básico: sin componentes de IA ni fase de modelo (ADR 0047). */
+  basico: z.boolean().optional(),
   volverACalidad: z
     .object({
       estado: z.enum(['descargando', 'error']),
@@ -935,6 +946,41 @@ export const estadoRuntimeSchema = z.object({
     .nullable()
 })
 export type EstadoRuntimeIpc = z.infer<typeof estadoRuntimeSchema>
+
+/** Funciones opcionales (ADR 0047): lo instalado, lo que se está añadiendo y el catálogo. */
+const funcionSchema = z.enum(FUNCIONES)
+export const estadoFuncionesSchema = z.object({
+  instaladas: z.array(funcionSchema),
+  pendientes: z.array(funcionSchema),
+  actual: z
+    .object({
+      pieza: z.enum(['ia', ...FUNCIONES]),
+      bytes: z.number().nonnegative(),
+      total: z.number().nonnegative()
+    })
+    .nullable(),
+  error: z
+    .object({ pieza: z.enum(['ia', ...FUNCIONES]), codigo: z.string(), mensaje: z.string() })
+    .nullable(),
+  ramBytes: z.number().nonnegative(),
+  gpu: z.string().nullable(),
+  espacioLibre: z.number().nonnegative(),
+  /** Descarga del motor básico y de los componentes de IA; 0 si ya están. */
+  bytesBasico: z.number().nonnegative(),
+  bytesIa: z.number().nonnegative(),
+  /** Espacio libre que pide cada etapa. El de IA ya cuenta el modelo de separación. */
+  espacioBasico: z.number().nonnegative(),
+  espacioIa: z.number().nonnegative(),
+  catalogo: z.array(
+    z.object({
+      id: funcionSchema,
+      bytes: z.number().nonnegative(),
+      disponible: z.boolean(),
+      aptitud: z.enum(['bien', 'lento', 'justo', 'no_recomendado'])
+    })
+  )
+})
+export type EstadoFuncionesIpc = z.infer<typeof estadoFuncionesSchema>
 
 /** Origen del consentimiento de Rápido. No existe `ajustes`: Rápido no es elegible desde Ajustes. */
 export const origenRapidoSchema = z.enum(['primer_arranque', 'separacion'])
@@ -1379,7 +1425,8 @@ export const opcionesConfirmarFuenteSchema = z
     cancionId: idCancionSchema.optional(),
     instrumental: z.literal(true).optional(),
     /** Guardar también el video (ADR 0037). */
-    video: z.enum(USOS_VIDEO).optional()
+    video: z.enum(USOS_VIDEO).optional(),
+    eleccion: eleccionVozSchema.optional()
   })
   .refine(
     (o) => !(o.cancionId && (o.instrumental || o.video)),
@@ -1754,61 +1801,28 @@ export const medioElegidoSchema = z.object({
 })
 export type MedioElegidoIpc = z.infer<typeof medioElegidoSchema>
 
-/** Sincronía con la voz (ADR 0028 §3; canales y formas confirmados en la pregunta 0166). */
-export const estadoAlineacionSchema = z.object({
-  /** `false` si la prueba técnica no sirvió o el perfil no lo admite (`ALINEACION_NO_DISPONIBLE`). */
-  disponible: z.boolean(),
-  modelos: z.array(
-    z.object({
-      idioma: z.string(),
-      bytes: z.number().nonnegative(),
-      descargado: z.boolean(),
-      licencia: z.string()
-    })
-  )
-})
-export type EstadoAlineacionIpc = z.infer<typeof estadoAlineacionSchema>
-export const idiomaAlineacionSchema = z.strictObject({ idioma: z.string().min(2).max(16) })
-const peticionAlinearForma = {
+/** Funciones que escuchan la voz separada (ADR 0047): sincronizar y escribir la letra. */
+export const sincronizarSchema = z.strictObject({
   cancionId: idCancionSchema,
-  idioma: z.string().min(2).max(16),
-  /** Solo estas líneas; sin él, toda la letra. */
-  ids: z.array(z.string().min(1).max(200)).max(5000).optional()
-}
-export const previsualizarAlineacionSchema = z.strictObject(peticionAlinearForma)
-export const previsualizacionAlineacionSchema = z.object({
-  /** Líneas que se tocarían, fines a mano que solo se cambian si el usuario lo marca y modelo listo. */
-  lineas: z.number().int().nonnegative(),
-  finesAMano: z.number().int().nonnegative(),
-  idioma: z.string().nullable(),
-  modeloDescargado: z.boolean()
+  /** El texto va con la petición: el editor puede tener cambios sin guardar. */
+  lineas: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(200),
+        texto: z.string().max(1000),
+        /** Inicio puesto a mano, en tiempo de audio. */
+        desde_ms: z.number().int().nonnegative().optional()
+      })
+    )
+    .min(1)
+    .max(2000)
 })
-export const alinearSchema = z.strictObject(peticionAlinearForma)
-export const resultadoAlinearSchema = z.object({ trabajoId: z.string() })
-export const cancelarAlineacionSchema = z.strictObject({ trabajoId: z.string().min(1).max(200) })
-export interface ProgresoAlineacionIpc {
-  /** Descarga de un modelo o alineación de una canción. */
-  tipo: 'modelo' | 'alineacion'
-  referencia: string
-  fase: 'cargando_modelo' | 'alineando' | 'descargando'
-  hechas: number
-  total: number
-}
-
-/** Evento `alineacion:resultado`: tiempos en tiempo de audio (pregunta 0166). */
-export interface ResultadoAlineacionIpc {
-  trabajoId: string
+export interface ProgresoVozIpc {
   cancionId: string
-  resultado: {
-    lineas: {
-      id: string
-      finMs: number
-      confianza: number
-      palabras: { inicioMs: number; finMs: number }[]
-    }[]
-    omitidas: { id: string; motivo: string }[]
-  } | null
-  error: ErrorIpc | null
+  tarea: 'sincronizar' | 'transcribir'
+  fase: 'en_espera' | 'preparando' | 'escuchando' | 'fin'
+  /** 0-1, o `null` si no se sabe. */
+  valor: number | null
 }
 
 // --- Errores y contrato ----------------------------------------------------
@@ -1931,7 +1945,18 @@ export const CONTRATO = {
     res: requisitosRuntimeSchema
   },
   // Arranca (o continúa) la instalación y responde al momento; el resultado llega por `alCambiar`.
-  [CANALES.runtime.instalar]: { args: vacio, res: z.void() },
+  // Con funciones, las guarda como elegidas: se añaden al terminar el motor básico (ADR 0047 §4).
+  [CANALES.runtime.instalar]: {
+    args: z.union([vacio, z.tuple([z.array(funcionSchema).max(FUNCIONES.length)])]),
+    res: z.void()
+  },
+  [CANALES.funciones.estado]: { args: vacio, res: estadoFuncionesSchema },
+  [CANALES.funciones.instalar]: {
+    args: z.tuple([z.array(funcionSchema).min(1).max(FUNCIONES.length)]),
+    res: z.void()
+  },
+  [CANALES.funciones.cancelar]: { args: vacio, res: z.void() },
+  [CANALES.funciones.quitar]: { args: z.tuple([funcionSchema]), res: z.void() },
   [CANALES.runtime.pausar]: { args: vacio, res: z.void() },
   [CANALES.runtime.detalles]: { args: vacio, res: z.string() },
   [CANALES.runtime.estimarSeparacion]: {
@@ -2208,16 +2233,13 @@ export const CONTRATO = {
   [CANALES.sala.expulsar]: { args: z.tuple([z.uuid()]), res: z.void() },
   [CANALES.fondos.elegir]: { args: vacio, res: medioElegidoSchema.nullable() },
   [CANALES.fondos.cancelar]: { args: vacio, res: z.void() },
-  [CANALES.alineacion.estado]: { args: vacio, res: estadoAlineacionSchema },
-  [CANALES.alineacion.descargarModelo]: { args: z.tuple([idiomaAlineacionSchema]), res: z.void() },
-  [CANALES.alineacion.cancelarDescarga]: { args: z.tuple([idiomaAlineacionSchema]), res: z.void() },
-  [CANALES.alineacion.quitarModelo]: { args: z.tuple([idiomaAlineacionSchema]), res: z.void() },
-  [CANALES.alineacion.previsualizar]: {
-    args: z.tuple([previsualizarAlineacionSchema]),
-    res: previsualizacionAlineacionSchema
+  // Responden al terminar; el avance llega por `voz:progreso`. No escriben en la canción.
+  [CANALES.voz.sincronizar]: {
+    args: z.tuple([sincronizarSchema]),
+    res: z.array(lineaAlineadaSchema)
   },
-  [CANALES.alineacion.alinear]: { args: z.tuple([alinearSchema]), res: resultadoAlinearSchema },
-  [CANALES.alineacion.cancelar]: { args: z.tuple([cancelarAlineacionSchema]), res: z.void() }
+  [CANALES.voz.transcribir]: { args: unId, res: resultadoTranscribirSchema },
+  [CANALES.voz.cancelar]: { args: unId, res: z.void() }
 } as const
 
 export type CanalInvocable = keyof typeof CONTRATO
@@ -2468,18 +2490,12 @@ export interface ApiShinobi {
     alProgreso(cb: (valor: number | null) => void): () => void
   }
   /** Sincronía con la voz (ADR 0028; canales confirmados en la pregunta 0166). */
-  alineacion: {
-    estado(): Promise<EstadoAlineacionIpc>
-    descargarModelo(idioma: string): Promise<void>
-    cancelarDescarga(idioma: string): Promise<void>
-    quitarModelo(idioma: string): Promise<void>
-    previsualizar(
-      peticion: z.infer<typeof previsualizarAlineacionSchema>
-    ): Promise<z.infer<typeof previsualizacionAlineacionSchema>>
-    alinear(peticion: z.infer<typeof alinearSchema>): Promise<{ trabajoId: string }>
-    cancelar(trabajoId: string): Promise<void>
-    alProgreso(cb: (progreso: ProgresoAlineacionIpc) => void): () => void
-    alResultado(cb: (resultado: ResultadoAlineacionIpc) => void): () => void
+  /** Escuchar la voz separada (ADR 0047). */
+  voz: {
+    sincronizar(peticion: z.infer<typeof sincronizarSchema>): Promise<LineaAlineada[]>
+    transcribir(cancionId: string): Promise<ResultadoTranscribir>
+    cancelar(cancionId: string): Promise<void>
+    alProgreso(cb: (progreso: ProgresoVozIpc) => void): () => void
   }
   trabajos: {
     /** Trabajos en curso y en cola (los terminados solo llegan por `alCambiar`). */
@@ -2591,7 +2607,7 @@ export interface ApiShinobi {
     /** Requisitos previos (0031); `recalcularEspacio` fuerza una nueva lectura del espacio libre. */
     requisitos(opciones: { recalcularEspacio: boolean }): Promise<RequisitosRuntimeIpc>
     /** Instala o continúa (también Reintentar, Continuar y Reparar); no espera al final. */
-    instalar(): Promise<void>
+    instalar(funciones?: FuncionId[]): Promise<void>
     pausar(): Promise<void>
     /** Texto de "Copiar detalles" (ux/01 criterio 8). */
     detalles(): Promise<string>
@@ -2611,6 +2627,15 @@ export interface ApiShinobi {
     cancelarVolverACalidad(): Promise<void>
     alProgreso(cb: (progreso: ProgresoRuntimeIpc) => void): () => void
     alCambiar(cb: (estado: EstadoRuntimeIpc) => void): () => void
+  }
+  /** Funciones opcionales (ADR 0047): se añaden y se quitan con la app en marcha. */
+  funciones: {
+    estado(): Promise<EstadoFuncionesIpc>
+    /** Empieza a descargarlas, con lo que necesiten; no espera al final. */
+    instalar(ids: FuncionId[]): Promise<void>
+    cancelar(): Promise<void>
+    quitar(id: FuncionId): Promise<void>
+    alCambiar(cb: (estado: EstadoFuncionesIpc) => void): () => void
   }
   app: {
     /** Responde a `alSolicitudCierre`: main pausa la instalación y cierra. No responder = seguir. */

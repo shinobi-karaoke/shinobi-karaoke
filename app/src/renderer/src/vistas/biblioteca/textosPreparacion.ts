@@ -27,6 +27,8 @@ export const BIB_PREP = {
     buscando: 'Buscando la letra…',
     comprobando: 'Comprobando la letra…',
     fines: 'Ajustando los fines…',
+    transcribiendo: 'Escribiendo la letra desde la voz…',
+    sincronizando: 'Sincronizando con la voz…',
     elige: (n: number) => `Elige la letra · ${n} ${plural(n, 'candidata', 'candidatas')}`,
     noEncontrada: 'No encontramos la letra',
     instrumental: 'Instrumental, según LRCLIB',

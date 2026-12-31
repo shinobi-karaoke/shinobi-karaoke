@@ -8,7 +8,7 @@ import {
   CircleX,
   RefreshCw
 } from 'lucide-react'
-import type { EstadoRuntimeIpc, FaseRuntime } from '@shared/ipc'
+import type { EstadoFuncionesIpc, EstadoRuntimeIpc, FaseRuntime } from '@shared/ipc'
 import { AvisoEnLinea } from '../../componentes/AvisoEnLinea'
 import { BarraProgreso } from '../../componentes/BarraProgreso'
 import { Boton } from '../../componentes/Boton'
@@ -18,6 +18,8 @@ import { mostrarToast } from '../../componentes/gestorToasts'
 import { aMb, enfocar, FASES, nombreFase, textoEta, type AcumuladoProgreso } from './modelo'
 import { Logotipo } from './PantallasInicio'
 import { RAPIDO } from '../aviso-rapido/textos'
+import { AvanceFunciones, ErrorFunciones } from '../funciones/Piezas'
+import { FN } from '../funciones/textos'
 import { PA } from './textos'
 import estilos from './primerArranque.module.css'
 import { copiarDetalles } from '../../soporte/detalles'
@@ -88,13 +90,15 @@ interface ListaFasesProps {
   sinProgreso?: boolean
   /** Modelo que se descarga: con Rápido la fase del modelo lo dice. */
   modo?: 'calidad' | 'rapido' | null
+  /** Solo motor básico: sin fase de modelo (ux/13 §2). */
+  basico?: boolean | undefined
 }
 
-function ListaFases({ fases, acumulado, sinProgreso, modo = null }: ListaFasesProps) {
+function ListaFases({ fases, acumulado, sinProgreso, modo = null, basico }: ListaFasesProps) {
   const p = acumulado.ultimo
   return (
     <ol className={estilos.fases} aria-label={PA.instalandoTitulo}>
-      {FASES.map((f) => {
+      {FASES.filter((f) => !basico || f !== 'modelo').map((f) => {
         const estado = fases[f]
         const enCurso = estado === 'en_curso'
         const subestado = enCurso && f === 'componentes' && p?.comprobando
@@ -140,6 +144,7 @@ interface InstalandoProps {
   rebajaResaltada: boolean
   alPausar: () => void
   modo?: 'calidad' | 'rapido' | null
+  basico?: boolean | undefined
 }
 
 export function Instalando({
@@ -148,7 +153,8 @@ export function Instalando({
   mensajeModo,
   rebajaResaltada,
   alPausar,
-  modo = null
+  modo = null,
+  basico
 }: InstalandoProps) {
   // Un reloj de 1 s: el tiempo restante sale a los 10 s y se refresca como mucho una vez por segundo.
   const [ahora, setAhora] = useState(() => Date.now())
@@ -164,7 +170,7 @@ export function Instalando({
       <h1 id="pa-titulo" className={`t-titulo ${estilos.titulo}`}>
         {PA.instalandoTitulo}
       </h1>
-      <ListaFases fases={fases} acumulado={acumulado} modo={modo} />
+      <ListaFases fases={fases} acumulado={acumulado} modo={modo} basico={basico} />
       <div className={estilos.total}>
         <BarraProgreso
           etiqueta={PA.total}
@@ -196,8 +202,10 @@ export function ErrorInstalacion({
   oferta = null,
   alReintentar,
   alRapido,
-  alSalir
+  alSalir,
+  basico
 }: {
+  basico?: boolean | undefined
   fases: Record<FaseRuntime, EstadoFase>
   acumulado: AcumuladoProgreso
   titulo: string
@@ -215,7 +223,7 @@ export function ErrorInstalacion({
       <h1 id="pa-titulo" className={`t-titulo ${estilos.titulo}`}>
         {PA.instalandoTitulo}
       </h1>
-      <ListaFases fases={fases} acumulado={acumulado} sinProgreso />
+      <ListaFases fases={fases} acumulado={acumulado} sinProgreso basico={basico} />
       <div className={estilos.ancho}>
         <AvisoEnLinea tipo="error">
           <strong>{titulo}</strong> {cuerpo}
@@ -240,8 +248,11 @@ export function TodoListo({
   modo,
   tiempo,
   rapido = false,
+  funciones,
   alEmpezar
 }: {
+  /** Solo motor básico: estado de las funciones elegidas (ux/13 §2). */
+  funciones?: EstadoFuncionesIpc | null
   modo: string | null
   tiempo: string | null
   /** Variante Rápido: añade `pa.listo.rapido` (ux/01, B3 con el modelo Rápido). */
@@ -257,7 +268,17 @@ export function TodoListo({
       <h1 id="pa-titulo" className={`t-titulo ${estilos.titulo}`}>
         {PA.listoTitulo}
       </h1>
-      <p className={estilos.texto}>{PA.listoCuerpo}</p>
+      {funciones ? (
+        <>
+          <p className={estilos.texto}>
+            {funciones.actual || funciones.pendientes.length > 0 ? FN.listoBajando : FN.listo}
+          </p>
+          <AvanceFunciones estado={funciones} />
+          <ErrorFunciones estado={funciones} />
+        </>
+      ) : (
+        <p className={estilos.texto}>{PA.listoCuerpo}</p>
+      )}
       {modo && <p className={estilos.texto}>{PA.listoModelo(modo)}</p>}
       {tiempo && <p className={estilos.texto}>{tiempo}</p>}
       {rapido && (

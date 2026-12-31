@@ -1,3 +1,6 @@
+import { esInstrumental } from '../shared/cancion'
+import { puedeSeparar } from '../shared/funciones'
+import { ServicioVoz } from './voz/servicio'
 import { mkdir, statfs } from 'node:fs/promises'
 import { cpus, release, setPriority, totalmem, type as tipoSO } from 'node:os'
 import { basename, join, resolve } from 'node:path'
@@ -173,6 +176,37 @@ let servicioDirecto: ServicioDirecto | null = null
 
 /** Runtime de audio (0034/0036): gestor de instalación y fachada de la IPC. `null` si falla el arranque. */
 export let runtime: RuntimeReal | null = null
+/** Sincronizar y escribir la letra escuchando la voz (ADR 0047). */
+let servicioVoz: ServicioVoz | null = null
+
+/**
+ * La canción se añadió mientras se descargaba «Separar la voz» (ADR 0047): su separación y su preparación
+ * esperan a que la función esté lista (`empezarLasQueEsperan`).
+ */
+function esperaFuncionSeparar(id: string): boolean {
+  const c = servicioConfig?.obtener()
+  const cancion = servicioBiblioteca?.obtener(id)
+  if (!c || !cancion || esInstrumental(cancion) || puedeSeparar(c)) return false
+  return c.funciones.elegidas?.includes('separar') === true
+}
+
+/** Ya se puede separar: arrancan las canciones que no tienen separación ni preparación empezadas. */
+function empezarLasQueEsperan(): void {
+  for (const { id } of servicioBiblioteca?.listar() ?? []) {
+    const c = servicioBiblioteca?.obtener(id)
+    if (
+      !c?.fuente.eleccion ||
+      c.preparacion ||
+      esInstrumental(c) ||
+      c.estado !== 'borrador' ||
+      c.pasos.fuente.estado !== 'completado' ||
+      c.pasos.separacion.estado !== 'pendiente'
+    )
+      continue
+    void servicioSeparacion?.alCompletarFuente(id)
+    servicioPreparacion?.alFuenteLista(id)
+  }
+}
 
 /** Servicio de separación (0065): cola pesada, pistas y factor medido. */
 export let servicioSeparacion: ServicioSeparacion | null = null
@@ -732,6 +766,7 @@ if (instanciaUnica)
         crearConVideo: (...a) => servicioLote!.crearConVideo(...a),
         // Archivo local: al crear la canción se encadena la separación (0065).
         alFuenteLista: (id) => {
+          if (esperaFuncionSeparar(id)) return
           void servicioSeparacion?.alCompletarFuente(id)
           // La preparación desatendida (con el interruptor activo) busca la letra en paralelo.
           servicioPreparacion?.alFuenteLista(id)
@@ -772,6 +807,7 @@ if (instanciaUnica)
           t.comando === 'importar-archivo-cola' &&
           t.resultado === 'completado'
         ) {
+          if (esperaFuncionSeparar(t.cancionId)) return
           void servicioSeparacion?.alCompletarFuente(t.cancionId)
           servicioPreparacion?.alFuenteLista(t.cancionId)
         }
@@ -793,7 +829,13 @@ if (instanciaUnica)
           env: process.env,
           falso: runtimeFalso,
           // La oferta de Rápido de la separación (0066); el servicio nace justo después.
-          ofertaSeparacionVigente: () => servicioSeparacion?.ofertaRapidoVigente() ?? false
+          ofertaSeparacionVigente: () => servicioSeparacion?.ofertaRapidoVigente() ?? false,
+          funcionEnUso: (id) =>
+            id === 'separar'
+              ? (gestorTrabajos
+                  ?.listar()
+                  .some((t) => t.comando === 'separar' && t.estado === 'en_curso') ?? false)
+              : (servicioVoz?.enUso(id) ?? false)
         })
       } catch (e) {
         registro.escribir('error', 'arranque', `no se pudo preparar el runtime: ${String(e)}`)
@@ -968,6 +1010,21 @@ if (instanciaUnica)
           servicioPicos?.solicitar(id) ?? Promise.resolve({ estado: 'no_disponible' as const }),
         nivelBase: (id: string) => servicioPicos?.nivelBase(id) ?? Promise.resolve(null)
       }
+      servicioVoz = new ServicioVoz({
+        biblioteca,
+        dirBiblioteca,
+        config,
+        dirModelos: join(rutaDatos(), 'modelos'),
+        ejecutar,
+        esperarHueco: async (señal) => {
+          const separando = (): boolean =>
+            gestorTrabajos?.listar().some((t) => t.cola === 'pesada' && t.estado === 'en_curso') ??
+            false
+          while (separando() && !señal.aborted) await new Promise((r) => setTimeout(r, 500))
+        },
+        emitir: (p) => aPrincipal(CANALES.eventos.vozProgreso, p),
+        registrar: (nivel, mensaje) => registro.escribir(nivel, 'voz', mensaje)
+      })
       servicioPreparacion = new ServicioPreparacion({
         biblioteca,
         busqueda,
@@ -982,7 +1039,17 @@ if (instanciaUnica)
           hayTrabajo: (id) =>
             gestorTrabajos?.listar().some((t) => t.cancionId === id && t.comando === 'separar') ??
             false,
-          encolar: (id) => servicioSeparacion?.alCompletarFuente(id) ?? Promise.resolve()
+          encolar: (id) => servicioSeparacion?.alCompletarFuente(id) ?? Promise.resolve(),
+          disponible: () => servicioConfig !== null && puedeSeparar(servicioConfig.obtener())
+        },
+        voz: {
+          disponible: (tarea, cancion) =>
+            servicioVoz !== null &&
+            servicioVoz.disponible(tarea) &&
+            !esInstrumental(cancion) &&
+            cancion.fuente.eleccion?.idioma !== 'otro',
+          transcribir: (id, señal) => servicioVoz!.transcribir(id, señal),
+          sincronizar: (id, lineas, señal) => servicioVoz!.sincronizar(id, lineas, señal)
         },
         retenida: () => colaPreparacion?.pausada() ?? false,
         emitir: (cambio) => aPrincipal(CANALES.eventos.preparacionCambio, cambio),
@@ -1040,7 +1107,11 @@ if (instanciaUnica)
         // Reparar el motor (la instalación vuelve a `completa`) libera las separaciones paradas (0390).
         let motorCompleto = config.obtener().instalacion.estado === 'completa'
         let musicaVista = JSON.stringify(config.obtener().musica)
+        let separaba = puedeSeparar(config.obtener())
         config.suscribir((c) => {
+          const separa = puedeSeparar(c)
+          if (separa && !separaba) empezarLasQueEsperan()
+          separaba = separa
           const musica = JSON.stringify(c.musica)
           if (musica !== musicaVista) servicioSesion?.difundirDeNuevo()
           musicaVista = musica
@@ -1389,6 +1460,8 @@ if (instanciaUnica)
           guardadoPendiente: () => guardadoEditorPendiente,
           registrarErrorRenderer: (e) => erroresRenderer?.registrar(e),
           runtime: runtime.servicio,
+          funciones: runtime.funciones,
+          ...(servicioVoz ? { voz: servicioVoz } : {}),
           solicitudCierrePendiente: () => {
             const intencion = controlCierre.pendiente()
             return intencion === null
@@ -1502,6 +1575,7 @@ if (instanciaUnica)
     // Retomar lo que quedó en curso o en cola (tras la comprobación del runtime: con el motor dañado o
     // sin instalar no se reanuda nada hasta repararlo, ADR 0025 §5).
     if (servicioConfig?.obtener().instalacion.estado === 'completa') {
+      runtime?.funciones.retomar()
       void colaPreparacion
         ?.reanudarAlAbrir()
         .catch((e: unknown) =>

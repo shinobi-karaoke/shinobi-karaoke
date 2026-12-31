@@ -23,6 +23,9 @@ import {
   type EstadoRuntimeIpc,
   type ErrorRendererIpc,
   type OrigenRapido,
+  type EstadoFuncionesIpc,
+  type LineaAlineada,
+  type ResultadoTranscribir,
   type EstimacionSeparacion,
   type EstimacionCancion,
   type ProgresoRuntimeIpc,
@@ -41,6 +44,7 @@ import {
   type EditarTextoLinea,
   type ArchivoLetraLeido,
   CODIGOS_ERROR,
+  type FuncionId,
   ErrorDatosInvalidos,
   type Cancion,
   type CancionIpc,
@@ -180,7 +184,7 @@ export interface YoutubeIpc {
 export interface RuntimeIpc {
   estado(): Promise<EstadoRuntimeIpc>
   requisitos(recalcularEspacio: boolean): Promise<RequisitosRuntimeIpc>
-  instalar(): void
+  instalar(funciones?: FuncionId[]): void
   pausar(): Promise<void>
   detalles(): Promise<string>
   estimarSeparacion(duracionMs: number, modelo?: 'calidad' | 'rapido'): EstimacionSeparacion
@@ -189,6 +193,22 @@ export interface RuntimeIpc {
   cancelarVolverACalidad(): void
   alProgreso(cb: (progreso: ProgresoRuntimeIpc) => void): () => void
   alCambiar(cb: (estado: EstadoRuntimeIpc) => void): () => void
+}
+
+/** Funciones opcionales (ADR 0047); sin motor preparado, los canales responden `ERROR_INTERNO`. */
+export interface FuncionesIpc {
+  estado(): Promise<EstadoFuncionesIpc>
+  instalar(ids: FuncionId[]): void
+  cancelar(): Promise<void>
+  quitar(id: FuncionId): Promise<void>
+  alCambiar(cb: (e: EstadoFuncionesIpc) => void): () => void
+}
+
+/** Escuchar la voz separada (ADR 0047): sincronizar y escribir la letra. */
+export interface VozIpc {
+  sincronizar(id: string, lineas: { id: string; texto: string }[]): Promise<LineaAlineada[]>
+  transcribir(id: string): Promise<ResultadoTranscribir>
+  cancelar(id: string): void
 }
 
 /** Servicio de separación (0065); mientras no exista, los canales responden `ERROR_INTERNO`. */
@@ -395,6 +415,8 @@ export interface DependenciasIpc {
   separacion?: SeparacionIpc
   picos?: Pick<ServicioPicos, 'solicitar' | 'leer' | 'duranteCambio'>
   runtime: RuntimeIpc
+  funciones?: FuncionesIpc
+  voz?: VozIpc
   /** Respuesta del renderer a la solicitud de cierre (`cierre.ts`). */
   fijarGuardadoPendiente?(pendiente: boolean): void
   confirmarCierre(): Promise<void>
@@ -477,17 +499,6 @@ const CONTEXTO_PRINCIPAL: ContextoIpc = { rol: 'principal', sender: null }
 const errorConCodigo = (codigo: ErrorIpc['codigo'], mensaje: string): Error =>
   Object.assign(new Error(mensaje), { codigo })
 
-/** Canales de 0.2.2 aún sin servicio (tarea 0339); cada tarea de feature saca el suyo de esta lista. */
-const CANALES_NO_IMPLEMENTADOS = [
-  CANALES.alineacion.estado,
-  CANALES.alineacion.descargarModelo,
-  CANALES.alineacion.cancelarDescarga,
-  CANALES.alineacion.quitarModelo,
-  CANALES.alineacion.previsualizar,
-  CANALES.alineacion.alinear,
-  CANALES.alineacion.cancelar
-] as const satisfies readonly CanalInvocable[]
-
 /** Un manejador por canal invocable: valida argumentos, ejecuta y envuelve el resultado. */
 export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, ManejadorIpc> {
   const { biblioteca, config, trabajos, fuente, runtime } = deps
@@ -532,6 +543,14 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
   ): ManejadorIpc => envolverCtx(canal, (_ctx, ...args) => fn(...(args as never)))
 
   /** Sin servicio (hasta 0065) el canal falla con `ERROR_INTERNO`. */
+  const funciones = (): FuncionesIpc => {
+    if (!deps.funciones) throw new Error('Las funciones opcionales no están disponibles.')
+    return deps.funciones
+  }
+  const voz = (): VozIpc => {
+    if (!deps.voz) throw new Error('Las funciones de voz no están disponibles.')
+    return deps.voz
+  }
   const separacion = (): SeparacionIpc => {
     if (!deps.separacion) throw new Error('El servicio de separación no está disponible.')
     return deps.separacion
@@ -656,31 +675,6 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     if (!cancion) return null
     return { ...cancion, resuelta: resueltaDeResolucion(biblioteca.resolver(cancion)) }
   }
-
-  /**
-   * Canales de 0.2.2 declarados en la tarea 0339: validan argumentos y rol como cualquier canal y
-   * responden `ERROR_INTERNO` «no implementado» hasta que la tarea de su feature sustituya el manejador
-   * (cada una solo cambia su entrada de este objeto, no el registro).
-   */
-  const noImplementado =
-    (canal: CanalInvocable): ManejadorIpc =>
-    async (crudos, ctx = CONTEXTO_PRINCIPAL) => {
-      if (!CONTRATO[canal].args.safeParse(crudos).success) {
-        return {
-          ok: false,
-          error: { codigo: 'ARGUMENTOS_NO_VALIDOS', mensaje: 'Los argumentos no son válidos.' }
-        }
-      }
-      try {
-        exigirRol(ctx, 'principal')
-      } catch (e) {
-        return { ok: false, error: aErrorIpc(e) }
-      }
-      return { ok: false, error: { codigo: 'ERROR_INTERNO', mensaje: 'No implementado.' } }
-    }
-  const noImplementados = Object.fromEntries(
-    CANALES_NO_IMPLEMENTADOS.map((canal) => [canal, noImplementado(canal)])
-  ) as Record<(typeof CANALES_NO_IMPLEMENTADOS)[number], ManejadorIpc>
 
   return {
     [CANALES.actualizaciones.estado]: envolver(CANALES.actualizaciones.estado, () =>
@@ -1054,15 +1048,31 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
       runtime.requisitos(opciones.recalcularEspacio)
     ),
     // «Reparar el motor» cancela antes las exportaciones, como un trabajo más (ADR 0019 §8).
-    [CANALES.runtime.instalar]: envolver(CANALES.runtime.instalar, async () => {
-      await deps.exportacion?.cancelarTodas()
-      runtime.instalar()
-    }),
+    [CANALES.runtime.instalar]: envolver(
+      CANALES.runtime.instalar,
+      async (elegidas?: FuncionId[]) => {
+        await deps.exportacion?.cancelarTodas()
+        runtime.instalar(elegidas)
+      }
+    ),
+    [CANALES.funciones.estado]: envolver(CANALES.funciones.estado, () => funciones().estado()),
+    [CANALES.funciones.instalar]: envolver(CANALES.funciones.instalar, async (ids) =>
+      funciones().instalar(ids)
+    ),
+    [CANALES.funciones.cancelar]: envolver(CANALES.funciones.cancelar, () =>
+      funciones().cancelar()
+    ),
+    [CANALES.funciones.quitar]: envolver(CANALES.funciones.quitar, (id) => funciones().quitar(id)),
     [CANALES.runtime.pausar]: envolver(CANALES.runtime.pausar, () => runtime.pausar()),
     [CANALES.runtime.detalles]: envolver(CANALES.runtime.detalles, () => runtime.detalles()),
     [CANALES.runtime.estimarSeparacion]: envolver(CANALES.runtime.estimarSeparacion, (ms, modelo) =>
       runtime.estimarSeparacion(ms, modelo)
     ),
+    [CANALES.voz.sincronizar]: envolver(CANALES.voz.sincronizar, ({ cancionId, lineas }) =>
+      voz().sincronizar(cancionId, lineas)
+    ),
+    [CANALES.voz.transcribir]: envolver(CANALES.voz.transcribir, (id) => voz().transcribir(id)),
+    [CANALES.voz.cancelar]: envolver(CANALES.voz.cancelar, async (id) => voz().cancelar(id)),
     [CANALES.separacion.separar]: envolver(CANALES.separacion.separar, (id) =>
       separacion().separar(id)
     ),
@@ -1276,7 +1286,6 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
       exigirRol(ctx, 'exportacion')
       return ventanaExportacion().confirmarListo(carga)
     }),
-    ...noImplementados,
     [CANALES.app.guardadoPendiente]: envolver(CANALES.app.guardadoPendiente, (pendiente) =>
       deps.fijarGuardadoPendiente?.(pendiente)
     ),
@@ -1366,6 +1375,9 @@ export function registrarIpc(
   const bajaRtProgreso = deps.runtime.alProgreso((p) =>
     aPrincipal(CANALES.eventos.runtimeProgreso, p)
   )
+  const bajaFunciones = deps.funciones?.alCambiar((e) =>
+    aPrincipal(CANALES.eventos.funcionesCambio, e)
+  )
   const bajaRtCambio = deps.runtime.alCambiar((e) => aPrincipal(CANALES.eventos.runtimeCambio, e))
   const bajasExportacion = [
     deps.exportacion?.suscribir((e) => aPrincipal(CANALES.eventos.exportacionCambio, e)),
@@ -1381,6 +1393,7 @@ export function registrarIpc(
     bajaPantallaCompleta?.()
     bajaRtProgreso()
     bajaRtCambio()
+    bajaFunciones?.()
     bajaCancion()
     bajaRecuento?.()
     bajaConfig()

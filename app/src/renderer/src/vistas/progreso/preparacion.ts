@@ -39,6 +39,8 @@ export function filasPreparacion(p: Preparacion | null | undefined, ctx: Context
 
   if (enCurso && p.paso === 'buscando_letra') {
     Object.assign(letra, { icono: 'curso', texto: PREP.buscando, barra: 'indeterminada' })
+  } else if (enCurso && p.paso === 'transcribiendo') {
+    Object.assign(letra, { icono: 'curso', texto: PREP.transcribiendo, barra: 'indeterminada' })
   } else if (busqueda) {
     letra.icono = busqueda.resultado === 'pendiente' ? 'interrumpido' : 'completado'
     letra.dato =
@@ -77,9 +79,14 @@ export function filasPreparacion(p: Preparacion | null | undefined, ctx: Context
 
   if (enCurso && p.paso === 'ajustando_fines') {
     Object.assign(fines, { icono: 'curso', texto: PREP.ajustando, barra: 'indeterminada' })
+  } else if (enCurso && p.paso === 'sincronizando') {
+    Object.assign(fines, { icono: 'curso', texto: PREP.sincronizando, barra: 'indeterminada' })
   } else if (p.fines) {
     fines.icono = 'completado'
-    fines.dato = PREP.res.fines(p.fines.lineas)
+    fines.dato =
+      p.fines.metodo === 'alineacion'
+        ? PREP.res.sincronizadas(p.fines.lineas)
+        : PREP.res.fines(p.fines.lineas)
   }
   return [letra, comprobar, fines]
 }

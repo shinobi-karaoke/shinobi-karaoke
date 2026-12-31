@@ -22,6 +22,8 @@ export const PREP = {
   buscando: 'Buscando la letra en LRCLIB…',
   comprobando: 'Comprobando la letra con la voz…',
   ajustando: 'Ajustando los fines…',
+  transcribiendo: 'Escribiendo la letra desde la voz…',
+  sincronizando: 'Sincronizando cada palabra con la voz…',
   esperaSeparacion: 'Empezará al terminar la separación.',
   res: {
     candidatas: (n: number) => `${n} ${plural(n, 'candidata', 'candidatas')} en LRCLIB`,
@@ -32,6 +34,8 @@ export const PREP = {
     coincide: 'Coincide',
     corregida: (d: string) => `Desfase corregido: ${d} s`,
     duda: 'No está claro',
+    sincronizadas: (n: number) =>
+      `${n} ${plural(n, 'línea sincronizada', 'líneas sincronizadas')} con la voz`,
     fines: (n: number) =>
       n === 0 ? 'Nada que ajustar' : `${n} ${plural(n, 'fin ajustado', 'fines ajustados')}`
   },

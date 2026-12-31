@@ -3,6 +3,8 @@
 
 Escribe ``worker/requisitos/<plataforma>-<perfil>.txt`` con ``uv pip compile``
 (Python 3.12, hashes, extra ``separacion``). Solo resuelve: no descarga ruedas.
+Los archivos ``<plataforma>-basico.txt`` son el motor básico (ADR 0047 §2): sin el extra y con
+las mismas versiones que el perfil completo, para poder añadir después los componentes de IA.
 
     uv run python scripts/compilar_requisitos.py              # regenera los archivos
     uv run python scripts/compilar_requisitos.py --comprobar  # falla si no coinciden
@@ -22,6 +24,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -57,6 +60,10 @@ class Perfil:
     torch: str = ""
     # Si no se puede resolver, motivo (se informa y se omite; ver tarea 0030).
     no_soportado: str | None = None
+    # Motor básico (ADR 0047 §2): perfil completo del que toma las versiones; sin extra.
+    basico_de: str | None = None
+    # Funciones de voz (ADR 0047 §4): solo lo que se añade al perfil completo indicado.
+    voz_de: str | None = None
 
 
 PERFILES: tuple[Perfil, ...] = (
@@ -95,6 +102,32 @@ PERFILES: tuple[Perfil, ...] = (
         backend="cu128",
         torch="torch==2.11.0+cu128",
     ),
+    Perfil("darwin-arm64-basico", basico_de="darwin-arm64-mps"),
+    Perfil(
+        "win32-x64-basico",
+        plataforma_uv="x86_64-pc-windows-msvc",
+        basico_de="win32-x64-cpu",
+    ),
+    Perfil(
+        "linux-x64-basico",
+        plataforma_uv="x86_64-unknown-linux-gnu",
+        basico_de="linux-x64-cpu",
+    ),
+    Perfil("darwin-arm64-voz", torch="torch==2.15.0", voz_de="darwin-arm64-mps"),
+    Perfil(
+        "win32-x64-voz",
+        plataforma_uv="x86_64-pc-windows-msvc",
+        backend="cpu",
+        torch="torch==2.15.0+cpu",
+        voz_de="win32-x64-cpu",
+    ),
+    Perfil(
+        "linux-x64-voz",
+        plataforma_uv="x86_64-unknown-linux-gnu",
+        backend="cpu",
+        torch="torch==2.15.0+cpu",
+        voz_de="linux-x64-cpu",
+    ),
 )
 
 # El límite de Python hace falta: en modo universal uv no aplica ``requires-python`` como tope
@@ -122,12 +155,16 @@ def _version_uv(uv: str) -> str:
 
 
 def _overrides(perfil: Perfil) -> tuple[str, ...]:
-    return (perfil.torch, *OVERRIDES_COMUNES)
+    return (perfil.torch, *OVERRIDES_COMUNES) if perfil.torch else OVERRIDES_COMUNES
 
 
 def _argumentos(perfil: Perfil, salida: str, actualizar: bool) -> list[str]:
     """Argumentos de `uv pip compile` (sin el ejecutable)."""
-    args = ["pip", "compile", "pyproject.toml", "--extra", "separacion"]
+    args = ["pip", "compile", "pyproject.toml"]
+    if perfil.basico_de is None:
+        args += ["--extra", "separacion"]
+    if perfil.voz_de:
+        args += ["--extra", "voz"]
     if perfil.plataforma_uv is None:
         # uv da por hecho macOS 13 con --python-platform y torch >= 2.13 solo publica
         # macosx_14_0_arm64: se resuelve en modo universal restringido a macOS arm64
@@ -174,8 +211,44 @@ def _separar(texto: str) -> str:
     return "\n".join(lineas[i:])
 
 
-def _generar(perfil: Perfil, uv: str, actual: str | None, actualizar: bool) -> str:
-    """Devuelve el contenido completo del archivo de requisitos del perfil."""
+_PAQUETE = re.compile(r"^([A-Za-z0-9._-]+)(?:\[[^\]]*\])?==([^ ;\\]+)")
+
+
+def _bloques(cuerpo: str) -> list[tuple[str | None, str]]:
+    """Trozos del archivo: `(paquete==versión, texto)`, y `(None, texto)` para lo demás."""
+    trozos: list[tuple[str | None, list[str]]] = []
+    for linea in cuerpo.splitlines():
+        if m := _PAQUETE.match(linea):
+            trozos.append((f"{m[1]}=={m[2]}", [linea]))
+        elif trozos and linea.startswith(" "):
+            trozos[-1][1].append(linea)
+        else:
+            trozos.append((None, [linea]))
+    return [(p, "\n".join(t)) for p, t in trozos]
+
+
+def _solo_nuevo(cuerpo: str, completo: str) -> str:
+    """Quita lo que ya está en el perfil completo; falla si la voz le cambia una versión."""
+    ya = dict(p.split("==") for p, _ in _bloques(completo) if p)
+    salida = []
+    for paquete, texto in _bloques(cuerpo):
+        nombre, version = paquete.split("==") if paquete else (None, None)
+        if nombre in ya:
+            if ya[nombre] != version:
+                raise ErrorCompilacion(f"La voz cambia {nombre}: {ya[nombre]} -> {version}")
+            continue
+        if paquete or not texto.startswith("--extra-index-url"):
+            salida.append(texto)
+    return "\n".join(salida) + "\n"
+
+
+def _generar(
+    perfil: Perfil, uv: str, actual: str | None, actualizar: bool, propias: str | None = None
+) -> str:
+    """Devuelve el contenido completo del archivo de requisitos del perfil.
+
+    `propias`: lista de voz ya guardada; conserva sus versiones además de las del perfil completo.
+    """
     with tempfile.TemporaryDirectory(prefix="requisitos-") as tmp:
         t = Path(tmp)
         proyecto = (RAIZ / "pyproject.toml").read_text(encoding="utf-8")
@@ -195,7 +268,8 @@ def _generar(perfil: Perfil, uv: str, actual: str | None, actualizar: bool) -> s
         salida = t / "salida.txt"
         if actual is not None and not actualizar:
             # uv reutiliza como preferencia lo que ya hay en el archivo de salida.
-            salida.write_text(_separar(actual), encoding="utf-8")
+            fijadas = [t for p, t in _bloques(_separar(propias or "")) if p]
+            salida.write_text("\n".join([_separar(actual), *fijadas]), encoding="utf-8")
         resultado = subprocess.run(
             [uv, *_argumentos(perfil, "salida.txt", actualizar)],
             cwd=t,
@@ -207,7 +281,9 @@ def _generar(perfil: Perfil, uv: str, actual: str | None, actualizar: bool) -> s
                 f"No se pudo resolver {perfil.nombre}:\n{resultado.stderr.strip()}"
             )
         cuerpo = salida.read_text(encoding="utf-8")
-    if perfil.backend:
+    if perfil.voz_de and actual is not None:
+        cuerpo = _solo_nuevo(cuerpo, _separar(actual))
+    elif perfil.backend:
         extra = f"--extra-index-url {INDICE_TORCH}{perfil.backend}"
         if extra not in cuerpo:
             # `--emit-index-url` no emite el índice de `--torch-backend`: sin esta línea
@@ -251,8 +327,13 @@ def main(argv: list[str] | None = None) -> int:
                 fallos += 1
             continue
         actual = destino.read_text(encoding="utf-8") if destino.exists() else None
+        # El básico parte siempre del perfil completo, recién generado si también se pidió.
+        semilla = actual
+        if base := perfil.basico_de or perfil.voz_de:
+            semilla = (DESTINO / f"{base}.txt").read_text(encoding="utf-8")
         try:
-            nuevo = _generar(perfil, uv, actual, opciones.actualizar)
+            propias = actual if perfil.voz_de and not opciones.actualizar else None
+            nuevo = _generar(perfil, uv, semilla, opciones.actualizar and base is None, propias)
         except ErrorCompilacion as e:
             print(f"- {perfil.nombre}: ERROR\n{e}", file=sys.stderr)
             fallos += 1

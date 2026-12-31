@@ -708,3 +708,47 @@
 .fichas button:hover {
   color: var(--texto-1);
 }
+
+/* «Cómo se prepara» (docs/ux/03 · Funciones opcionales). */
+.prepara,
+.preparaBloque {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+}
+.prepara {
+  gap: var(--e-4);
+  padding-top: var(--e-4);
+  border-top: 1px solid var(--borde);
+}
+.prepara h2,
+.prepara h3,
+.prepara p {
+  margin: 0;
+}
+.preparaCampo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-1);
+  max-width: 24rem;
+}
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-2);
+  margin: 0;
+  padding-left: var(--e-5);
+}
+.plan span {
+  display: block;
+}
+.preparaCampo select {
+  align-self: flex-start;
+  min-height: var(--objetivo-minimo);
+  padding: 0 var(--e-3);
+  border: 1px solid var(--borde);
+  border-radius: var(--r-s);
+  background: var(--fondo-2);
+  color: var(--texto-1);
+  font: inherit;
+}

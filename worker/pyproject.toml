@@ -22,6 +22,8 @@ separacion = [
   "onnxruntime",
   "audioread",
 ]
+# Sincronizar y escribir la letra (ADR 0047): se instala encima de `separacion`.
+voz = ["espeakng-loader", "faster-whisper"]
 
 [dependency-groups]
 dev = ["pytest", "ruff"]

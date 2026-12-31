@@ -1,7 +1,6 @@
 /** Textos de Primer arranque (docs/ux/01, claves `pa.*`, literales). */
 
 export const PA = {
-  bienvenidaTitulo: 'Hola. Vamos a preparar tu estudio de karaoke.',
   bienvenidaCuerpo:
     'Antes de empezar, Shinobi Karaoke necesita descargar su motor de audio (lo que separa la voz de la música). Solo se hace una vez.',
   reqDescarga: (n: string) => `Descarga: unos ${n} GB para tu equipo`,

@@ -214,3 +214,9 @@
   line-height: var(--t-pequeno-lh);
   text-align: center;
 }
+
+/* Bienvenida con funciones opcionales (ux/13 §1): más ancha y con scroll. */
+.bienvenida {
+  max-width: 720px;
+  padding-bottom: var(--e-6);
+}

@@ -109,7 +109,7 @@ describe('detectarDudosas', () => {
   })
 
   it('reconocimiento: confianza baja de la alineación', () => {
-    const baja = linea('x', 10_000, 13_000, undefined, { alineacion: { confianza: 0.3 } })
+    const baja = linea('x', 10_000, 13_000, undefined, { alineacion: { confianza: 0.15 } })
     expect(motivosDe(conCola(baja), null)).toEqual(['reconocimiento'])
     const alta = linea('x', 10_000, 13_000, undefined, { alineacion: { confianza: 0.9 } })
     expect(motivosDe(conCola(alta), null)).toBeUndefined()

@@ -44,6 +44,8 @@ export const elementoLetraSchema = z.object({
    * Lectura tolerante: un valor fuera del catálogo se lee como ausente.
    */
   origen_fin: z.enum(ORIGENES_FIN).optional().catch(undefined),
+  /** `"manual"`: el usuario movió el inicio; sincronizar con la voz lo respeta. Ausente = no consta. */
+  origen_inicio: z.literal('manual').optional().catch(undefined),
   /** Instantánea de lo que había al dar la línea por buena (ADR 0024 §4); main la retira si deja de coincidir. */
   revisada: revisadaSchema.optional().catch(undefined),
   /** Confianza de la alineación forzada (ADR 0028 §3.3); main la retira si cambian los tiempos o el texto. */

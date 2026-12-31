@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type {
   ApiShinobi,
+  EstadoFuncionesIpc,
   EstadoRuntimeIpc,
   ProgresoRuntimeIpc,
   RequisitosRuntimeIpc
@@ -9,6 +10,7 @@ import { configPredeterminada } from '@shared/config'
 import { ContenedorToasts } from '../../componentes/Toasts'
 import { cerrarTodosLosToasts } from '../../componentes/gestorToasts'
 import { NavegacionContexto, type Vista } from '../../navegacion/estado'
+import { estadoFunciones } from '../funciones/fixtures'
 import { PrimerArranque } from './PrimerArranque'
 import { ENLACE_ACTUALIZAR_MACOS } from './textos'
 
@@ -60,11 +62,13 @@ interface Opciones {
   estado?: EstadoRuntimeIpc
   requisitos?: RequisitosRuntimeIpc
   estimacion?: { min: number; max: number } | null
+  funciones?: Partial<EstadoFuncionesIpc>
 }
 
 let cambiar: (e: EstadoRuntimeIpc) => void
 let emitirProgreso: (p: ProgresoRuntimeIpc) => void
 let solicitarCierre: () => void
+let leerFunciones: ReturnType<typeof vi.fn>
 let api: {
   instalar: ReturnType<typeof vi.fn>
   aceptarRapido: ReturnType<typeof vi.fn>
@@ -92,7 +96,9 @@ function montar(o: Opciones = {}) {
     ir: vi.fn()
   }
   Object.assign(navigator, { clipboard: { writeText: api.copiar } })
+  leerFunciones = vi.fn().mockResolvedValue(estadoFunciones(o.funciones))
   window.shinobi = {
+    funciones: { estado: leerFunciones, alCambiar: () => () => undefined },
     runtime: {
       estado: () => Promise.resolve(estado),
       requisitos: api.requisitos,
@@ -152,53 +158,52 @@ afterEach(() => {
 })
 
 describe('B1 Bienvenida', () => {
-  it('muestra los requisitos del perfil previsto y prepara con foco inicial en el primario', async () => {
+  it('sin marcar nada instala solo el motor básico', async () => {
     montar()
     await asentar()
-    expect(titulo('Hola. Vamos a preparar tu estudio de karaoke.')).toBeInTheDocument()
-    expect(screen.getByText('Descarga: unos 0,7 GB para tu equipo')).toBeInTheDocument()
-    expect(screen.getByText('Tiempo: de 5 a 25 minutos, según tu conexión')).toBeInTheDocument()
-    expect(
-      screen.getByText('Espacio: necesitas al menos 3 GB libres (tienes 120 GB)')
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText('Conexión: necesaria solo durante esta preparación')
-    ).toBeInTheDocument()
-    const boton = screen.getByRole('button', { name: 'Preparar Shinobi Karaoke' })
-    expect(boton).toHaveFocus()
-    fireEvent.click(boton)
-    expect(api.instalar).toHaveBeenCalledTimes(1)
+    expect(titulo('Te damos la bienvenida a Shinobi Karaoke')).toHaveFocus()
+    for (const c of screen.getAllByRole('checkbox')) expect(c).not.toBeChecked()
+    expect(screen.queryByText('Componentes de IA (una sola vez)')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Instalar solo el motor básico' }))
+    expect(api.instalar).toHaveBeenCalledWith([])
   })
 
-  it('sin perfil detectado usa la descarga genérica y el mayor espacio del manifiesto', async () => {
-    montar({
-      requisitos: requisitosBase({
-        perfil: null,
-        bytesDescarga: null,
-        rangoDescarga: [1_233_000_000, 5_350_000_000],
-        espacioRequerido: 10_000_000_000
-      })
-    })
+  it('marcar la 2 añade la 1 y envía las dos', async () => {
+    montar()
     await asentar()
-    expect(screen.getByText('Descarga: entre 1 y 6 GB según tu equipo')).toBeInTheDocument()
-    expect(screen.getByText(/necesitas al menos 10 GB libres/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sincronizar la letra con la voz' }))
+    expect(screen.getByRole('checkbox', { name: 'Separar la voz del instrumental' })).toBeChecked()
+    expect(screen.getByText('Componentes de IA (una sola vez)')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar e instalar' }))
+    expect(api.instalar).toHaveBeenCalledWith(['separar', 'sincronizar'])
   })
 
-  it('con poco espacio marca la fila en error y "Comprobar de nuevo" recalcula', async () => {
-    montar({ requisitos: requisitosBase({ espacioLibre: 3_100_000_000, espacioRequerido: 10e9 }) })
+  it('con poco espacio no deja instalar y «Comprobar de nuevo» vuelve a leerlo', async () => {
+    montar({ funciones: { espacioLibre: 0.4e9 } })
     await asentar()
-    expect(
-      screen.getByText(
-        'Necesitas 10 GB libres y tienes 3,1 GB. Libera espacio y pulsa "Comprobar de nuevo".'
-      )
-    ).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Preparar Shinobi Karaoke' })).toBeNull()
-    api.requisitos.mockResolvedValueOnce(requisitosBase({ espacioLibre: 50e9 }))
+    expect(screen.getByText(/Libera 600 MB o quita alguna función/)).toBeInTheDocument()
+    leerFunciones.mockResolvedValue(estadoFunciones())
     fireEvent.click(screen.getByRole('button', { name: 'Comprobar de nuevo' }))
     await asentar()
     expect(api.requisitos).toHaveBeenLastCalledWith({ recalcularEspacio: true })
-    expect(screen.getByRole('button', { name: 'Preparar Shinobi Karaoke' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Instalar solo el motor básico' })
+    ).toBeInTheDocument()
     expect(api.instalar).not.toHaveBeenCalled()
+  })
+
+  it('con poca memoria avisa, pero deja seguir', async () => {
+    const base = estadoFunciones()
+    montar({
+      funciones: {
+        ramBytes: 4 * 2 ** 30,
+        catalogo: base.catalogo.map((c) => ({ ...c, aptitud: 'no_recomendado' as const }))
+      }
+    })
+    await asentar()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Separar la voz del instrumental' }))
+    expect(screen.getByText(/puede no soportarlo/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Descargar de todos modos' })).toBeEnabled()
   })
 
   it('"Licencias" abre el diálogo Acerca de', async () => {
@@ -438,7 +443,7 @@ describe('B6 / B6b: equipo no compatible', () => {
       })
     })
     await asentar()
-    expect(titulo('Hola. Vamos a preparar tu estudio de karaoke.')).toBeInTheDocument()
+    expect(titulo('Te damos la bienvenida a Shinobi Karaoke')).toBeInTheDocument()
   })
 })
 
@@ -821,7 +826,7 @@ describe('Oferta del modelo Rápido (0057, ux/01 criterios 18-22)', () => {
       estimacion: { min: 3, max: 6.5 }
     })
     await asentar()
-    fireEvent.click(screen.getByRole('button', { name: 'Preparar Shinobi Karaoke' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Instalar solo el motor básico' }))
     act(() => cambiar(estadoBase({ estado: 'en_curso' })))
     act(() =>
       emitirProgreso(
@@ -881,7 +886,7 @@ describe('B3 Todo listo', () => {
       estimacion: { min: 0.8, max: 1.7 }
     })
     await asentar()
-    fireEvent.click(screen.getByRole('button', { name: 'Preparar Shinobi Karaoke' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Instalar solo el motor básico' }))
     act(() => cambiar(estadoBase({ estado: 'en_curso', perfilPrevisto: 'cuda', modo: 'calidad' })))
     act(() =>
       cambiar(

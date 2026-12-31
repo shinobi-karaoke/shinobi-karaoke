@@ -109,6 +109,9 @@ import { DialogosComprobar } from './comprobar/Dialogos'
 import { K as KC } from './comprobar/textos'
 import { useComprobarLetra } from './comprobar/useComprobarLetra'
 import { DialogoAjustarSilencios } from './silencios/DialogoAjustarSilencios'
+import { S as SILENCIOS } from './silencios/textos'
+import { VZ } from './voz/textos'
+import { marcarInicio, useSincronizarVoz } from './voz/useSincronizarVoz'
 import { motivosSilencios, useAjustarSilencios } from './silencios/useAjustarSilencios'
 import { LienzoPicosVoz, PistaOndaVoz, textoEstadoOnda, usePicosVoz } from './PistaOndaVoz'
 import { contarImportantes } from '@shared/dudosas'
@@ -675,6 +678,14 @@ function EditorActivo({
     letra,
     duracionMs,
     espera: esperaDelPublico,
+    version: edicion.version,
+    despachar,
+    anunciar
+  })
+  const sincronizarVoz = useSincronizarVoz({
+    cancionId: id,
+    letra,
+    duracionMs,
     version: edicion.version,
     despachar,
     anunciar
@@ -2393,6 +2404,29 @@ function EditorActivo({
                             comprobar.quitar()
                           }
                         }}
+                        {...(sinVoz
+                          ? {
+                              marcarInicio: () =>
+                                marcarInicio(letra, obtenerTiempoAudio(), despachar)
+                            }
+                          : {
+                              voz: {
+                                motivo:
+                                  cuentas.total === 0
+                                    ? VZ.sinLetra
+                                    : !vozSeparada
+                                      ? VZ.sinVoz
+                                      : edicion.sync.activo
+                                        ? SILENCIOS.falta.ritmo
+                                        : null,
+                                progreso: sincronizarVoz.progreso,
+                                pedir: () => {
+                                  cerrarAplicandoPreciso()
+                                  void sincronizarVoz.pedir()
+                                },
+                                cancelar: sincronizarVoz.cancelar
+                              }
+                            })}
                         silencios={{
                           motivos: motivosAjuste,
                           buscando: silencios.buscando,

@@ -259,25 +259,29 @@ describe('manejadores IPC', () => {
     expect(JSON.stringify(lista)).not.toContain('/ruta/absoluta')
   })
 
-  it('los canales de 0.2.2 responden «no implementado», validan argumentos y exigen la principal', async () => {
+  it('la voz (ADR 0047): valida los argumentos y sin servicio responde un error interno', async () => {
     const { deps } = crearDeps()
-    const m = crearManejadores(deps)
-    // Alineación: aún sin servicio (feature 10).
-    const canal = CANALES.alineacion.estado
-    expect(await m[canal]([])).toEqual({
+    const canal = CANALES.voz.transcribir
+    expect(await crearManejadores(deps)[canal](['a'])).toMatchObject({
       ok: false,
-      error: { codigo: 'ERROR_INTERNO', mensaje: 'No implementado.' }
+      error: { codigo: 'ERROR_INTERNO' }
     })
-    expect(await m[canal](['sobra'])).toMatchObject({
+    const voz = {
+      sincronizar: vi.fn(() => Promise.resolve([])),
+      transcribir: vi.fn(),
+      cancelar: vi.fn()
+    }
+    const m = crearManejadores({ ...deps, voz })
+    const id = '0b6c7a52-6a3e-4c53-9d57-0a3a4f1f0001'
+    const peticion = { cancionId: id, lineas: [{ id: 'l1', texto: 'hola' }] }
+    expect(await m[CANALES.voz.sincronizar]([peticion])).toEqual({ ok: true, valor: [] })
+    expect(voz.sincronizar).toHaveBeenCalledWith(id, peticion.lineas)
+    expect(await m[CANALES.voz.sincronizar]([{ ...peticion, lineas: [] }])).toMatchObject({
       ok: false,
       error: { codigo: 'ARGUMENTOS_NO_VALIDOS' }
     })
-    const r = await m[canal]([], { rol: 'secundaria', sender: null })
-    expect(r).toMatchObject({ ok: false })
-    expect(r.ok === false && r.error.codigo).not.toBe('ERROR_INTERNO')
-    expect(await m[CANALES.alineacion.estado]([])).toMatchObject({
-      error: { codigo: 'ERROR_INTERNO' }
-    })
+    await m[CANALES.voz.cancelar]([id])
+    expect(voz.cancelar).toHaveBeenCalledWith(id)
   })
 
   it('la preparación (0308): previsualizar, preparar y cancelar llaman al servicio con ids válidos', async () => {
@@ -685,9 +689,7 @@ describe('runtime y cierre (0036)', () => {
     ])
     // Los modelos de alineación (ADR 0028, 0.2.2) tienen su propio grupo de canales.
     expect(
-      Object.keys(CONTRATO).filter(
-        (c) => !c.startsWith('alineacion:') && /modelo|descargar/i.test(c)
-      )
+      Object.keys(CONTRATO).filter((c) => /modelo|descargar/i.test(c))
       // Descarga una canción, no un modelo (ADR 0042).
     ).toEqual([CANALES.fuente.descargarDirecta])
   })

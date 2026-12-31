@@ -254,15 +254,21 @@ export function aPeticionTiempos(cancionId: string, letra: Letra): GuardarTiempo
         palabras,
         origen_palabras,
         origen_fin,
+        origen_inicio,
         revisada,
+        alineacion,
         parte
       }) => ({
         id,
         inicio_ms,
         fin_ms,
         palabras,
-        ...(palabras !== null && origen_palabras === 'manual' ? { origen_palabras } : {}),
+        ...(palabras !== null && (origen_palabras === 'manual' || origen_palabras === 'auto')
+          ? { origen_palabras }
+          : {}),
+        ...(alineacion && inicio_ms !== null ? { alineacion } : {}),
         ...(fin_ms !== null && origen_fin ? { origen_fin } : {}),
+        ...(inicio_ms !== null && origen_inicio ? { origen_inicio } : {}),
         ...(revisada ? { revisada } : {}),
         ...(tipo === 'linea' && parte ? { parte } : {})
       })

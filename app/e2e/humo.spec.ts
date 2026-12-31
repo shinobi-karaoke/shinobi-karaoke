@@ -13,7 +13,7 @@ test('la app arranca y la ventana muestra "Shinobi Karaoke"', async () => {
     await expect(ventana).toHaveTitle('Shinobi Karaoke')
     // Sin instalación completa arranca el Primer arranque: la bienvenida (B1, 0037).
     await expect(
-      ventana.getByRole('heading', { name: 'Hola. Vamos a preparar tu estudio de karaoke.' })
+      ventana.getByRole('heading', { name: 'Te damos la bienvenida a Shinobi Karaoke' })
     ).toBeVisible()
   } finally {
     await app.close()

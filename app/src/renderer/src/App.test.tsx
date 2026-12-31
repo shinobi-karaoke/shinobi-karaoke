@@ -4,6 +4,8 @@ import { resumenPrueba } from './vistas/biblioteca/resumenPrueba'
 import { mostrarToast } from './componentes/gestorToasts'
 import { configPredeterminada } from '@shared/config'
 import type { AccionMenu, ApiShinobi, EventoProgresoIpc, TrabajoIpc } from '@shared/ipc'
+import { estadoFunciones } from './vistas/funciones/fixtures'
+import { FN } from './vistas/funciones/textos'
 import { DURACION_TERMINADO_MS } from './trabajos/useTrabajos'
 
 let cambioTrabajo: (t: TrabajoIpc) => void = () => undefined
@@ -51,6 +53,10 @@ function instalarApi({ instalacion = 'completa', canciones = 2 }: Opciones = {})
       }
     },
     config: { obtener: () => Promise.resolve(config) },
+    funciones: {
+      estado: () => Promise.resolve(estadoFunciones()),
+      alCambiar: () => () => undefined
+    },
     sistema: { info: () => Promise.resolve({ youtube: false }) },
     trabajos: {
       listar: () => Promise.resolve(trabajosIniciales),
@@ -142,7 +148,7 @@ describe('arranque', () => {
 
   it('con la instalación incompleta muestra la Bienvenida de Primer arranque sin barra', async () => {
     await abrir({ instalacion: 'pendiente' })
-    const bienvenida = { level: 1, name: 'Hola. Vamos a preparar tu estudio de karaoke.' } as const
+    const bienvenida = { level: 1, name: FN.titulo } as const
     expect(await screen.findByRole('heading', bienvenida)).toBeInTheDocument()
     expect(screen.queryByRole('banner')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Ir a la Biblioteca' })).toBeNull()

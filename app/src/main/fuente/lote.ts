@@ -13,6 +13,7 @@ import {
   type LecturaLoteIpc,
   type ListaYoutubeIpc,
   type LoteIpc,
+  type EleccionVoz,
   type UsoVideo,
   type ValoresDatosIpc
 } from '../../shared'
@@ -472,7 +473,8 @@ export class ServicioLote {
     ref: Pick<RefArchivo, 'ruta' | 'nombre' | 'duracionMs' | 'propuesta'>,
     m: { titulo: string; artista: string; album: string | null },
     instrumental?: boolean,
-    video?: UsoVideo
+    video?: UsoVideo,
+    eleccion?: EleccionVoz
   ): Promise<ResumenCancion> {
     const titulo = m.titulo.trim()
     const artista = m.artista.trim()
@@ -496,7 +498,8 @@ export class ServicioLote {
         ganancia_db: 0,
         ruta_pendiente: ref.ruta,
         ...(instrumental ? { instrumental: true as const } : {}),
-        ...(video ? { video_pendiente: video } : {})
+        ...(video ? { video_pendiente: video } : {}),
+        ...(eleccion ? { eleccion } : {})
       },
       pasos: {
         fuente: { estado: 'pendiente', actualizado: this.ahora().toISOString(), error: null }
@@ -551,9 +554,9 @@ export class ServicioLote {
   crearConVideo(
     archivo: { ruta: string; nombre: string; duracionMs: number; propuesta: ResultadoPropuesta },
     m: { titulo: string; artista: string; album: string | null },
-    opciones: { video: UsoVideo; instrumental?: boolean }
+    opciones: { video: UsoVideo; instrumental?: boolean; eleccion?: EleccionVoz }
   ): Promise<ResumenCancion> {
-    return this.crearDeArchivo(archivo, m, opciones.instrumental, opciones.video)
+    return this.crearDeArchivo(archivo, m, opciones.instrumental, opciones.video, opciones.eleccion)
   }
 
   /** El original debe seguir en su sitio al llegarle el turno: si no, `ARCHIVO_NO_ENCONTRADO`. */
