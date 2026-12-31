@@ -61,6 +61,126 @@
       }
     }
   },
+  "basico": {
+    "win32-x64": {
+      "requisitos": "worker/requisitos/win32-x64-basico.txt",
+      "sha256_requisitos": "482d337d0ebcd69496796c308b213862be20f259119d5dc51676575f3ff0b6ab",
+      "bytes_descarga": 127007117,
+      "espacio_requerido": 1000000000
+    },
+    "linux-x64": {
+      "requisitos": "worker/requisitos/linux-x64-basico.txt",
+      "sha256_requisitos": "443d1d36d565f5a65de17a2b74f8be0d2cb01e0935bdf2c90505b1ead1c75ecd",
+      "bytes_descarga": 138716242,
+      "espacio_requerido": 1000000000
+    },
+    "darwin-arm64": {
+      "requisitos": "worker/requisitos/darwin-arm64-basico.txt",
+      "sha256_requisitos": "96e603c25551726e6e2b4f2a87a0a8250294b066b8e7bb24b29695faf5cba487",
+      "bytes_descarga": 92447424,
+      "espacio_requerido": 1000000000
+    }
+  },
+  "voz": {
+    "win32-x64": {
+      "requisitos": "worker/requisitos/win32-x64-voz.txt",
+      "sha256_requisitos": "5076b4dccda68bd80e68558e2af831dbce73e696a6386f3ec2f526934fce0385",
+      "bytes_descarga": 43373392,
+      "espacio_requerido": 500000000
+    },
+    "linux-x64": {
+      "requisitos": "worker/requisitos/linux-x64-voz.txt",
+      "sha256_requisitos": "b6c18e0f09d790fbee38af7f85c164e4cb23663341b366c6ee3f4dc4e1bd2e25",
+      "bytes_descarga": 51067279,
+      "espacio_requerido": 500000000
+    },
+    "darwin-arm64": {
+      "requisitos": "worker/requisitos/darwin-arm64-voz.txt",
+      "sha256_requisitos": "6e9a7b782adeda590ad700027b6eb2acf00de51cff3c086db70f2c9d84dc19ec",
+      "bytes_descarga": 21024150,
+      "espacio_requerido": 500000000
+    }
+  },
+  "modelos_funciones": [
+    {
+      "funcion": "sincronizar",
+      "carpeta": "sincronizar",
+      "archivos": [
+        {
+          "archivo": "pytorch_model.bin",
+          "urls": [
+            "https://huggingface.co/facebook/wav2vec2-xlsr-53-espeak-cv-ft/resolve/2c733782da5604684829819a5eb744c193fe9398/pytorch_model.bin"
+          ],
+          "bytes": 1263535127,
+          "sha256": "04366b6c8d24099ef313cf02f0e58d26f5dddfda16edbfc8eb2c713d94a9f551"
+        },
+        {
+          "archivo": "config.json",
+          "urls": [
+            "https://huggingface.co/facebook/wav2vec2-xlsr-53-espeak-cv-ft/resolve/2c733782da5604684829819a5eb744c193fe9398/config.json"
+          ],
+          "bytes": 1856,
+          "sha256": "4609fb49b7e1d28aecb2840da1926c40bd915bc6f1120a940afacf7159bbfb13"
+        },
+        {
+          "archivo": "vocab.json",
+          "urls": [
+            "https://huggingface.co/facebook/wav2vec2-xlsr-53-espeak-cv-ft/resolve/2c733782da5604684829819a5eb744c193fe9398/vocab.json"
+          ],
+          "bytes": 4637,
+          "sha256": "d732ab2456c0c017930001dc9af0b41b3b93d25b2eb9740bf9d925508d7d87d0"
+        }
+      ],
+      "licencia": "Apache-2.0"
+    },
+    {
+      "funcion": "transcribir",
+      "carpeta": "transcribir",
+      "archivos": [
+        {
+          "archivo": "model.bin",
+          "urls": [
+            "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/model.bin"
+          ],
+          "bytes": 1617884929,
+          "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da"
+        },
+        {
+          "archivo": "config.json",
+          "urls": [
+            "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/config.json"
+          ],
+          "bytes": 2263,
+          "sha256": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e"
+        },
+        {
+          "archivo": "preprocessor_config.json",
+          "urls": [
+            "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/preprocessor_config.json"
+          ],
+          "bytes": 340,
+          "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711"
+        },
+        {
+          "archivo": "tokenizer.json",
+          "urls": [
+            "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/tokenizer.json"
+          ],
+          "bytes": 2710337,
+          "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd"
+        },
+        {
+          "archivo": "vocabulary.json",
+          "urls": [
+            "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/vocabulary.json"
+          ],
+          "bytes": 1068114,
+          "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1"
+        }
+      ],
+      "licencia": "MIT"
+    }
+  ],
   "modelos": [
     {
       "id": "rapido",

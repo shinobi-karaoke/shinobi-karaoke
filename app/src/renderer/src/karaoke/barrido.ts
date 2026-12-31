@@ -25,7 +25,9 @@ export function recorteBarrido(
   const ancla = `${origen.left}px ${origen.top}px`
   const contornos = cajas.flatMap(({ left, top, right, bottom: base }, i) => {
     const ancho = anchos[i]!
-    const hueco = cajas[i + 1] ? Math.max(0, cajas[i + 1]!.top - base) : Infinity
+    // Un renglón puede ir en varias cajas (palabras de coro): el tope es el renglón de abajo.
+    const debajo = cajas.slice(i + 1).find((c) => c.top >= base - 1)
+    const hueco = debajo ? Math.max(0, debajo.top - base) : Infinity
     const bottom = base + Math.max(0, Math.min(margenInferior, hueco))
     if (ancho === 0) return []
     const limite = ancho >= right - left ? right : left + ancho

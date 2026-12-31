@@ -17,6 +17,7 @@ import { cancionExportable, type CancionExportable } from './cancion'
 import {
   cambiarFormato,
   corosAplican,
+  graficosDe,
   cambiarProporcion,
   cambiarResolucion,
   normalizar,
@@ -158,7 +159,9 @@ export function useFormulario(
             fps: recordadas?.fps ?? OPCIONES_INICIALES.fps,
             // Marcada la primera vez; después, lo último que el usuario eligió (`config.exportacion.coros`).
             coros: recordadas?.coros ?? true
-          })
+          }),
+          // «Cambiar opciones» no las trae: el video pudo repetirse sin la tarjeta.
+          graficos: opcionesIniciales?.graficos ?? recordadas?.graficos ?? null
         }
         if (!exportable.vozDisponible) base.audio = 'instrumental'
         const { opciones: inicial, cambio } = normalizar(p, base)
@@ -192,18 +195,21 @@ export function useFormulario(
 
   // Estimación: se recalcula con cada opción; una respuesta atrasada no pisa a la nueva.
   const { audio, formato, ancho, alto, fps } = opciones
+  const graficos = graficosDe(perfiles, opciones)?.marcada === true
   const listo = carga.tipo === 'listo'
   useEffect(() => {
     if (!listo) return
     let activo = true
-    void window.shinobi.exportacion.estimar({ cancionId, formato, ancho, alto, fps, audio }).then(
-      (e) => activo && setEstimacion(e),
-      () => activo && setEstimacion(null)
-    )
+    void window.shinobi.exportacion
+      .estimar({ cancionId, formato, ancho, alto, fps, audio, ...(graficos ? { graficos } : {}) })
+      .then(
+        (e) => activo && setEstimacion(e),
+        () => activo && setEstimacion(null)
+      )
     return () => {
       activo = false
     }
-  }, [listo, cancionId, formato, ancho, alto, fps, audio])
+  }, [listo, cancionId, formato, ancho, alto, fps, audio, graficos])
 
   const aplicar = (ajuste: Ajuste) => {
     setOpciones(ajuste.opciones)
@@ -252,6 +258,11 @@ export function useFormulario(
       setOpciones((o) => ({ ...o, coros: v }))
       void window.shinobi.config.actualizar({ exportacion: { coros: v } }).catch(() => undefined)
     },
+    /** Casilla de la tarjeta gráfica: se recuerda (`config.exportacion.graficos`). */
+    cambiarGraficos: (v: boolean) => {
+      setOpciones((o) => ({ ...o, graficos: v }))
+      void window.shinobi.config.actualizar({ exportacion: { graficos: v } }).catch(() => undefined)
+    },
     cambiarProporcion: (p: Proporcion) =>
       perfiles && aplicar(cambiarProporcion(perfiles, opciones, p)),
     cambiarResolucion: (r: Resolucion) =>
@@ -296,6 +307,7 @@ export function useFormulario(
           ...(cancion && corosAplican(audio, cancion) && opciones.coros !== false
             ? { coros: true }
             : {}),
+          ...(graficos ? { graficos } : {}),
           destinoId: destino.destinoId
         })
         return trabajoId

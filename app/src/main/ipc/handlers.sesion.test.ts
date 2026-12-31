@@ -14,8 +14,10 @@ const PRINCIPAL: ContextoIpc = { rol: 'principal', sender: 'p' }
 const SECUNDARIA: ContextoIpc = { rol: 'secundaria', sender: 's' }
 
 function crear() {
+  const edicionBloqueada = vi.fn(() => false)
   const sesion = {
-    edicionBloqueada: vi.fn(() => false),
+    edicionBloqueada,
+    permiteEditar: vi.fn<(id?: string) => boolean>(() => !edicionBloqueada()),
     cancionActiva: vi.fn<(id: string) => boolean>(() => false),
     esSecundariaVigente: vi.fn((sender: unknown) => sender === 's'),
     pantallas: vi.fn(() => ({ pantallas: [], colocacion: 'libre' })),
@@ -137,6 +139,30 @@ describe('defensas de la sesión (ADR 0017 §9 y §11)', () => {
     expect(letras.editarTextoLinea).not.toHaveBeenCalled()
     expect(biblioteca.marcarLista).not.toHaveBeenCalled()
     expect(biblioteca.guardarApariencia).not.toHaveBeenCalled()
+  })
+
+  it('con otra salida para el editor se edita todo menos la que suena, salvo que ya estuviera abierta', async () => {
+    const { deps, sesion, letras, biblioteca } = crear()
+    sesion.edicionBloqueada.mockReturnValue(true)
+    sesion.permiteEditar.mockImplementation((id) => id !== resumenEdicion)
+    const m = crearManejadores(deps)
+    expect(codigo(await m[CANALES.letras.abrirEdicion]([resumenEdicion]))).toBe(
+      'CANCION_EN_REPRODUCCION'
+    )
+    expect(codigo(await m[CANALES.biblioteca.marcarLista]([resumenEdicion]))).toBe(
+      'CANCION_EN_REPRODUCCION'
+    )
+    expect(await m[CANALES.biblioteca.marcarLista](['otra'])).toMatchObject({ ok: true })
+    expect(await m[CANALES.letras.leerArchivo]([])).toMatchObject({ ok: true })
+
+    const abierta = crearManejadores({
+      ...deps,
+      letras: { ...letras, enEdicion: (id: string) => id === resumenEdicion } as never
+    })
+    expect(await abierta[CANALES.biblioteca.marcarLista]([resumenEdicion])).toMatchObject({
+      ok: true
+    })
+    expect(biblioteca.marcarLista).toHaveBeenCalledTimes(2)
   })
 
   it('tras cerrar, vuelven a funcionar', async () => {

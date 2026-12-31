@@ -15,6 +15,7 @@ import { cancionExportable, type CancionExportable } from '../dialogo/cancion'
 import {
   cambiarFormato,
   corosAplican,
+  graficosDe,
   cambiarProporcion,
   cambiarResolucion,
   normalizar,
@@ -110,7 +111,8 @@ export function useFormularioLote(
           ancho: r?.ancho ?? OPCIONES_INICIALES.ancho,
           alto: r?.alto ?? OPCIONES_INICIALES.alto,
           fps: r?.fps ?? OPCIONES_INICIALES.fps,
-          coros: r?.coros ?? true
+          coros: r?.coros ?? true,
+          graficos: r?.graficos ?? null
         }
         setCanciones(lista.flatMap((x) => (x ? [cancionExportable(x)] : [])))
         setPerfiles(p)
@@ -154,18 +156,25 @@ export function useFormularioLote(
 
   // Estimación: la suma de la de cada canción; una respuesta atrasada no pisa a la nueva.
   const { audio, formato, ancho, alto, fps } = opciones
+  const graficos = graficosDe(perfiles, opciones)?.marcada === true
   const listo = carga.tipo === 'listo'
   useEffect(() => {
     if (!listo) return
     let activo = true
     void Promise.all(
-      ids
-        .split('|')
-        .map((cancionId) =>
-          window.shinobi.exportacion
-            .estimar({ cancionId, formato, ancho, alto, fps, audio })
-            .catch(() => null)
-        )
+      ids.split('|').map((cancionId) =>
+        window.shinobi.exportacion
+          .estimar({
+            cancionId,
+            formato,
+            ancho,
+            alto,
+            fps,
+            audio,
+            ...(graficos ? { graficos } : {})
+          })
+          .catch(() => null)
+      )
     ).then((lista) => {
       if (!activo) return
       const suma = (campo: 'bytes' | 'segundos'): number | null =>
@@ -177,7 +186,7 @@ export function useFormularioLote(
     return () => {
       activo = false
     }
-  }, [listo, ids, formato, ancho, alto, fps, audio])
+  }, [listo, ids, formato, ancho, alto, fps, audio, graficos])
 
   const anunciar = useCallback((clave: keyof AnunciosFormulario, texto: string) => {
     setAnuncios((a) => ({ ...a, [clave]: texto }))
@@ -223,6 +232,11 @@ export function useFormularioLote(
       setOpciones((o) => ({ ...o, coros: v }))
       void window.shinobi.config.actualizar({ exportacion: { coros: v } }).catch(() => undefined)
     },
+    /** Casilla de la tarjeta gráfica: se recuerda (`config.exportacion.graficos`). */
+    cambiarGraficos: (v: boolean) => {
+      setOpciones((o) => ({ ...o, graficos: v }))
+      void window.shinobi.config.actualizar({ exportacion: { graficos: v } }).catch(() => undefined)
+    },
     cambiarProporcion: (p: Proporcion) =>
       perfiles && aplicar(cambiarProporcion(perfiles, opciones, p)),
     cambiarResolucion: (r: Resolucion) =>
@@ -267,6 +281,7 @@ export function useFormularioLote(
           ...(opciones.coros !== false && canciones.some((c) => corosAplican(audio, c))
             ? { coros: true }
             : {}),
+          ...(graficos ? { graficos } : {}),
           carpetaId: carpeta.carpetaId,
           siExiste
         })

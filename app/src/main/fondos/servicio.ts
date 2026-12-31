@@ -53,21 +53,23 @@ export function fondosEnUso(
 
 /** Guarda las dos imágenes de una portada por su contenido, como un fondo más (ADR 0040). */
 export async function guardarPortada(dir: string, p: PortadaNueva): Promise<Portada> {
-  await mkdir(dir, { recursive: true })
-  const guardar = async (jpeg: Uint8Array): Promise<string> => {
-    const id = createHash('sha256').update(jpeg).digest('hex')
-    const medio = medioElegidoSchema.parse({ id, tipo: 'imagen' })
-    const parcial = join(dir, `.${id}.jpg`)
-    await writeFile(parcial, jpeg)
-    await rename(parcial, join(dir, archivoDeMedio(medio)))
-    await writeFile(join(dir, `${id}.json`), JSON.stringify(medio) + '\n')
-    return id
-  }
   return {
     ...p.ajuste,
-    imagen: await guardar(p.imagen),
-    original: await guardar(p.original)
+    imagen: (await guardarImagen(dir, p.imagen)).id,
+    original: (await guardarImagen(dir, p.original)).id
   }
+}
+
+/** Guarda en `fondos/` un JPEG que compuso la interfaz. */
+export async function guardarImagen(dir: string, jpeg: Uint8Array): Promise<MedioElegidoIpc> {
+  await mkdir(dir, { recursive: true })
+  const id = createHash('sha256').update(jpeg).digest('hex')
+  const medio = medioElegidoSchema.parse({ id, tipo: 'imagen' })
+  const parcial = join(dir, `.${id}.jpg`)
+  await writeFile(parcial, jpeg)
+  await rename(parcial, join(dir, archivoDeMedio(medio)))
+  await writeFile(join(dir, `${id}.json`), JSON.stringify(medio) + '\n')
+  return medio
 }
 
 /** Guarda en `fondos/` un video que el worker ya preparó para una canción (ADR 0037). */
@@ -135,6 +137,10 @@ export class ServicioFondos {
 
   guardarPortada(p: PortadaNueva): Promise<Portada> {
     return guardarPortada(this.deps.dir, p)
+  }
+
+  guardarImagen(jpeg: Uint8Array): Promise<MedioElegidoIpc> {
+    return guardarImagen(this.deps.dir, jpeg)
   }
 
   cancelar(): void {

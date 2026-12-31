@@ -66,7 +66,7 @@ export interface PosicionMenu {
 
 /**
  * Coloca el menú (fixed) respecto al disparador: debajo si cabe; si no, arriba; si no cabe
- * en ninguno pero sí en la ventana, pegado al borde inferior; y si tampoco, donde haya más espacio
+ * en ninguno pero sí en la ventana, pegado al borde inferior; y si tampoco, todo el alto de la ventana
  * con `maxHeight`. Alineado al borde derecho del disparador
  * y desplazado para no salirse del viewport.
  */
@@ -84,12 +84,9 @@ export function calcularPosicionMenu(
   if (menu.height <= abajo) top = disparador.bottom + separacion
   else if (menu.height <= arriba) top = disparador.top - separacion - menu.height
   else if (menu.height <= viewport.height - 2 * margen) top = viewport.height - margen - menu.height
-  else if (abajo >= arriba) {
-    top = disparador.bottom + separacion
-    maxHeight = Math.max(abajo, 0)
-  } else {
-    maxHeight = Math.max(arriba, 0)
-    top = disparador.top - separacion - maxHeight
+  else {
+    top = margen
+    maxHeight = Math.max(viewport.height - 2 * margen, 0)
   }
   const maxIzq = Math.max(viewport.width - margen - menu.width, margen)
   const left = Math.min(Math.max(disparador.right - menu.width, margen), maxIzq)

@@ -27,7 +27,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -97,7 +97,7 @@ OBJETIVOS = {
                 "platform_system": "Windows",
             },
         )  # fmt: skip
-        for p in ("cpu", "cuda")
+        for p in ("cpu", "cuda", "basico", "voz")
     },
     **{
         f"linux-x64-{p}": Objetivo(
@@ -111,9 +111,15 @@ OBJETIVOS = {
                 "platform_system": "Linux",
             },
         )  # fmt: skip
-        for p in ("cpu", "cuda")
+        for p in ("cpu", "cuda", "basico", "voz")
     },
 }
+OBJETIVOS["darwin-arm64-basico"] = replace(
+    OBJETIVOS["darwin-arm64-mps"], archivo="darwin-arm64-basico.txt"
+)
+OBJETIVOS["darwin-arm64-voz"] = replace(
+    OBJETIVOS["darwin-arm64-mps"], archivo="darwin-arm64-voz.txt"
+)
 
 
 @dataclass

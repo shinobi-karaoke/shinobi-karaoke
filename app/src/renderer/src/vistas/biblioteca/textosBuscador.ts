@@ -1,4 +1,5 @@
 import type { AgruparBiblioteca } from '@shared/config'
+import type { FiltroNota } from './filtrado'
 
 const canciones = (n: number): string => (n === 1 ? '1 canción' : `${String(n)} canciones`)
 
@@ -8,6 +9,17 @@ export const BUS = {
   etiquetaTodas: 'Todas las etiquetas',
   etiqueta: (e: string | null): string => (e === null ? 'Etiqueta' : `Etiqueta: ${e}`),
   sinEtiqueta: (e: string) => `Aquí no hay canciones con la etiqueta «${e}».`,
+  notaMenu: 'Filtrar por calidad',
+  notas: {
+    buena: 'Buena',
+    repasar: 'Para repasar',
+    revisar: 'Para revisar',
+    sin: 'Sin nota'
+  } satisfies Record<FiltroNota, string>,
+  notaTodas: 'Todas las notas',
+  nota: (n: FiltroNota | null): string => (n === null ? 'Calidad' : `Calidad: ${BUS.notas[n]}`),
+  notaOrden: 'Primero las que hay que revisar',
+  sinNota: 'Aquí no hay canciones con esa nota.',
   campo: 'Buscar título, artista, álbum o letra',
   recuento: (v: number, n: number) => `${String(v)} de ${String(n)}`,
   recuentoAria: (v: number, n: number) => `${String(v)} de ${canciones(n)}`,

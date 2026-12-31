@@ -107,6 +107,8 @@ export function PanelYoutube({
   alOcupar,
   alAtras,
   video,
+  prepara,
+  eleccion,
   modo = 'enlace'
 }: PanelYoutubeProps) {
   const { ir } = useNavegacion()
@@ -559,11 +561,11 @@ export function PanelYoutube({
         metadatosParaIpc(valores),
         iniciales
           ? { cancionId: iniciales.cancionId }
-          : tipoAudio === 'instrumental'
-            ? { instrumental: true, ...(video ? { video } : {}) }
-            : video
-              ? { video }
-              : undefined
+          : {
+              ...(tipoAudio === 'instrumental' ? { instrumental: true as const } : {}),
+              ...(video ? { video } : {}),
+              ...(eleccion ? { eleccion } : {})
+            }
       )
       ref.current.pendiente = null
       olvidarBorrador()
@@ -800,6 +802,7 @@ export function PanelYoutube({
               {info.duracionS > UMBRAL_LARGA_S && tipoAudio !== 'instrumental' && (
                 <AvisoLarga duracion={duracion} duracionMs={Math.round(info.duracionS * 1000)} />
               )}
+              {prepara}
               <div className={estilos.acciones}>
                 {!iniciales && (
                   <Boton className={estilos.atras} onClick={alAtras}>

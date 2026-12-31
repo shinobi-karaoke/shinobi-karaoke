@@ -20,11 +20,14 @@ export function barajar(ids: readonly string[], azar: () => number = Math.random
  */
 export function MusicaEntre({
   musica,
-  volumen
+  volumen,
+  salida = ''
 }: {
   musica: EstadoSecundariaIpc['musica']
   /** Volumen general, 0 si está silenciado. */
   volumen: number
+  /** Salida de audio del karaoke; vacía, la predeterminada (ADR 0048). */
+  salida?: string
 }) {
   const audio = useRef<HTMLAudioElement>(null)
   const [orden, setOrden] = useState<string[]>([])
@@ -50,6 +53,14 @@ export function MusicaEntre({
   const pista = orden[indice]
   const activa = musica !== undefined && pista !== undefined
   const nivel = Math.min(1, Math.max(0, (musica?.volumen ?? 0) * volumen))
+
+  // Antes que el efecto que la hace sonar: empieza ya por su salida.
+  const montada = pista !== undefined
+  useEffect(() => {
+    const a = audio.current
+    if (!a || (a.sinkId ?? '') === salida) return
+    void a.setSinkId(salida).catch(() => a.setSinkId('').catch(() => undefined))
+  }, [salida, montada])
 
   useEffect(() => {
     const a = audio.current

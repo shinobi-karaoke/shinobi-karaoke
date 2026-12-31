@@ -582,6 +582,7 @@ Extra `separacion` (se instala en el primer arranque con los requisitos bloquead
 ### Inventario completo de requisitos Python
 
 - **absl-py** 2.5.1 — Apache-2.0; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
+- **anyio** 4.16.0 — MIT; perfiles: darwin-arm64-voz, linux-x64-voz, win32-x64-voz.
 - **audio-separator** 0.48.0 — MIT; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
 - **audioread** 3.1.0 — MIT; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
 - **av** 19.0.2 — BSD-3-Clause; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
@@ -591,17 +592,26 @@ Extra `separacion` (se instala en el primer arranque con los requisitos bloquead
 - **certifi** 2026.10.23 — MPL-2.0; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
 - **cffi** 2.1.1 — MIT-0; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
 - **charset-normalizer** 3.5.2 — MIT; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
+- **click** 8.5.1 — BSD-3-Clause; perfiles: darwin-arm64-voz, linux-x64-voz, win32-x64-voz.
 - **cloudpickle** 3.1.2 — BSD-3-Clause; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
 - **colorama** 0.4.6 — BSD (PyPI classifier); perfiles: win32-x64-cpu, win32-x64-cuda.
+- **ctranslate2** 4.9.5 — MIT; perfiles: darwin-arm64-voz, linux-x64-voz, win32-x64-voz.
 - **cuda-bindings** 12.9.10 — Apache-2.0; perfiles: linux-x64-cuda.
 - **cuda-pathfinder** 1.8.5 — Apache-2.0; perfiles: linux-x64-cuda.
 - **cuda-toolkit** 12.8.1 — Licencia de NVIDIA (no redistribuida) (revisión manual: PyPI no declara licencia; los metadatos identifican al NVIDIA Kitmaker Team el paquete como meta-package sin software que instala componentes nvidia-*); perfiles: linux-x64-cuda.
 - **decorator** 5.3.1 — BSD-2-Clause; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
 - **deno** 2.9.8 — MIT; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
 - **einops** 0.8.2 — MIT; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
+- **espeakng-loader** 0.2.4 — MIT AND GPL-3.0-or-later (revisión manual: PyPI no declara licencia; el repositorio del cargador es MIT y el paquete incluye la biblioteca y los datos de eSpeak NG, GPL-3.0-or-later); perfiles: darwin-arm64-voz, linux-x64-voz, win32-x64-voz.
+- **faster-whisper** 1.2.1 — MIT; perfiles: darwin-arm64-voz, linux-x64-voz, win32-x64-voz.
 - **filelock** 4.2.8 — MIT; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
 - **flatbuffers** 25.12.19 — Apache-2.0; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
 - **fsspec** 2026.9.0 — BSD-3-Clause; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
+- **h11** 0.16.0 — MIT; perfiles: darwin-arm64-voz, linux-x64-voz, win32-x64-voz.
+- **hf-xet** 1.8.2 — Apache-2.0; perfiles: darwin-arm64-voz, linux-x64-voz, win32-x64-voz.
+- **httpcore2** 2.18.4 — BSD-3-Clause; perfiles: darwin-arm64-voz, linux-x64-voz, win32-x64-voz.
+- **httpx2** 2.18.4 — BSD-3-Clause AND MIT; perfiles: darwin-arm64-voz, linux-x64-voz, win32-x64-voz.
+- **huggingface-hub** 2.8.0 — Apache-2.0; perfiles: darwin-arm64-voz, linux-x64-voz, win32-x64-voz.
 - **idna** 3.20 — BSD-3-Clause; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
 - **jinja2** 3.1.6 — BSD (PyPI classifier); perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
 - **joblib** 1.6.0 — BSD-3-Clause; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
@@ -660,6 +670,7 @@ Extra `separacion` (se instala en el primer arranque con los requisitos bloquead
 - **soxr** 1.1.0 — LGPL-2.1-or-later; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
 - **sympy** 1.14.0 — BSD; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
 - **threadpoolctl** 3.7.0 — BSD-3-Clause; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
+- **tokenizers** 0.23.3 — Apache-2.0; perfiles: darwin-arm64-voz, linux-x64-voz, win32-x64-voz.
 - **torch** 2.11.0+cu128 — BSD-3-Clause; perfiles: linux-x64-cuda, win32-x64-cuda.
 - **torch** 2.15.0 — Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib; perfiles: darwin-arm64-mps.
 - **torch** 2.15.0+cpu — Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib; perfiles: linux-x64-cpu, win32-x64-cpu.
@@ -668,6 +679,7 @@ Extra `separacion` (se instala en el primer arranque con los requisitos bloquead
 - **torchvision** 0.29.2+cpu — BSD; perfiles: linux-x64-cpu, win32-x64-cpu.
 - **tqdm** 4.70.1 — MPL-2.0 AND MIT; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
 - **triton** 3.6.0 — MIT; perfiles: linux-x64-cuda.
+- **truststore** 0.10.5 — MIT; perfiles: darwin-arm64-voz, linux-x64-voz, win32-x64-voz.
 - **typing-extensions** 4.16.0 — PSF-2.0; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
 - **urllib3** 2.8.0 — MIT; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
 - **websockets** 17.4 — BSD-3-Clause; perfiles: darwin-arm64-mps, linux-x64-cpu, linux-x64-cuda, win32-x64-cpu, win32-x64-cuda.
@@ -684,6 +696,14 @@ Los modelos no se incluyen en el instalador: se descargan desde su origen en el 
 
 - **MelBand RoFormer (Kim)** — `vocals_mel_band_roformer.ckpt` (perfil Calidad). Licencia MIT según su repositorio en Hugging Face.
 - **UVR MDX-Net** — `UVR-MDX-NET-Inst_HQ_4.onnx` (perfil Rápido). **Licencia no declarada** por el repositorio de pesos; uso provisional pendiente de aclaración de los autores de UVR (ver `docs/preguntas/0012-licencia-no-declarada-del-modelo-rapido.md`). El código de UVR es MIT.
+
+## Modelos y programas de voz
+
+No se incluyen en el instalador: se descargan solo si se elige la función que los usa.
+
+- **wav2vec2-xlsr-53-espeak-cv-ft** (`facebook/wav2vec2-xlsr-53-espeak-cv-ft`) — sincronizar la letra con la voz. Licencia Apache-2.0 según su repositorio en Hugging Face.
+- **Whisper large-v3-turbo**, convertido para CTranslate2 — escribir la letra desde la voz. Licencia MIT.
+- **eSpeak NG**, vía `espeakng-loader` — convierte la letra en sonidos. Licencia GPL-3.0-or-later, <https://github.com/espeak-ng/espeak-ng>.
 
 ## Fuentes tipográficas
 

@@ -9,12 +9,7 @@ import { setTimeout as esperar } from 'node:timers/promises'
 import { expect, test as base } from '@playwright/test'
 import { configPredeterminada } from '../src/shared/config'
 import type { ApiShinobi } from '../src/shared/ipc'
-import {
-  bytesTotalesInstalacion,
-  plataformaSchema,
-  perfilSchema,
-  requisitosDe
-} from '../src/shared/manifiesto'
+import { plataformaSchema, perfilSchema } from '../src/shared/manifiesto'
 import { iniciarProceso, lanzarPaquete } from './lanzar'
 import {
   leerConfig,
@@ -22,8 +17,11 @@ import {
   prepararRuntimeEnDisco,
   recursosDelBinario
 } from './runtimeEnDisco'
+import { descargaPrevista, espacioNecesario } from '../src/shared/funciones'
+import { tamano } from '../src/renderer/src/vistas/funciones/modelo'
+import { FN } from '../src/renderer/src/vistas/funciones/textos'
 
-const BIENVENIDA = 'Hola. Vamos a preparar tu estudio de karaoke.'
+const BIENVENIDA = FN.titulo
 const URL_APP = 'shinobi-app://app/index.html'
 
 const test = base.extend<{ carpeta: string }, { bin: string }>({
@@ -64,8 +62,6 @@ async function escribirConfigCompleta(datos: string): Promise<void> {
   await writeFile(join(datos, 'config.json'), JSON.stringify(config))
 }
 
-const gb = (bytes: number): string => String(Math.round(bytes / 1e8) / 10).replace('.', ',')
-
 test('B1 usa el manifiesto del paquete e ignora el entorno de pruebas', async ({
   bin,
   carpeta
@@ -74,9 +70,14 @@ test('B1 usa el manifiesto del paquete e ignora el entorno de pruebas', async ({
   const recursos = recursosDelBinario(bin)
   const manifiesto = await leerManifiesto(recursos)
   const { plataforma, perfil } = equipo()
-  const req = requisitosDe(manifiesto, plataforma, perfil)
-  const descarga = bytesTotalesInstalacion(manifiesto, plataforma, perfil)
-  if (!req || descarga === null) throw new Error(`No hay cifras para ${plataforma}/${perfil}`)
+  // Sin ninguna función marcada solo se descarga el motor básico (docs/ux/13).
+  const descarga = descargaPrevista(manifiesto, plataforma, perfil, [], {
+    basico: false,
+    ia: false,
+    funciones: []
+  })?.basico
+  const espacio = espacioNecesario(manifiesto, plataforma, perfil, [])
+  if (!descarga || !espacio) throw new Error(`No hay cifras para ${plataforma}/${perfil}`)
 
   const escenario = join(carpeta, 'escenario.json')
   const separador = join(carpeta, 'separador.json')
@@ -105,12 +106,10 @@ test('B1 usa el manifiesto del paquete e ignora el entorno de pruebas', async ({
     await expect(pagina.getByRole('heading', { name: BIENVENIDA })).toBeVisible()
     expect(pagina.url()).toBe(URL_APP)
     await expect(pagina).toHaveTitle('Shinobi Karaoke')
-    await expect(pagina.getByText(`Descarga: unos ${gb(descarga)} GB para tu equipo`)).toBeVisible()
     await expect(
-      pagina.getByText(
-        new RegExp(`(?:necesitas al menos|Necesitas) ${gb(req.espacio_requerido)} GB libres`)
-      )
+      pagina.getByRole('definition').filter({ hasText: new RegExp(`^${tamano(descarga)}$`) })
     ).toBeVisible()
+    await expect(pagina.getByText(new RegExp(`^${tamano(espacio)} · tienes `))).toBeVisible()
   } finally {
     await app.cerrar()
   }

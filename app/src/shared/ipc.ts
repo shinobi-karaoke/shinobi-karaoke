@@ -1,3 +1,12 @@
+import {
+  resultadoSincronizarSchema,
+  resultadoTranscribirSchema,
+  type ResultadoSincronizar,
+  type ResultadoTranscribir
+} from './sincronia'
+import { calidadResumenSchema, calidadSchema, type Calidad } from './calidad'
+import { propuestaVozSchema, type PropuestaVoz } from './letra'
+import { FUNCIONES, type FuncionId } from './funciones'
 import { historialSchema, type EntradaHistorial } from './historial'
 import { listasSchema, operacionListaSchema, type Lista, type OperacionLista } from './listas'
 import { z } from 'zod'
@@ -6,6 +15,7 @@ import { CANALES } from './canales'
 import type { AbrirCancionIpc, AvisoTrabajoIpc } from './avisos'
 import {
   cancionSchema,
+  eleccionVozSchema,
   ESTADOS_PASO,
   ESTADOS_PREPARACION,
   MODALIDADES,
@@ -13,11 +23,12 @@ import {
   PASOS_PREPARACION,
   RESULTADOS_BUSQUEDA,
   USOS_VIDEO,
+  METODOS_ELECCION,
   MOTIVOS_NO_ELIGE
 } from './cancion'
 import { CODIGOS_ERROR } from './errores'
 import { compilacionSchema } from './compilacion'
-import { portadaNuevaSchema, portadaSchema, type PortadaNueva } from './portada'
+import { jpegSchema, portadaNuevaSchema, portadaSchema, type PortadaNueva } from './portada'
 import { camposExtraEditables, datosExtraSchema } from './datosExtra'
 import {
   VIDEOS_SALA,
@@ -26,12 +37,14 @@ import {
   type AjustesSala,
   type EstadoSala
 } from './sala'
+import { dispositivoAudioSchema, salidaEditorSchema } from './salidaAudio'
 import { estiloSchema } from './estilo'
 import {
   AUDIOS_EXPORTACION,
   FASES_EXPORTACION,
   FORMATOS_ID,
   MOTIVOS_PERFIL_NO_SOPORTADO,
+  MOTIVOS_SIN_GRAFICOS,
   PROPORCIONES,
   RESULTADOS_EXPORTACION,
   ESTADOS_EXPORTACION,
@@ -532,6 +545,10 @@ export const resumenPreparacionSchema = z.object({
   eleccionAutomatica: z.boolean(),
   /** La app la eligió sin poder comprobarla con tu audio (0.2.3, tarea 0393). */
   eleccionSinComprobar: z.boolean(),
+  /** La app la eligió por lo que se oye (ADR 0051); ausente = por sus tiempos. */
+  eleccionMetodo: z.enum(METODOS_ELECCION).optional(),
+  /** La letra elegida es la del `.lrc` que estaba junto al audio (ADR 0051). */
+  eleccionLocal: z.boolean().optional(),
   /** Se corrigió el desfase al elegirla (`bib.prep.origen.autoCorregida`). */
   desfaseCorregido: z.boolean()
 })
@@ -599,7 +616,9 @@ export const resumenCancionSchema = z.object({
    * Líneas por revisar calculadas por main en memoria para toda «Lista para revisar», con o sin registro de
    * preparación; `null` = aún sin calcular y sin dato guardado.
    */
-  revision: revisionResumenSchema.nullable().optional()
+  revision: revisionResumenSchema.nullable().optional(),
+  /** Nota de calidad si vale para la letra de ahora (ADR 0049). */
+  calidad: calidadResumenSchema.optional()
 })
 export type ResumenCancionIpc = z.infer<typeof resumenCancionSchema>
 
@@ -691,7 +710,9 @@ export const configParcialRendererSchema = z.strictObject({
       // Cuenta entre canciones (ADR 0006, rev. fase 4). `secundaria` solo lo escribe main.
       transicion_s: z.number().int().min(TRANSICION_S.min).max(TRANSICION_S.max).optional(),
       // 0.2.2 (ADR 0022 §5).
-      subrayar_cantado: z.boolean().optional()
+      subrayar_cantado: z.boolean().optional(),
+      // Salida de audio del karaoke (ADR 0048).
+      salida: dispositivoAudioSchema.nullable().optional()
     })
     .optional(),
   // 0.2.2 (ADR 0023 §4): del aviso de versión el renderer solo escribe `avisar`.
@@ -713,6 +734,7 @@ export const configParcialRendererSchema = z.strictObject({
   sala: z
     .strictObject({ youtube: z.boolean().optional(), videos: z.enum(VIDEOS_SALA).optional() })
     .optional(),
+  novedades: z.strictObject({ vista: z.string().max(40).nullable().optional() }).optional(),
   // Música entre canciones (ADR 0045).
   musica: z
     .strictObject({
@@ -724,13 +746,18 @@ export const configParcialRendererSchema = z.strictObject({
   aviso_youtube_aceptado: z.iso.datetime().nullable().optional(),
   // Preferencias de paneles del editor (0155): estrictas y sin `.catch`; un valor inválido se rechaza.
   // 0.2.3 (ADR 0030 §5): la casilla «Incluir la voz en los coros» del diálogo de exportación.
-  exportacion: z.strictObject({ coros: z.boolean().optional() }).optional(),
+  // Casilla «Usar la tarjeta gráfica» (ADR 0050).
+  exportacion: z
+    .strictObject({ coros: z.boolean().optional(), graficos: z.boolean().optional() })
+    .optional(),
   editor: z
     .strictObject({
       omitir_aviso_letra_lista: z.boolean().optional(),
       revision_autoescucha: z.boolean().optional(),
       // 0.2.3 (ADR 0029 §5): «Juntar carriles» de la línea de tiempo.
       carriles_juntos: z.boolean().optional(),
+      // Salida de audio del editor (ADR 0048).
+      salida: salidaEditorSchema.optional(),
       paneles: z
         .strictObject({
           lista: z
@@ -875,7 +902,9 @@ export const importacionLeidaSchema = z.object({
   /** Más de 10 min: la UI muestra el aviso (no es un error). */
   larga: z.boolean(),
   /** El archivo tiene imagen: se puede guardar su video (ADR 0037). */
-  conVideo: z.boolean().optional()
+  conVideo: z.boolean().optional(),
+  /** Nombre del `.lrc` que estaba junto al audio (ADR 0051). */
+  letraLocal: z.string().nullable().optional()
 })
 export type ImportacionLeidaIpc = z.infer<typeof importacionLeidaSchema>
 
@@ -925,6 +954,8 @@ export const estadoRuntimeSchema = z.object({
   /** B4 puede ofrecer el modelo Rápido (0057): fallo definitivo de Calidad y sin `rapidoPendiente`. */
   ofrecerRapido: z.boolean(),
   /** "Volver a Calidad" en curso o fallida; operación del runtime, no un trabajo (0057). */
+  /** Solo motor básico: sin componentes de IA ni fase de modelo (ADR 0047). */
+  basico: z.boolean().optional(),
   volverACalidad: z
     .object({
       estado: z.enum(['descargando', 'error']),
@@ -935,6 +966,41 @@ export const estadoRuntimeSchema = z.object({
     .nullable()
 })
 export type EstadoRuntimeIpc = z.infer<typeof estadoRuntimeSchema>
+
+/** Funciones opcionales (ADR 0047): lo instalado, lo que se está añadiendo y el catálogo. */
+const funcionSchema = z.enum(FUNCIONES)
+export const estadoFuncionesSchema = z.object({
+  instaladas: z.array(funcionSchema),
+  pendientes: z.array(funcionSchema),
+  actual: z
+    .object({
+      pieza: z.enum(['ia', ...FUNCIONES]),
+      bytes: z.number().nonnegative(),
+      total: z.number().nonnegative()
+    })
+    .nullable(),
+  error: z
+    .object({ pieza: z.enum(['ia', ...FUNCIONES]), codigo: z.string(), mensaje: z.string() })
+    .nullable(),
+  ramBytes: z.number().nonnegative(),
+  gpu: z.string().nullable(),
+  espacioLibre: z.number().nonnegative(),
+  /** Descarga del motor básico y de los componentes de IA; 0 si ya están. */
+  bytesBasico: z.number().nonnegative(),
+  bytesIa: z.number().nonnegative(),
+  /** Espacio libre que pide cada etapa. El de IA ya cuenta el modelo de separación. */
+  espacioBasico: z.number().nonnegative(),
+  espacioIa: z.number().nonnegative(),
+  catalogo: z.array(
+    z.object({
+      id: funcionSchema,
+      bytes: z.number().nonnegative(),
+      disponible: z.boolean(),
+      aptitud: z.enum(['bien', 'lento', 'justo', 'no_recomendado'])
+    })
+  )
+})
+export type EstadoFuncionesIpc = z.infer<typeof estadoFuncionesSchema>
 
 /** Origen del consentimiento de Rápido. No existe `ajustes`: Rápido no es elegible desde Ajustes. */
 export const origenRapidoSchema = z.enum(['primer_arranque', 'separacion'])
@@ -1031,7 +1097,8 @@ export const estimarExportacionSchema = z
   .strictObject({
     cancionId: idCancionSchema,
     ...perfilExportacionForma,
-    audio: audioExportacionSchema
+    audio: audioExportacionSchema,
+    graficos: z.boolean().optional()
   })
   .refine(perfilValido, perfilNoValido)
 
@@ -1043,7 +1110,9 @@ export const iniciarExportacionSchema = z
     audio: audioExportacionSchema,
     destinoId: z.uuid(),
     /** Voz original en los coros (ADR 0030 §5); ausente = `false`. Solo cuenta con «Solo instrumental». */
-    coros: z.boolean().optional()
+    coros: z.boolean().optional(),
+    /** Codificar con la tarjeta gráfica si se puede (ADR 0050); ausente = `false`. */
+    graficos: z.boolean().optional()
   })
   .refine(perfilValido, perfilNoValido)
 export type IniciarExportacion = z.infer<typeof iniciarExportacionSchema>
@@ -1079,6 +1148,12 @@ export const listoExportacionSchema = z.strictObject({
   n: z.int().min(0).max(MAX_FOTOGRAMAS)
 })
 
+const graficosFormatoSchema = z.object({
+  disponible: z.boolean(),
+  motivo: z.enum(MOTIVOS_SIN_GRAFICOS).nullable(),
+  recomendado: z.boolean()
+})
+
 export const perfilesIpcSchema = z.object({
   formatos: z.array(
     z.object({ id: formatoExportacionSchema, extension: z.enum(['mkv', 'webm', 'mp4']) })
@@ -1093,7 +1168,8 @@ export const perfilesIpcSchema = z.object({
       soportado: z.boolean(),
       motivo: z.enum(MOTIVOS_PERFIL_NO_SOPORTADO).nullable()
     })
-  )
+  ),
+  graficos: z.object({ mkv_av1: graficosFormatoSchema, webm_vp9: graficosFormatoSchema }).optional()
 }) satisfies z.ZodType<PerfilesIpc>
 
 export const estimacionExportacionSchema = z.object({
@@ -1150,6 +1226,7 @@ export const exportacionIpcSchema = z.object({
   fps: fpsExportacionSchema,
   audio: audioExportacionSchema,
   corosNivel: z.number().min(0).max(1).optional(),
+  graficos: z.enum(['en_uso', 'respaldo']).optional(),
   estado: z.enum(ESTADOS_EXPORTACION),
   posicion: z.int().min(1).nullable(),
   resultado: z.enum(RESULTADOS_EXPORTACION).nullable(),
@@ -1188,7 +1265,8 @@ export const inicialExportacionSchema = z.object({
   ancho: z.int(),
   alto: z.int(),
   fps: fpsExportacionSchema,
-  total: z.int().positive().max(MAX_FOTOGRAMAS)
+  total: z.int().positive().max(MAX_FOTOGRAMAS),
+  franja: z.literal(true).optional()
 }) satisfies z.ZodType<InicialExportacionIpc>
 
 export const fotogramaExportacionSchema = z.object({
@@ -1379,7 +1457,8 @@ export const opcionesConfirmarFuenteSchema = z
     cancionId: idCancionSchema.optional(),
     instrumental: z.literal(true).optional(),
     /** Guardar también el video (ADR 0037). */
-    video: z.enum(USOS_VIDEO).optional()
+    video: z.enum(USOS_VIDEO).optional(),
+    eleccion: eleccionVozSchema.optional()
   })
   .refine(
     (o) => !(o.cancionId && (o.instrumental || o.video)),
@@ -1517,7 +1596,9 @@ export const iniciarLoteExportacionSchema = z
     carpetaId: z.uuid(),
     siExiste: z.enum(['numerar', 'sustituir', 'omitir']),
     /** Voz original en los coros (ADR 0030 §5); ausente = `false`. Solo cuenta con «Solo instrumental». */
-    coros: z.boolean().optional()
+    coros: z.boolean().optional(),
+    /** Codificar con la tarjeta gráfica si se puede (ADR 0050); ausente = `false`. */
+    graficos: z.boolean().optional()
   })
   .refine(perfilValido, perfilNoValido)
 export type IniciarLoteExportacion = z.infer<typeof iniciarLoteExportacionSchema>
@@ -1754,61 +1835,44 @@ export const medioElegidoSchema = z.object({
 })
 export type MedioElegidoIpc = z.infer<typeof medioElegidoSchema>
 
-/** Sincronía con la voz (ADR 0028 §3; canales y formas confirmados en la pregunta 0166). */
-export const estadoAlineacionSchema = z.object({
-  /** `false` si la prueba técnica no sirvió o el perfil no lo admite (`ALINEACION_NO_DISPONIBLE`). */
-  disponible: z.boolean(),
-  modelos: z.array(
-    z.object({
-      idioma: z.string(),
-      bytes: z.number().nonnegative(),
-      descargado: z.boolean(),
-      licencia: z.string()
-    })
-  )
-})
-export type EstadoAlineacionIpc = z.infer<typeof estadoAlineacionSchema>
-export const idiomaAlineacionSchema = z.strictObject({ idioma: z.string().min(2).max(16) })
-const peticionAlinearForma = {
+/** Funciones que escuchan la voz separada (ADR 0047): sincronizar y escribir la letra. */
+export const sincronizarSchema = z.strictObject({
   cancionId: idCancionSchema,
-  idioma: z.string().min(2).max(16),
-  /** Solo estas líneas; sin él, toda la letra. */
-  ids: z.array(z.string().min(1).max(200)).max(5000).optional()
-}
-export const previsualizarAlineacionSchema = z.strictObject(peticionAlinearForma)
-export const previsualizacionAlineacionSchema = z.object({
-  /** Líneas que se tocarían, fines a mano que solo se cambian si el usuario lo marca y modelo listo. */
-  lineas: z.number().int().nonnegative(),
-  finesAMano: z.number().int().nonnegative(),
-  idioma: z.string().nullable(),
-  modeloDescargado: z.boolean()
+  /** El texto va con la petición: el editor puede tener cambios sin guardar. */
+  lineas: z
+    .array(
+      z.strictObject({
+        id: z.string().min(1).max(200),
+        texto: z.string().max(1000),
+        /** Inicio puesto a mano, en tiempo de audio. */
+        desde_ms: z.number().int().nonnegative().optional(),
+        /** Palabras de coro, por posición (ADR 0049). */
+        coro: z.array(z.number().int().nonnegative()).max(500).optional()
+      })
+    )
+    .min(1)
+    .max(2000)
 })
-export const alinearSchema = z.strictObject(peticionAlinearForma)
-export const resultadoAlinearSchema = z.object({ trabajoId: z.string() })
-export const cancelarAlineacionSchema = z.strictObject({ trabajoId: z.string().min(1).max(200) })
-export interface ProgresoAlineacionIpc {
-  /** Descarga de un modelo o alineación de una canción. */
-  tipo: 'modelo' | 'alineacion'
-  referencia: string
-  fase: 'cargando_modelo' | 'alineando' | 'descargando'
-  hechas: number
-  total: number
-}
-
-/** Evento `alineacion:resultado`: tiempos en tiempo de audio (pregunta 0166). */
-export interface ResultadoAlineacionIpc {
-  trabajoId: string
+/** Escribir solo los tramos cantados que la letra no trae (ADR 0049), en tiempo de audio. */
+export const completarSchema = z.strictObject({
+  cancionId: idCancionSchema,
+  tramos: z
+    .array(
+      z.strictObject({
+        desde_ms: z.number().int().nonnegative(),
+        hasta_ms: z.number().int().positive()
+      })
+    )
+    .min(1)
+    .max(500)
+    .refine((v) => v.every((t) => t.hasta_ms > t.desde_ms), 'Tramo no válido')
+})
+export interface ProgresoVozIpc {
   cancionId: string
-  resultado: {
-    lineas: {
-      id: string
-      finMs: number
-      confianza: number
-      palabras: { inicioMs: number; finMs: number }[]
-    }[]
-    omitidas: { id: string; motivo: string }[]
-  } | null
-  error: ErrorIpc | null
+  tarea: 'sincronizar' | 'transcribir'
+  fase: 'en_espera' | 'preparando' | 'escuchando' | 'fin'
+  /** 0-1, o `null` si no se sabe. */
+  valor: number | null
 }
 
 // --- Errores y contrato ----------------------------------------------------
@@ -1931,7 +1995,18 @@ export const CONTRATO = {
     res: requisitosRuntimeSchema
   },
   // Arranca (o continúa) la instalación y responde al momento; el resultado llega por `alCambiar`.
-  [CANALES.runtime.instalar]: { args: vacio, res: z.void() },
+  // Con funciones, las guarda como elegidas: se añaden al terminar el motor básico (ADR 0047 §4).
+  [CANALES.runtime.instalar]: {
+    args: z.union([vacio, z.tuple([z.array(funcionSchema).max(FUNCIONES.length)])]),
+    res: z.void()
+  },
+  [CANALES.funciones.estado]: { args: vacio, res: estadoFuncionesSchema },
+  [CANALES.funciones.instalar]: {
+    args: z.tuple([z.array(funcionSchema).min(1).max(FUNCIONES.length)]),
+    res: z.void()
+  },
+  [CANALES.funciones.cancelar]: { args: vacio, res: z.void() },
+  [CANALES.funciones.quitar]: { args: z.tuple([funcionSchema]), res: z.void() },
   [CANALES.runtime.pausar]: { args: vacio, res: z.void() },
   [CANALES.runtime.detalles]: { args: vacio, res: z.string() },
   [CANALES.runtime.estimarSeparacion]: {
@@ -2208,16 +2283,21 @@ export const CONTRATO = {
   [CANALES.sala.expulsar]: { args: z.tuple([z.uuid()]), res: z.void() },
   [CANALES.fondos.elegir]: { args: vacio, res: medioElegidoSchema.nullable() },
   [CANALES.fondos.cancelar]: { args: vacio, res: z.void() },
-  [CANALES.alineacion.estado]: { args: vacio, res: estadoAlineacionSchema },
-  [CANALES.alineacion.descargarModelo]: { args: z.tuple([idiomaAlineacionSchema]), res: z.void() },
-  [CANALES.alineacion.cancelarDescarga]: { args: z.tuple([idiomaAlineacionSchema]), res: z.void() },
-  [CANALES.alineacion.quitarModelo]: { args: z.tuple([idiomaAlineacionSchema]), res: z.void() },
-  [CANALES.alineacion.previsualizar]: {
-    args: z.tuple([previsualizarAlineacionSchema]),
-    res: previsualizacionAlineacionSchema
+  [CANALES.fondos.guardarImagen]: { args: z.tuple([jpegSchema]), res: medioElegidoSchema },
+  // Responden al terminar; el avance llega por `voz:progreso`. No escriben en la canción.
+  [CANALES.voz.sincronizar]: {
+    args: z.tuple([sincronizarSchema]),
+    res: resultadoSincronizarSchema
   },
-  [CANALES.alineacion.alinear]: { args: z.tuple([alinearSchema]), res: resultadoAlinearSchema },
-  [CANALES.alineacion.cancelar]: { args: z.tuple([cancelarAlineacionSchema]), res: z.void() }
+  [CANALES.voz.transcribir]: { args: unId, res: resultadoTranscribirSchema },
+  // Por tramo, lo que se oye y encaja con la voz.
+  [CANALES.voz.completar]: {
+    args: z.tuple([completarSchema]),
+    res: z.array(z.array(propuestaVozSchema))
+  },
+  // Escucha la letra guardada y guarda su nota; `null` si no hay nada que juzgar.
+  [CANALES.voz.valorar]: { args: unId, res: calidadSchema.nullable() },
+  [CANALES.voz.cancelar]: { args: unId, res: z.void() }
 } as const
 
 export type CanalInvocable = keyof typeof CONTRATO
@@ -2465,21 +2545,19 @@ export interface ApiShinobi {
     /** Diálogo del sistema y conversión; `null` si se cancela cualquiera de los dos. */
     elegir(): Promise<MedioElegidoIpc | null>
     cancelar(): Promise<void>
+    /** Guarda un JPEG que compuso la interfaz (tema con la portada, ADR 0051). */
+    guardarImagen(jpeg: Uint8Array): Promise<MedioElegidoIpc>
     alProgreso(cb: (valor: number | null) => void): () => void
   }
   /** Sincronía con la voz (ADR 0028; canales confirmados en la pregunta 0166). */
-  alineacion: {
-    estado(): Promise<EstadoAlineacionIpc>
-    descargarModelo(idioma: string): Promise<void>
-    cancelarDescarga(idioma: string): Promise<void>
-    quitarModelo(idioma: string): Promise<void>
-    previsualizar(
-      peticion: z.infer<typeof previsualizarAlineacionSchema>
-    ): Promise<z.infer<typeof previsualizacionAlineacionSchema>>
-    alinear(peticion: z.infer<typeof alinearSchema>): Promise<{ trabajoId: string }>
-    cancelar(trabajoId: string): Promise<void>
-    alProgreso(cb: (progreso: ProgresoAlineacionIpc) => void): () => void
-    alResultado(cb: (resultado: ResultadoAlineacionIpc) => void): () => void
+  /** Escuchar la voz separada (ADR 0047). */
+  voz: {
+    sincronizar(peticion: z.infer<typeof sincronizarSchema>): Promise<ResultadoSincronizar>
+    transcribir(cancionId: string): Promise<ResultadoTranscribir>
+    completar(peticion: z.infer<typeof completarSchema>): Promise<PropuestaVoz[][]>
+    valorar(cancionId: string): Promise<Calidad | null>
+    cancelar(cancionId: string): Promise<void>
+    alProgreso(cb: (progreso: ProgresoVozIpc) => void): () => void
   }
   trabajos: {
     /** Trabajos en curso y en cola (los terminados solo llegan por `alCambiar`). */
@@ -2591,7 +2669,7 @@ export interface ApiShinobi {
     /** Requisitos previos (0031); `recalcularEspacio` fuerza una nueva lectura del espacio libre. */
     requisitos(opciones: { recalcularEspacio: boolean }): Promise<RequisitosRuntimeIpc>
     /** Instala o continúa (también Reintentar, Continuar y Reparar); no espera al final. */
-    instalar(): Promise<void>
+    instalar(funciones?: FuncionId[]): Promise<void>
     pausar(): Promise<void>
     /** Texto de "Copiar detalles" (ux/01 criterio 8). */
     detalles(): Promise<string>
@@ -2611,6 +2689,15 @@ export interface ApiShinobi {
     cancelarVolverACalidad(): Promise<void>
     alProgreso(cb: (progreso: ProgresoRuntimeIpc) => void): () => void
     alCambiar(cb: (estado: EstadoRuntimeIpc) => void): () => void
+  }
+  /** Funciones opcionales (ADR 0047): se añaden y se quitan con la app en marcha. */
+  funciones: {
+    estado(): Promise<EstadoFuncionesIpc>
+    /** Empieza a descargarlas, con lo que necesiten; no espera al final. */
+    instalar(ids: FuncionId[]): Promise<void>
+    cancelar(): Promise<void>
+    quitar(id: FuncionId): Promise<void>
+    alCambiar(cb: (estado: EstadoFuncionesIpc) => void): () => void
   }
   app: {
     /** Responde a `alSolicitudCierre`: main pausa la instalación y cierra. No responder = seguir. */

@@ -1,8 +1,12 @@
-import type { Espera } from '@shared/espera'
+import type { Espera, EsperaHueco } from '@shared/espera'
 import type { Pantalla } from '@shared/pantalla'
 import type { Estilo } from '@shared/estilo'
 import type { SeleccionApariencia } from '@shared/ipc'
-import { finEfectivo, tienePalabrasManuales, type Letra } from '@shared/letra'
+import { apoyosSugeridos, marcarPalabrasDeCoro, normalizarApoyo } from '@shared/apoyo'
+import { marcarSeccion } from '@shared/partesCancion'
+import type { Seccion } from '@shared/secciones'
+import { finEfectivo, tienePalabrasManuales, type Letra, type PropuestaVoz } from '@shared/letra'
+import { aceptarPropuesta, descartarHueco, ponerPropuestas } from '@shared/letras/completar'
 import {
   ajustarFin,
   ajustarInicio,
@@ -16,6 +20,7 @@ import {
   type Limite,
   type ResultadoTiempos
 } from '@shared/letras/tiempos'
+import { moverLinea } from '@shared/letras/mover'
 import { aplicarEdicionPrecisa, type BorradorLinea } from '@shared/letras/palabras'
 import type { PropuestaSilencios } from '@shared/silencios'
 import {
@@ -185,6 +190,35 @@ export type AccionEditor =
       ahora: number
     }
   | { tipo: 'borrar_tiempos'; ahora: number }
+  /** Sube o baja la línea principal un puesto en la letra, con su texto, su parte y sus tiempos. */
+  | { tipo: 'mover_linea'; sentido: -1 | 1; duracionMs: number; ahora: number }
+  /** Comodín propio del silencio anterior a una línea; `null` = el de la canción. */
+  | { tipo: 'espera_hueco'; id: string; espera: EsperaHueco | null; ahora: number }
+  /** Palabras de la línea que canta el coro (ADR 0049); ninguna las quita. */
+  | { tipo: 'palabras_coro'; id: string; indices: number[]; ahora: number }
+  /** Parte de la canción que empieza en la línea (propuesta 052); `null` la quita. */
+  | { tipo: 'seccion'; id: string; seccion: Seccion | null; ahora: number }
+  /** Partes sugeridas por los versos repetidos: sustituyen a las que hubiera, en un paso. */
+  | { tipo: 'secciones'; secciones: ReadonlyMap<string, Seccion>; ahora: number }
+  /** Lo que se oyó en cada tramo sin letra (`desde_ms` → propuestas). */
+  | {
+      tipo: 'propuestas_voz'
+      porTramo: ReadonlyMap<number, PropuestaVoz[]>
+      ahora: number
+    }
+  /** Añade una propuesta a la letra, tal cual o corregida, como voz principal o coro. */
+  | {
+      tipo: 'aceptar_propuesta'
+      desdeMs: number
+      indice: number
+      texto: string
+      coro: boolean
+      idNuevo: string
+      duracionMs: number
+      ahora: number
+    }
+  /** Descarta una propuesta o, sin `indice`, el tramo entero. */
+  | { tipo: 'descartar_voz'; desdeMs: number; indice?: number; ahora: number }
   | { tipo: 'estilo'; estilo: Estilo; clave: string; ahora: number; agruparGesto?: boolean }
   | {
       tipo: 'estilo_borrador'
@@ -271,7 +305,15 @@ export const puedeRehacer = (e: EstadoEditor): boolean => {
 }
 
 function aplicar(e: EstadoEditor, actual: Instantanea): EstadoEditor {
-  return { ...e, actual, version: e.version + 1, cambiosEnVisita: true }
+  const siguiente = { ...e, actual, version: e.version + 1, cambiosEnVisita: true }
+  // Deshacer puede quitar una línea añadida (ADR 0049): la selección pasa a la que ocupa su sitio.
+  const lineas = actual.letra.lineas.filter((l) => l.tipo === 'linea')
+  if (e.seleccion === null || lineas.some((l) => l.id === e.seleccion)) return siguiente
+  const sitio = e.actual.letra.lineas
+    .filter((l) => l.tipo === 'linea')
+    .findIndex((l) => l.id === e.seleccion)
+  const id = lineas[Math.min(Math.max(0, sitio), lineas.length - 1)]?.id ?? null
+  return { ...siguiente, seleccion: id, seleccionadas: id === null ? [] : [id], ancla: id }
 }
 
 function guardarPaso(
@@ -314,6 +356,22 @@ function sinOrigenFinCambiado(antes: Letra, despues: Letra): Letra {
   }
 }
 
+/** Los inicios que cambia una edición del usuario constan como suyos: la sincronía con la voz los respeta. */
+function conInicioAMano(antes: Letra, despues: Letra): Letra {
+  const previo = new Map(antes.lineas.map((l) => [l.id, l.inicio_ms]))
+  if (!despues.lineas.some((l) => previo.get(l.id) !== l.inicio_ms)) return despues
+  return {
+    ...despues,
+    lineas: despues.lineas.map((l) => {
+      if (previo.get(l.id) === l.inicio_ms) return l
+      const copia = { ...l }
+      if (l.inicio_ms !== null && l.tipo === 'linea') copia.origen_inicio = 'manual'
+      else delete copia.origen_inicio
+      return copia
+    })
+  }
+}
+
 function conAviso(e: EstadoEditor, r: ResultadoTiempos, id: string | null): EstadoEditor {
   const n = (e.aviso?.n ?? 0) + 1
   if (r.palabrasDescartadas.length || r.finesAutomaticos.length) {
@@ -343,7 +401,10 @@ function cambiarTiempos(
   return r.cambiado
     ? guardarPaso(
         siguiente,
-        { ...e.actual, letra: sinOrigenFinCambiado(e.actual.letra, r.letra) },
+        {
+          ...e.actual,
+          letra: conInicioAMano(e.actual.letra, sinOrigenFinCambiado(e.actual.letra, r.letra))
+        },
         clave,
         ahora,
         { agruparGesto }
@@ -648,7 +709,7 @@ function reducirBase(e: EstadoEditor, a: AccionEditor): EstadoEditor {
       }
       return guardarPaso(
         e,
-        { ...e.actual, letra: sinOrigenFinCambiado(letra, nueva) },
+        { ...e.actual, letra: conInicioAMano(letra, sinOrigenFinCambiado(letra, nueva)) },
         unica(`preciso:${a.id}`),
         a.ahora
       )
@@ -657,6 +718,78 @@ function reducirBase(e: EstadoEditor, a: AccionEditor): EstadoEditor {
       return !e.sync.activo && esLinea(letra, id)
         ? cambiarTiempos(e, borrarTiempos(letra, id), unica(`borrar:${id}`), a.ahora)
         : e
+    case 'mover_linea': {
+      if (e.sync.activo || !esLinea(letra, id)) return e
+      const r = moverLinea(letra, id, a.sentido, a.duracionMs)
+      return r.letra
+        ? guardarPaso(e, { ...e.actual, letra: r.letra }, unica(`mover:${id}`), a.ahora)
+        : e
+    }
+    case 'espera_hueco': {
+      if (e.sync.activo || !esLinea(letra, a.id)) return e
+      const lineas = letra.lineas.map((l) => {
+        if (l.id !== a.id) return l
+        const copia = { ...l }
+        if (a.espera) copia.espera = a.espera
+        else delete copia.espera
+        return copia
+      })
+      return mismoJson(lineas, letra.lineas)
+        ? e
+        : guardarPaso(
+            e,
+            { ...e.actual, letra: { ...letra, lineas } },
+            unica(`espera_hueco:${a.id}`),
+            a.ahora
+          )
+    }
+    case 'palabras_coro': {
+      if (e.sync.activo || !esLinea(letra, a.id)) return e
+      const lineas = letra.lineas.map((l) =>
+        l.id === a.id ? marcarPalabrasDeCoro(l, a.indices) : l
+      )
+      // Con todas las palabras la línea pasa entera al coro: no puede pisarse con otra del coro.
+      if (
+        lineas.find((l) => l.id === a.id)?.parte === 'coro' &&
+        solapeAlAsignar(letra, [a.id], 'coro') !== null
+      )
+        return e
+      return conReparto(
+        e,
+        normalizarReparto({ ...letra, lineas }),
+        unica(`palabras_coro:${a.id}`),
+        a.ahora
+      )
+    }
+    case 'seccion':
+      return e.sync.activo || !esLinea(letra, a.id)
+        ? e
+        : conReparto(e, marcarSeccion(letra, a.id, a.seccion), unica('seccion'), a.ahora)
+    case 'secciones': {
+      if (e.sync.activo) return e
+      const lineas = letra.lineas.map((l) => {
+        const copia = { ...l }
+        delete copia.seccion
+        const seccion = a.secciones.get(l.id)
+        return seccion && l.tipo === 'linea' ? { ...copia, seccion } : copia
+      })
+      return conReparto(e, { ...letra, lineas }, unica('secciones'), a.ahora)
+    }
+    case 'propuestas_voz':
+      return e.sync.activo
+        ? e
+        : conReparto(e, ponerPropuestas(letra, a.porTramo), unica('propuestas'), a.ahora)
+    case 'aceptar_propuesta': {
+      if (e.sync.activo) return e
+      const r = aceptarPropuesta(letra, a)
+      return r.letra === null
+        ? e
+        : soloUna(conReparto(e, r.letra, unica('aceptar'), a.ahora), a.idNuevo)
+    }
+    case 'descartar_voz':
+      return e.sync.activo
+        ? e
+        : conReparto(e, descartarHueco(letra, a.desdeMs, a.indice), unica('descartar'), a.ahora)
     case 'asignar_parte': {
       const ids = (a.ids ?? e.seleccionadas).filter((id) => esLinea(letra, id))
       // Dos líneas que chocan no pueden pisarse (ADR 0029 §7): se rechaza por todas las vías.
@@ -691,9 +824,25 @@ function reducirBase(e: EstadoEditor, a: AccionEditor): EstadoEditor {
         : conReparto(e, renombrar(letra, a.id, a.nombre), unica(`nombre:${a.id}`), a.ahora)
     case 'marcar_como_coro': {
       const ids = lineasEntreParentesis(letra)
-      return e.sync.activo || ids.length === 0 || solapeAlAsignar(letra, ids, 'coro') !== null
-        ? e
-        : conReparto(e, asignar(letra, ids, 'coro'), unica('marcar_coro'), a.ahora)
+      const sueltas = apoyosSugeridos(letra.lineas)
+      if (
+        e.sync.activo ||
+        ids.length + sueltas.size === 0 ||
+        solapeAlAsignar(letra, ids, 'coro') !== null
+      )
+        return e
+      const lineas = letra.lineas.map((l) => {
+        const tramos = sueltas.get(l.id)
+        return tramos
+          ? normalizarApoyo({ ...l, palabras_coro: [...(l.palabras_coro ?? []), ...tramos] })
+          : l
+      })
+      return conReparto(
+        e,
+        asignar({ ...letra, lineas }, ids, 'coro'),
+        unica('marcar_coro'),
+        a.ahora
+      )
     }
     case 'fijar_voz_en_coros': {
       if (e.sync.activo || !Number.isFinite(a.valor)) return e

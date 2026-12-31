@@ -246,6 +246,7 @@ export function DialogoFormulario({
               alCambiarResolucion={f.cambiarResolucion}
               alCambiarFps={f.cambiarFps}
               alCambiarFormato={f.cambiarFormato}
+              alCambiarGraficos={f.cambiarGraficos}
               alCambiarDestino={() => void f.cambiarDestino()}
               exportacionExistente={existente}
               alVerExportacion={alIniciada}

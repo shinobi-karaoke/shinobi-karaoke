@@ -23,6 +23,8 @@ export const T_ESPERA = {
   cuenta: 'Cuenta 3·2·1',
   cuentaAria: 'Cuenta tres, dos, uno',
   primera: 'Antes de la primera línea',
+  ocultar: 'Quitar la letra en silencios de 10 s o más',
+  ocultarAyuda: 'Queda solo el indicador, y la letra vuelve 4 segundos antes de cantar.',
   umbral: 'Silencio mínimo',
   umbralRango: 'Entre 1 y 60 segundos.',
   menos: 'Reducir el silencio mínimo',

@@ -440,3 +440,35 @@
 .carril[data-prohibido] {
   border-style: dashed;
 }
+
+/* Partes de la canción (propuesta 052): rótulos al pie de la regla. */
+.seccion {
+  position: absolute;
+  bottom: 0;
+  overflow: hidden;
+  padding: 0 var(--e-1);
+  border: 0;
+  border-inline-start: 2px solid var(--acento-texto);
+  background: var(--fondo-3);
+  color: var(--texto-1);
+  font-size: 11px;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.regla:has(.seccion) .marcas {
+  align-items: flex-start;
+  line-height: 1;
+}
+/* Voz que la letra no trae (ADR 0049). */
+.hueco {
+  position: absolute;
+  inset-block: 0;
+  border-inline: 1px solid var(--aviso);
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--aviso) 35%, transparent) 0 4px,
+    transparent 4px 9px
+  );
+}

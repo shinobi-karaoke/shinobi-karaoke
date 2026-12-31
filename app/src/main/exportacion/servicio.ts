@@ -60,6 +60,7 @@ import type { Letra } from '../../shared/letra'
 import { elegirNombre, type NombreElegido } from './nombresLote'
 import { ErrorDestino, type Destinos } from './destinos'
 import type { DiarioExportacion } from './diario'
+import type { SondeoGraficos } from './graficos'
 import type { OpcionesExportacion, VentanaExportacion } from './ventana'
 
 const LETRA_VACIA: Letra = { origen: 'manual', lrclib_id: null, offset_ms: 0, lineas: [] }
@@ -100,6 +101,16 @@ export const INTERVALO_MIN_PROGRESO_MS = 250
 export const INTERVALO_MAX_PROGRESO_MS = 2000
 /** Plazo para que el documento de la ventana offscreen pida su instantánea. */
 export const PLAZO_VENTANA_LISTA_MS = 30_000
+/** Sin avanzar este tiempo, la tarjeta gráfica se da por colgada (ADR 0050 §3). */
+export const PLAZO_GRAFICOS_PARADOS_MS = 60_000
+/** Fallos del worker que se arreglan repitiendo el video sin la tarjeta gráfica. */
+const FALLOS_GRAFICOS: readonly string[] = [
+  'CODIFICADOR_GRAFICO',
+  'SIN_CODIFICADOR',
+  'PROCESO_TERMINADO',
+  'VERIFICACION_FALLIDA',
+  'ERROR_INTERNO'
+]
 /** Terminadas que se recuerdan para `estado()` y «Reintentar». */
 export const MAX_TERMINADAS = 50
 const MAX_AVISOS = 20
@@ -154,6 +165,8 @@ export interface DependenciasServicioExportacion<V = unknown> {
    * Rechaza con una excepción si el sondeo falla; sin esta dependencia no se sondea.
    */
   probarCaptura?(ancho: number, alto: number): Promise<boolean>
+  /** Codificadores de la tarjeta gráfica (ADR 0050); ausente donde no se ofrece (Mac). */
+  graficos?: Pick<SondeoGraficos, 'comprobar' | 'codificador' | 'estado' | 'marcarFallo'>
   /** Tope del sondeo de captura al pedir los perfiles (10 s por omisión; V32). */
   plazoSondeoCapturaMs?: number
   /** Ventana principal, para el diálogo «Guardar». */
@@ -193,6 +206,7 @@ interface Lote {
   audio: AudioExportacion
   /** Voz original en los coros (ADR 0030 §5): solo cuenta con `audio: "instrumental"`. */
   coros: boolean
+  graficos: boolean
   siExiste: IniciarLoteExportacion['siExiste']
   carpeta: string
   /** Último destino de cada canción en este lote. */
@@ -236,6 +250,10 @@ interface Trabajo {
   iniciadaEn: string | null
   iniciadaMs: number | null
   terminadaEn: string | null
+  /** Codificador de la tarjeta gráfica (ADR 0050); `null` = el de siempre. */
+  graficos: string | null
+  /** La tarjeta falló y el video se repitió sin ella. */
+  respaldo: boolean
   limpiezaFallida: boolean
   /** Temporal que no se pudo borrar (para `mostrarEnCarpeta`). */
   temporalPendiente: string | null
@@ -368,7 +386,11 @@ export class ServicioExportacion<V = unknown> {
   async perfiles(): Promise<PerfilesIpc> {
     let capacidades: Capacidades | null = null
     try {
-      const [c] = await Promise.all([this.capacidades(), this.esperarSondeoCaptura()])
+      const [c] = await Promise.all([
+        this.capacidades(),
+        this.esperarSondeoCaptura(),
+        this.deps.graficos?.comprobar()
+      ])
       capacidades = c
     } catch (e) {
       if (codigoDe(e) === 'RUNTIME_NO_DISPONIBLE') {
@@ -407,7 +429,8 @@ export class ServicioExportacion<V = unknown> {
     )
     return {
       formatos: FORMATOS_ID.map((id) => ({ id, extension: FORMATOS[id].extension })),
-      perfiles
+      perfiles,
+      ...(this.deps.graficos ? { graficos: this.deps.graficos.estado() } : {})
     }
   }
 
@@ -459,6 +482,7 @@ export class ServicioExportacion<V = unknown> {
     formato: FormatoId
     alto: number
     fps: number
+    graficos?: boolean | undefined
   }): EstimacionExportacionIpc {
     const cancion = this.deps.biblioteca.obtener(p.cancionId)
     const duracionMs = cancion?.metadatos.duracion_ms ?? 0
@@ -471,11 +495,14 @@ export class ServicioExportacion<V = unknown> {
       duracionMs,
       fondoMovil: estilo.fondo.tipo === 'degradado' && Boolean(estilo.fondo.movimiento)
     }
+    const { factor_corrector, factor_graficos } = this.deps.config.obtener().exportacion
+    const graficos = p.graficos === true && Boolean(this.deps.graficos?.codificador(p.formato))
     return {
       bytes: estimarBytes(entrada),
       segundos: estimarSegundos({
         ...entrada,
-        factorCorrector: this.deps.config.obtener().exportacion.factor_corrector
+        graficos,
+        factorCorrector: graficos ? (factor_graficos ?? factor_corrector) : factor_corrector
       })
     }
   }
@@ -552,7 +579,10 @@ export class ServicioExportacion<V = unknown> {
 
   /** Construye el trabajo en cola (sin lanzarlo): el temporal, si ya había archivo y la instantánea. */
   private async crearTrabajo(
-    p: Pick<IniciarExportacion, 'cancionId' | 'formato' | 'ancho' | 'alto' | 'fps' | 'audio'>,
+    p: Pick<
+      IniciarExportacion,
+      'cancionId' | 'formato' | 'ancho' | 'alto' | 'fps' | 'audio' | 'graficos'
+    >,
     destino: string,
     exportable: { instantanea: InstantaneaExportacion; rutas: Trabajo['rutas'] },
     id: string,
@@ -589,6 +619,9 @@ export class ServicioExportacion<V = unknown> {
       iniciadaEn: null,
       iniciadaMs: null,
       terminadaEn: null,
+      // `exigirPerfil` ya esperó a la prueba de la tarjeta.
+      graficos: p.graficos === true ? (this.deps.graficos?.codificador(p.formato) ?? null) : null,
+      respaldo: false,
       limpiezaFallida: false,
       temporalPendiente: null,
       posicion: null,
@@ -662,6 +695,7 @@ export class ServicioExportacion<V = unknown> {
       perfil,
       audio: p.audio,
       coros: p.coros === true,
+      graficos: p.graficos === true,
       siExiste: p.siExiste,
       carpeta,
       destinos: new Map(),
@@ -782,7 +816,7 @@ export class ServicioExportacion<V = unknown> {
       const nuevos: Trabajo[] = []
       for (const x of plan) {
         const t = await this.crearTrabajo(
-          { cancionId: x.cancionId, ...lote.perfil, audio: x.audio },
+          { cancionId: x.cancionId, ...lote.perfil, audio: x.audio, graficos: lote.graficos },
           x.destino,
           x.exportable,
           this.uuid(),
@@ -1157,13 +1191,46 @@ export class ServicioExportacion<V = unknown> {
     this.emitir(t)
     this.retenerBloqueo()
     try {
-      const salida = await this.ejecutarTrabajo(t)
+      // Pudo fallar con otro video mientras este esperaba en la cola.
+      if (t.graficos !== null) t.graficos = this.deps.graficos?.codificador(t.formato) ?? null
+      let salida = await this.ejecutarTrabajo(t)
+      if (this.fallaronLosGraficos(t, salida)) {
+        await this.prepararRespaldo(t, salida)
+        salida = await this.ejecutarTrabajo(t)
+        // Si sin la tarjeta también falla, la culpa no era suya.
+        if (salida.error === null && salida.resultado !== null) this.deps.graficos?.marcarFallo()
+      }
       await this.cerrarTrabajo(t, salida)
     } catch (e) {
       this.terminar(t, { resultado: 'error', error: await this.errorDe(t, e) })
     } finally {
       this.liberarBloqueo()
     }
+  }
+
+  private fallaronLosGraficos(t: Trabajo, salida: SalidaTrabajo): boolean {
+    return (
+      t.graficos !== null &&
+      !t.control.signal.aborted &&
+      salida.delWorker &&
+      FALLOS_GRAFICOS.includes(codigoDe(salida.error) ?? '')
+    )
+  }
+
+  /** Deja el trabajo como al empezar, pero sin la tarjeta gráfica (ADR 0050 §3): el render es el mismo. */
+  private async prepararRespaldo(t: Trabajo, salida: SalidaTrabajo): Promise<void> {
+    this.deps.registrar?.(
+      'aviso',
+      `exportación ${t.id}: falló ${t.graficos} en el fotograma ${salida.alcanzados} de ${t.total} y se repite sin la tarjeta gráfica: ${mensajeDe(salida.error)}`
+    )
+    t.graficos = null
+    t.respaldo = true
+    await this.deps.destinos.limpiar(t.temporal).catch((e: unknown) => {
+      // El codificador de siempre lo sobrescribe; si tampoco puede, ese será el error.
+      this.deps.registrar?.('aviso', `exportación ${t.id}: quedó el temporal: ${String(e)}`)
+    })
+    t.progreso = this.progresoInicial(t)
+    this.emitir(t)
   }
 
   private progresoInicial(t: Trabajo): ProgresoExportacionIpc {
@@ -1196,6 +1263,8 @@ export class ServicioExportacion<V = unknown> {
       escritos: 0,
       noAsentados: 0
     }
+    // Vigilancia de la tarjeta gráfica: por latidos y no por reloj, que salta si el equipo se suspende.
+    const parada = { fotograma: 0, latidos: 0 }
     let ultimaEmision = 0
     let ultimoProgreso: ProgresoExportacionIpc = t.progreso ?? this.progresoInicial(t)
     const estimador = new EstimadorProgreso()
@@ -1253,6 +1322,19 @@ export class ServicioExportacion<V = unknown> {
       if (this.ahora() - ultimaEmision >= INTERVALO_MAX_PROGRESO_MS) {
         emitirProgreso(ultimoProgreso, true)
       }
+      if (t.graficos === null || s.escritos === 0) return
+      if (s.resultado !== null || s.primerError !== null) return
+      const avance = s.codificados + s.escritos
+      if (avance !== parada.fotograma) {
+        parada.fotograma = avance
+        parada.latidos = 0
+      } else if (++parada.latidos * INTERVALO_MAX_PROGRESO_MS >= PLAZO_GRAFICOS_PARADOS_MS) {
+        s.errorWorker = {
+          codigo: 'CODIFICADOR_GRAFICO',
+          mensaje: 'La tarjeta gráfica dejó de responder.'
+        }
+        fallar(s.errorWorker)
+      }
     }, INTERVALO_MAX_PROGRESO_MS)
 
     try {
@@ -1279,7 +1361,8 @@ export class ServicioExportacion<V = unknown> {
           ganancia_db: t.instantanea.gananciaDb
         },
         parametros: parametrosDe(t.formato, t.alto),
-        hilos: Math.max(1, deps.nucleos() - 1)
+        hilos: Math.max(1, deps.nucleos() - 1),
+        ...(t.graficos !== null ? { codificador: t.graficos } : {})
       }
       const terminadoWorker = deps
         .ejecutar('exportar', args, {
@@ -1296,7 +1379,8 @@ export class ServicioExportacion<V = unknown> {
             s.resultado = r
           },
           (e: unknown) => {
-            s.errorWorker = e
+            // Si lo paró la vigilancia, el `CANCELADO` no tapa el motivo.
+            s.errorWorker ??= e
             // El worker cae por su cuenta: si no es una cancelación nuestra, es el primer error.
             if (codigoDe(e) !== 'CANCELADO') s.primerError ??= e
           }
@@ -1315,6 +1399,7 @@ export class ServicioExportacion<V = unknown> {
           alto: t.alto,
           trabajoId: t.id,
           inicial: { instantanea: t.instantanea, fps: t.fps, total: t.total },
+          franja: !t.instantanea.talCual && t.instantanea.estilo.fondo_medio?.tipo !== 'video',
           alCaer: fallar
         })
         s.ventana = v
@@ -1368,6 +1453,7 @@ export class ServicioExportacion<V = unknown> {
     return {
       resultado: s.resultado,
       error: s.primerError ?? (s.resultado === null ? s.errorWorker : null),
+      delWorker: s.primerError !== null && s.primerError === s.errorWorker,
       alcanzados: Math.max(s.codificados, s.escritos)
     }
   }
@@ -1434,22 +1520,35 @@ export class ServicioExportacion<V = unknown> {
 
   /** Factor corrector (media móvil de real / estimado) y última carpeta usada. */
   private async aprender(t: Trabajo): Promise<void> {
+    // Un video repetido tardó más de la cuenta: solo se recuerda la carpeta.
+    if (t.respaldo) {
+      await this.deps.config
+        .actualizar({ exportacion: { carpeta: dirname(t.destino) } })
+        .catch(() => undefined)
+      return
+    }
     try {
       const config = this.deps.config.obtener().exportacion
+      const graficos = t.graficos !== null
+      const previo = graficos
+        ? (config.factor_graficos ?? config.factor_corrector)
+        : config.factor_corrector
       const realS = (this.ahora() - (t.iniciadaMs ?? this.ahora())) / 1000
       const base = estimarSegundos({
         formato: t.formato,
         alto: t.alto,
         fps: t.fps,
         duracionMs: t.instantanea.duracionMs,
+        graficos,
         factorCorrector: 1
       })
       const factor =
-        base > 0 && realS > 0
-          ? acotarFactorCorrector(0.5 * config.factor_corrector + 0.5 * (realS / base))
-          : config.factor_corrector
+        base > 0 && realS > 0 ? acotarFactorCorrector(0.5 * previo + 0.5 * (realS / base)) : previo
       await this.deps.config.actualizar({
-        exportacion: { carpeta: dirname(t.destino), factor_corrector: factor }
+        exportacion: {
+          carpeta: dirname(t.destino),
+          ...(graficos ? { factor_graficos: factor } : { factor_corrector: factor })
+        }
       })
     } catch (e) {
       this.deps.registrar?.('aviso', `exportación: no se pudo guardar el factor: ${String(e)}`)
@@ -1603,6 +1702,11 @@ export class ServicioExportacion<V = unknown> {
       fps: t.fps,
       audio: t.audio,
       ...(t.rutas.envolvente ? { corosNivel: vozEnCoros(t.instantanea.letra) } : {}),
+      ...(t.respaldo
+        ? { graficos: 'respaldo' as const }
+        : t.graficos !== null
+          ? { graficos: 'en_uso' as const }
+          : {}),
       estado: t.estado,
       posicion: t.posicion,
       resultado: t.resultado,
@@ -1651,6 +1755,8 @@ interface EstadoEjecucion {
 interface SalidaTrabajo {
   resultado: Record<string, unknown> | null
   error: unknown
+  /** El error es del worker, no de la ventana ni de la cancelación. */
+  delWorker: boolean
   alcanzados: number
 }
 

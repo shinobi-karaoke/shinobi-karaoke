@@ -83,6 +83,33 @@ describe('runtime-manifest.json', () => {
     }
   })
 
+  it('motor básico: un archivo por plataforma, con su SHA-256, y siempre menor que el completo', () => {
+    expect(Object.keys(manifiesto.basico).sort()).toEqual(Object.keys(manifiesto.runtime).sort())
+    for (const { plataforma, datos } of combinaciones) {
+      const b = manifiesto.basico[plataforma as 'win32-x64']
+      expect(b?.requisitos).toBe(`worker/requisitos/${plataforma}-basico.txt`)
+      const contenido = readFileSync(`${RAIZ_REPO}${b?.requisitos ?? ''}`)
+      expect(createHash('sha256').update(contenido).digest('hex')).toBe(b?.sha256_requisitos)
+      expect(b?.bytes_descarga).toBeLessThan(datos.bytes_descarga)
+    }
+  })
+
+  it('añadir el motor básico no sube la versión: obligaría a reparar lo ya instalado (ADR 0047)', () => {
+    expect(manifiesto.version).toBe(2)
+  })
+
+  it('modelos de funciones: revisión fijada en la URL y licencia admitida', () => {
+    expect(manifiesto.modelos_funciones.map((m) => m.funcion)).toEqual([
+      'sincronizar',
+      'transcribir'
+    ])
+    for (const m of manifiesto.modelos_funciones)
+      for (const a of m.archivos)
+        expect(a.urls[0]).toMatch(
+          /^https:\/\/huggingface\.co\/[^/]+\/[^/]+\/resolve\/[0-9a-f]{40}\//
+        )
+  })
+
   it('linux-x64 + cpu pide 4 GB de espacio', () => {
     expect(requisitosDe(manifiesto, 'linux-x64', 'cpu')?.espacio_requerido).toBe(4e9)
   })

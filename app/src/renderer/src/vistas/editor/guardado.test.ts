@@ -189,3 +189,21 @@ it('nunca envía `parte` en una pausa, ni aunque el dato venga raro (ADR 0029 §
   ]
   expect(peticion.tiempos.find((t) => t.id === 'p')).not.toHaveProperty('parte')
 })
+
+it('envía las líneas añadidas y quitadas y el vaciado de la voz sin letra (ADR 0049)', async () => {
+  const { editor, guardarTiempos } = preparar()
+  const huecos = [{ desde_ms: 5000, hasta_ms: 7000 }]
+  const antes = { ...l(0), voz_sin_letra: huecos }
+  editor.sincronizarTextos(antes)
+  const nueva = linea('n', 'vuelve la luna', 5000)
+  editor.cambiarLetra({ ...l(0), lineas: [...antes.lineas, nueva] })
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(guardarTiempos).toHaveBeenLastCalledWith(
+    expect.objectContaining({ nuevas: [{ id: 'n', texto: 'vuelve la luna' }], voz_sin_letra: null })
+  )
+  editor.cambiarLetra(antes)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(guardarTiempos).toHaveBeenLastCalledWith(
+    expect.objectContaining({ quitadas: ['n'], voz_sin_letra: huecos })
+  )
+})

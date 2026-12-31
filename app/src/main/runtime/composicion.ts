@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { manifiestoSchema, type Manifiesto } from '../../shared'
+import { manifiestoSchema, type FuncionId, type Manifiesto } from '../../shared'
 import type { ServicioConfig } from '../configuracion'
 import type { RegistroApp } from '../registro/registroApp'
 import {
@@ -15,8 +15,11 @@ import {
   descargadorModelosReal,
   diagnosticadorReal,
   medidorReal,
+  type DependenciasGestor,
   type GestorRuntime
 } from './gestor'
+import { crearInstaladorFunciones } from './funciones'
+import { crearServicioFunciones, type ServicioFunciones } from './servicioFunciones'
 import { crearServicioRuntime, ultimasLineasDeRegistro, type ServicioRuntime } from './servicio'
 import { crearEjecutorUv, resolverUv } from './uv'
 import { crearDoblesRuntime, manifiestoParaEscenario, type EscenarioRuntimeFalso } from './falso'
@@ -65,6 +68,8 @@ export interface OpcionesRuntimeReal {
   falso?: { escenario: EscenarioRuntimeFalso; ruta: string } | null
   /** Oferta de Rápido de la separación (0066); se enlaza tarde porque el servicio de separación nace después. */
   ofertaSeparacionVigente?: () => boolean
+  /** ¿Hay un trabajo usando el modelo de esta función? */
+  funcionEnUso?: (id: FuncionId) => boolean
 }
 
 export interface RuntimeReal {
@@ -72,6 +77,7 @@ export interface RuntimeReal {
   deteccion: ServicioDeteccion
   gestor: GestorRuntime
   servicio: ServicioRuntime
+  funciones: ServicioFunciones
 }
 
 /** Compone el runtime con los puertos reales (el resto de piezas dependen solo de interfaces). */
@@ -107,7 +113,7 @@ export function crearRuntimeReal(o: OpcionesRuntimeReal): RuntimeReal {
     plataforma: o.plataforma,
     ...(o.env ? { env: o.env } : {})
   })
-  const gestor = crearGestorRuntime({
+  const comunes: DependenciasGestor = {
     datos: o.datos,
     manifiesto,
     config: o.config,
@@ -122,6 +128,20 @@ export function crearRuntimeReal(o: OpcionesRuntimeReal): RuntimeReal {
     rutaCodigoWorker: rutas.rutaCodigoWorker,
     registro: o.registro,
     plataformaSO: o.plataforma
+  }
+  const gestor = crearGestorRuntime(comunes)
+  const registrar = (nivel: 'info' | 'aviso' | 'error', m: string): void =>
+    o.registro.escribir(nivel, 'runtime', m)
+  const funciones = crearServicioFunciones({
+    manifiesto,
+    config: o.config,
+    deteccion,
+    instalador: crearInstaladorFunciones({
+      ...comunes,
+      gestor,
+      ...(o.funcionEnUso ? { enUso: o.funcionEnUso } : {})
+    }),
+    registrar
   })
   const servicio = crearServicioRuntime({
     gestor,
@@ -132,8 +152,16 @@ export function crearRuntimeReal(o: OpcionesRuntimeReal): RuntimeReal {
     lineaVersion: o.lineaVersion,
     descripcionSo: o.descripcionSo,
     ultimasLineasRegistro: (n) => ultimasLineasDeRegistro(dirRegistros, 'runtime', n),
-    registrar: (nivel, m) => o.registro.escribir(nivel, 'runtime', m),
+    registrar,
     ...(o.ofertaSeparacionVigente ? { ofertaSeparacionVigente: o.ofertaSeparacionVigente } : {})
   })
-  return { manifiesto, deteccion, gestor, servicio }
+  // Al quedar listo el motor básico se añaden las funciones elegidas. El servicio solo dice
+  // `completa` cuando el gestor ya ha terminado.
+  let completa = o.config.obtener().instalacion.estado === 'completa'
+  servicio.alCambiar((e) => {
+    const ahora = e.estado === 'completa'
+    if (ahora && !completa) funciones.retomar()
+    completa = ahora
+  })
+  return { manifiesto, deteccion, gestor, servicio, funciones }
 }

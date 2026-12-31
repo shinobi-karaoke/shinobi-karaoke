@@ -30,6 +30,7 @@ import {
   type EstadoPreparacionDerivado,
   type ResumenPreparacionIpc
 } from '../../shared'
+import { calidadVigente, type CalidadResumen } from '../../shared/calidad'
 import type { ResolucionCancion } from '../temas/servicio'
 
 export type MotivoDanada = 'json' | 'pistas'
@@ -90,6 +91,8 @@ export interface ResumenCancion {
   prepararFinesSinMarca?: boolean
   /** Líneas con inicio y sin fin; solo con `prepararFinesSinMarca`. */
   lineasSinFin?: number
+  /** Nota de calidad si vale para la letra de ahora (ADR 0049). */
+  calidad?: CalidadResumen
 }
 
 function resumenPreparacion(c: Cancion): ResumenPreparacionIpc | null {
@@ -111,6 +114,12 @@ function resumenPreparacion(c: Cancion): ResumenPreparacionIpc | null {
     revisada: p.revisada,
     eleccionAutomatica: p.eleccion?.por === 'app',
     eleccionSinComprobar: p.eleccion?.por === 'app' && p.eleccion.sin_comprobar === true,
+    ...(p.eleccion?.por === 'app' && p.eleccion.metodo
+      ? { eleccionMetodo: p.eleccion.metodo }
+      : {}),
+    ...(p.eleccion?.por === 'app' && p.eleccion.lrclib_id === null && c.letra?.origen === 'archivo'
+      ? { eleccionLocal: true }
+      : {}),
     desfaseCorregido: c.letra?.desfase_corregido_ms !== undefined
   }
 }
@@ -192,6 +201,7 @@ export function resumirCancion(
   sinMezcla = false,
   resolucion: ResolucionCancion = resolucionSinCatalogo(cancion)
 ): ResumenCancion {
+  const calidad = calidadVigente(cancion.calidad, cancion.letra)
   const pasos = {} as Record<NombrePaso, ResumenPaso>
   for (const nombre of NOMBRES_PASO) {
     const p = cancion.pasos[nombre]
@@ -233,6 +243,7 @@ export function resumirCancion(
     ...(esInstrumental(cancion) ? { sinVoz: true as const } : {}),
     ...(esVideoTalCual(cancion) ? { talCual: true as const } : {}),
     ...(esDirecta(cancion) ? { directa: true as const } : {}),
+    ...(calidad ? { calidad } : {}),
     danada: danada !== null,
     motivo: danada,
     ...(danada === 'pistas' && sinMezcla ? { sinMezcla: true } : {}),

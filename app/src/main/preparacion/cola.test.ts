@@ -261,6 +261,38 @@ describe('pausa', () => {
   })
 })
 
+it('la siguiente separación espera mientras una canción ya separada escucha su voz (ADR 0051)', async () => {
+  cola.cerrar()
+  let ocupada = false
+  cola = montar({ vozOcupada: () => ocupada })
+  cola.arrancar()
+  const orden: string[] = []
+  const gestorReal = new GestorTrabajos({
+    biblioteca: { actualizar: () => Promise.resolve({}) },
+    ejecutar: (_c, args) => {
+      orden.push(`separa ${String(args.id)}`)
+      ocupada = true
+      return Promise.resolve({})
+    }
+  })
+  gestorReal.fijarFreno(freno)
+  for (const id of ['a', 'b']) {
+    gestorReal.encolar({
+      cancionId: id,
+      paso: 'separacion',
+      cola: 'pesada',
+      comando: 'separar',
+      args: { id }
+    })
+  }
+  await vi.waitFor(() => expect(gestorReal.listar()).toHaveLength(1))
+  orden.push('sincroniza a')
+  ocupada = false
+  gestorReal.reanudarCola()
+  await vi.waitFor(() => expect(gestorReal.listar()).toHaveLength(0))
+  expect(orden).toStrictEqual(['separa a', 'sincroniza a', 'separa b'])
+})
+
 describe('paradas automáticas', () => {
   it('YOUTUBE_BLOQUEADO para solo las descargas; las separaciones siguen', () => {
     gestor(trabajo('a', {}, 'descargar-youtube'))

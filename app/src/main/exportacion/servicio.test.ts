@@ -13,6 +13,7 @@ import { Destinos, discoReal, type DiscoDestinos } from './destinos'
 import { DiarioExportacion } from './diario'
 import {
   INTERVALO_MIN_PROGRESO_MS,
+  PLAZO_GRAFICOS_PARADOS_MS,
   ServicioExportacion,
   type DependenciasServicioExportacion
 } from './servicio'
@@ -99,6 +100,10 @@ interface Opciones {
   libreBytes?: number | null
   /** Lotes: el worker de la n-ésima exportación (1, 2…) falla con este error. */
   falla?: Record<number, { codigo: string; mensaje: string }>
+  /** Codificador de la tarjeta gráfica para MKV (ADR 0050); ausente = la función no existe. */
+  graficos?: string | null
+  /** El worker de la n-ésima exportación acepta los fotogramas y nunca termina. */
+  colgada?: number
 }
 
 function montar(o: Opciones = {}) {
@@ -156,6 +161,7 @@ function montar(o: Opciones = {}) {
         off: () => undefined,
         end: () => {
           stdin.cerrado = true
+          if (o.colgada === llamadas.indexOf(llamada) + 1) return
           // Con la entrada completa, el worker «codifica» y responde.
           void (async () => {
             await creado
@@ -228,6 +234,18 @@ function montar(o: Opciones = {}) {
     }
   })
   const registrar = vi.fn()
+  let graficos = o.graficos ?? null
+  const sondeoGraficos = {
+    comprobar: vi.fn(async () => undefined),
+    codificador: (f: string) => (f === 'mkv_av1' ? graficos : null),
+    estado: () => ({
+      mkv_av1: { disponible: graficos !== null, motivo: null, recomendado: true },
+      webm_vp9: { disponible: false, motivo: 'formato' as const, recomendado: false }
+    }),
+    marcarFallo: vi.fn(() => {
+      graficos = null
+    })
+  }
   const servicio = new ServicioExportacion({
     biblioteca: {
       obtener: (id) => canciones[id] ?? null,
@@ -250,6 +268,7 @@ function montar(o: Opciones = {}) {
     plataforma: 'linux',
     ahora: () => ahoraMs,
     registrar,
+    ...(o.graficos !== undefined ? { graficos: sondeoGraficos } : {}),
     ...(o.probarCaptura ? { probarCaptura: o.probarCaptura } : {}),
     ...(o.plazoSondeoCapturaMs ? { plazoSondeoCapturaMs: o.plazoSondeoCapturaMs } : {})
   })
@@ -273,6 +292,7 @@ function montar(o: Opciones = {}) {
     canciones,
     crearVentana,
     registrar,
+    sondeoGraficos,
     ultimo: (id: string) => cambios.filter((c) => c.trabajoId === id).at(-1)
   }
 }
@@ -289,6 +309,7 @@ async function iniciar(
     fps?: 24 | 30 | 60
     audio?: 'instrumental' | 'instrumental_voz'
     coros?: boolean
+    graficos?: boolean
   } = {}
 ) {
   const formato = extra.formato ?? 'mkv_av1'
@@ -301,6 +322,7 @@ async function iniciar(
     fps: extra.fps ?? 24,
     audio: extra.audio ?? 'instrumental',
     ...(extra.coros !== undefined ? { coros: extra.coros } : {}),
+    ...(extra.graficos !== undefined ? { graficos: extra.graficos } : {}),
     destinoId: destino.destinoId
   })
   return { ...r, destino }
@@ -1562,5 +1584,184 @@ describe('voz en los coros (0.2.3, ADR 0030 §5)', () => {
     expect((audioDe('c2').voz_envolvente as number[][])[1]![1]).toBe(0.7)
     expect(audioDe('c3')).not.toHaveProperty('voz_envolvente')
     expect(audioDe('c4')).not.toHaveProperty('voz_envolvente')
+  })
+})
+
+describe('tarjeta gráfica (ADR 0050)', () => {
+  const terminar = async (m: Montaje, id: string) => {
+    await hasta(() => m.ultimo(id)?.estado === 'terminada')
+    return m.ultimo(id)!
+  }
+  const archivos = async () => (await readdir(videos)).sort()
+
+  it('sin la opción, sin tarjeta o en Mac, el worker recibe lo de siempre', async () => {
+    for (const [graficos, pedir] of [
+      ['av1_nvenc', false],
+      [null, true],
+      [undefined, true]
+    ] as const) {
+      const m = montar(graficos === undefined ? {} : { graficos })
+      const e = await terminar(m, (await iniciar(m, ID_A, { graficos: pedir })).trabajoId)
+      expect(e.resultado).toBe('completada')
+      expect(e.graficos).toBeUndefined()
+      expect(m.llamadas[0]!.args).not.toHaveProperty('codificador')
+      expect(m.ventanas[0]!.opciones.franja).toBe(true)
+      expect('graficos' in (await m.servicio.perfiles())).toBe(graficos !== undefined)
+      await rm(join(videos, e.archivo))
+    }
+  })
+
+  it('con la opción, pasa el codificador y WebM sigue con el de siempre', async () => {
+    const m = montar({ graficos: 'av1_nvenc' })
+    const e = await terminar(m, (await iniciar(m, ID_A, { graficos: true })).trabajoId)
+    expect(e).toMatchObject({ resultado: 'completada', graficos: 'en_uso' })
+    expect(m.llamadas[0]!.args).toMatchObject({ codificador: 'av1_nvenc', formato: 'mkv_av1' })
+    expect(m.ventanas[0]!.opciones.franja).toBe(true)
+    // El tiempo se aprende aparte.
+    expect(m.config.exportacion.factor_corrector).toBe(1)
+    expect(m.config.exportacion.factor_graficos).not.toBeNull()
+    const b = await terminar(
+      m,
+      (await iniciar(m, ID_B, { graficos: true, formato: 'webm_vp9' })).trabajoId
+    )
+    expect(b.graficos).toBeUndefined()
+    expect(m.llamadas[1]!.args).not.toHaveProperty('codificador')
+  })
+
+  it('con un video de fondo no usa la franja', async () => {
+    const m = montar({ graficos: 'av1_nvenc' })
+    const estilo = estiloPredeterminado()
+    ;(m.servicio as unknown as { deps: { biblioteca: object } }).deps.biblioteca = {
+      obtener: (id: string) => m.canciones[id] ?? null,
+      estiloDe: () => ({
+        ...estilo,
+        fondo_medio: {
+          id: 'a'.repeat(64),
+          tipo: 'video',
+          ajuste: 'llenar',
+          x: 0.5,
+          y: 0.5,
+          zoom: 1,
+          oscurecer: 0,
+          fps: 30,
+          duracion_ms: 1000
+        }
+      })
+    }
+    await terminar(m, (await iniciar(m, ID_A, { graficos: true })).trabajoId)
+    expect(m.ventanas[0]!.opciones.franja).toBe(false)
+  })
+
+  it.each(['CODIFICADOR_GRAFICO', 'PROCESO_TERMINADO', 'VERIFICACION_FALLIDA'])(
+    '%s al abrir: repite sin la tarjeta y termina, sin dejar restos',
+    async (codigo) => {
+      const m = montar({ graficos: 'av1_nvenc', falla: { 1: { codigo, mensaje: 'no abre' } } })
+      const e = await terminar(m, (await iniciar(m, ID_A, { graficos: true })).trabajoId)
+      expect(e).toMatchObject({ resultado: 'completada', error: null, graficos: 'respaldo' })
+      expect(m.llamadas).toHaveLength(2)
+      expect(m.llamadas[1]!.args).not.toHaveProperty('codificador')
+      expect(m.llamadas[1]!.args.temporal).toBe(m.llamadas[0]!.args.temporal)
+      expect(m.ventanas.at(-1)!.opciones.franja).toBe(true)
+      expect(await archivos()).toEqual([e.archivo])
+      expect(await existe(m.diario.ruta)).toBe(false)
+      expect(m.sondeoGraficos.marcarFallo).toHaveBeenCalledOnce()
+      // Un video repetido no enseña cuánto tarda este equipo.
+      expect(m.config.exportacion).toMatchObject({ factor_corrector: 1, factor_graficos: null })
+      expect(m.config.exportacion.carpeta).toBe(videos)
+    }
+  )
+
+  it('a mitad: vuelve a empezar desde el fotograma 0', async () => {
+    const p = puerta()
+    let capturas = 0
+    const m = montar({
+      graficos: 'av1_nvenc',
+      puertaCaptura: () => (++capturas > 10 ? p.esperar() : Promise.resolve())
+    })
+    const { trabajoId } = await iniciar(m, ID_A, { graficos: true })
+    await hasta(() => m.stdins[0]?.escritos === 10)
+    m.llamadas[0]!.rechazar({ codigo: 'CODIFICADOR_GRAFICO', mensaje: 'dejó de responder' })
+    await hasta(() => m.llamadas.length === 2)
+    expect(m.ultimo(trabajoId)).toMatchObject({
+      estado: 'en_curso',
+      graficos: 'respaldo',
+      progreso: { fase: 'preparando', fotograma: 0 }
+    })
+    p.abrir()
+    const e = await terminar(m, trabajoId)
+    expect(e).toMatchObject({ resultado: 'completada', graficos: 'respaldo', fotogramas: 24 })
+    expect(m.stdins[1]!.escritos).toBe(24)
+    expect(await archivos()).toEqual([e.archivo])
+  })
+
+  it('una tarjeta que se queda colgada también se da por fallida', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const m = montar({ graficos: 'av1_nvenc', colgada: 1 })
+      const { trabajoId } = await iniciar(m, ID_A, { graficos: true })
+      await hasta(() => m.stdins[0]?.cerrado === true)
+      vi.advanceTimersByTime(PLAZO_GRAFICOS_PARADOS_MS - 4000)
+      expect(m.llamadas).toHaveLength(1)
+      vi.advanceTimersByTime(8000)
+      const e = await terminar(m, trabajoId)
+      expect(e).toMatchObject({ resultado: 'completada', graficos: 'respaldo' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('si sin la tarjeta también falla, es un error normal y la tarjeta se sigue ofreciendo', async () => {
+    const fallo = { codigo: 'ERROR_INTERNO', mensaje: 'x' }
+    const m = montar({ graficos: 'av1_nvenc', falla: { 1: fallo, 2: fallo } })
+    const e = await terminar(m, (await iniciar(m, ID_A, { graficos: true })).trabajoId)
+    expect(e).toMatchObject({ resultado: 'error', error: { codigo: 'ERROR_INTERNO' } })
+    expect(m.sondeoGraficos.marcarFallo).not.toHaveBeenCalled()
+    expect(await archivos()).toEqual([])
+  })
+
+  it('sin espacio o cancelada no se repite', async () => {
+    const m = montar({
+      graficos: 'av1_nvenc',
+      falla: { 1: { codigo: 'SIN_ESPACIO', mensaje: '' } }
+    })
+    const e = await terminar(m, (await iniciar(m, ID_A, { graficos: true })).trabajoId)
+    expect(e).toMatchObject({ resultado: 'error', error: { codigo: 'SIN_ESPACIO' } })
+    expect(m.llamadas).toHaveLength(1)
+
+    const p = puerta()
+    const c = montar({ graficos: 'av1_nvenc', puertaCaptura: p.esperar })
+    const { trabajoId } = await iniciar(c, ID_A, { graficos: true })
+    await hasta(() => c.llamadas.length === 1)
+    await c.servicio.cancelar(trabajoId)
+    expect(c.ultimo(trabajoId)).toMatchObject({ resultado: 'cancelada' })
+    expect(c.llamadas).toHaveLength(1)
+    p.abrir()
+  })
+
+  it('tras un fallo, la siguiente de la cola ya empieza sin la tarjeta', async () => {
+    const p = puerta()
+    const m = montar({ graficos: 'av1_nvenc', puertaCaptura: p.esperar })
+    const a = await iniciar(m, ID_A, { graficos: true })
+    const b = await iniciar(m, ID_B, { graficos: true })
+    await hasta(() => m.llamadas.length === 1)
+    m.llamadas[0]!.rechazar({ codigo: 'CODIFICADOR_GRAFICO', mensaje: '' })
+    p.abrir()
+    expect((await terminar(m, a.trabajoId)).graficos).toBe('respaldo')
+    expect((await terminar(m, b.trabajoId)).graficos).toBeUndefined()
+    expect(m.llamadas.map((l) => l.args.codificador)).toEqual(['av1_nvenc', undefined, undefined])
+  })
+
+  it('la estimación baja con la tarjeta y usa su propio factor', () => {
+    const m = montar({ graficos: 'av1_nvenc' })
+    m.canciones[ID_A]!.metadatos.duracion_ms = 240_000
+    const pedir = (graficos: boolean, formato: 'mkv_av1' | 'webm_vp9' = 'mkv_av1') =>
+      m.servicio.estimar({ cancionId: ID_A, formato, alto: 1080, fps: 30, graficos })
+    const sin = pedir(false)
+    const con = pedir(true)
+    expect(con.segundos!).toBeLessThan(sin.segundos!)
+    m.config.exportacion.factor_graficos = 0.5
+    expect(pedir(true).segundos!).toBeLessThan(con.segundos!)
+    expect(pedir(false)).toEqual(sin)
+    expect(pedir(true, 'webm_vp9')).toEqual(pedir(false, 'webm_vp9'))
   })
 })

@@ -64,7 +64,23 @@ export const P = {
   anuncioNuevo: (nombre: string) => `${nombre} añadido.`,
   noExiste: (n: number) =>
     `Esta canción no tiene cantante ${n}. Añádelo en Funciones › Cantantes y coros.`,
+  sonando: {
+    ninguna: 'Ninguna línea está sonando ahora.',
+    sinTodos: '«Todos» necesita dos cantantes o más.',
+    hecho: (k: number, parte: string) => `Línea ${k} para ${parte}.`
+  },
+  iguales: {
+    mensaje: (n: number, parte: string) =>
+      n === 1
+        ? `Hay 1 línea más con el mismo texto. ¿También para ${parte}?`
+        : `Hay ${n} líneas más con el mismo texto. ¿También para ${parte}?`,
+    aplicar: 'Aplicar también'
+  },
   atajos: {
+    sonando: [
+      'Mayús + 1…4 / T / C',
+      'Asignar la línea que suena al cantante 1…4, a Todos o al Coro'
+    ],
     quienCanta: ['C', '¿Quién canta?'],
     asignar: ['Alt + 1…4', 'Asignar al cantante 1…4'],
     vecina: ['Alt + ↑ / ↓', 'Parte anterior / siguiente'],
@@ -127,6 +143,47 @@ export function parteComun(
       .map((l) => parteDe(l, letra))
   )
   return partes.size === 1 ? [...partes][0]! : null
+}
+
+/** Se admite pulsar un poco tarde: la línea sigue contando como la que suena este tiempo tras su fin. */
+const GRACIA_SONANDO_MS = 1200
+
+/** La línea que suena en `tMs` (tiempo de letra): la última en empezar, o la recién terminada. */
+export function lineaQueSuena(
+  letra: Pick<Letra, 'lineas' | 'offset_ms' | 'partes'>,
+  tMs: number,
+  duracionMs: number
+): string | null {
+  const empezadas = tramosDeLetra(letra, duracionMs).filter((t) => t.a <= tMs)
+  const suena = empezadas.filter((t) => tMs < t.b).at(-1)
+  if (suena) return suena.id
+  const ultima = empezadas.at(-1)
+  return ultima && tMs < ultima.b + GRACIA_SONANDO_MS ? ultima.id : null
+}
+
+const claveTexto = (texto: string): string =>
+  texto
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+
+/** Otras líneas con el mismo texto que alguna de `ids` y que no son ya de `parte` (estribillos). */
+export function versosIguales(
+  letra: Pick<Letra, 'lineas' | 'partes'>,
+  ids: readonly string[],
+  parte: Parte
+): string[] {
+  const elegidas = new Set(ids)
+  const lineas = letra.lineas.filter((l) => l.tipo === 'linea')
+  const textos = new Set(lineas.filter((l) => elegidas.has(l.id)).map((l) => claveTexto(l.texto)))
+  textos.delete('')
+  return lineas
+    .filter(
+      (l) => !elegidas.has(l.id) && textos.has(claveTexto(l.texto)) && parteDe(l, letra) !== parte
+    )
+    .map((l) => l.id)
 }
 
 /** Microcopy de ux/06 · 0.2.3 · Feature 2 (claves `edi.coros.*`). */

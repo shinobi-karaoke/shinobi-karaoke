@@ -3,6 +3,7 @@ import {
   Check,
   CircleHelp,
   Clock,
+  FileText,
   MoveHorizontal,
   TriangleAlert,
   X,
@@ -126,7 +127,7 @@ function Opcion({
   actual?: boolean
   onElegir: () => void
 }) {
-  const duracion = formatearDuracion(candidato.duracion_ms)
+  const duracion = candidato.local ? null : formatearDuracion(candidato.duracion_ms)
   const detalle = [candidato.album, duracion].filter(Boolean).join(' · ')
   // Los tiempos por palabra ya no se importan: «palabra» solo sirve para ordenar (ADR 0021 §5, 0149).
   const visible = candidato.sincronia === 'texto' ? 'texto' : 'linea'
@@ -148,7 +149,13 @@ function Opcion({
       <span className={`${estilos.insignia} ${estilos[`sync_${visible}`]}`}>
         <span aria-hidden="true">{GLIFO[visible]}</span> {TEXTO.sync[visible]}
       </span>
-      {!esConcluyente(comprobacion) && <Duracion diferenciaMs={candidato.diferencia_ms} />}
+      {candidato.local ? (
+        <FilaConIcono icono={FileText} className={estilos.duracion}>
+          {LP.localOrigen}
+        </FilaConIcono>
+      ) : (
+        !esConcluyente(comprobacion) && <Duracion diferenciaMs={candidato.diferencia_ms} />
+      )}
       <LineaComprobacion comprobacion={comprobacion} />
     </div>
   )
@@ -200,7 +207,9 @@ interface Props {
     resumen: ResumenCancionIpc,
     lineas: number,
     elementos: ElementoLetra[],
-    correccion?: Pick<Letra, 'offset_ms' | 'desfase_corregido_ms'>
+    correccion?: Pick<Letra, 'offset_ms' | 'desfase_corregido_ms'>,
+    /** Era el `.lrc` que estaba junto al audio. */
+    local?: boolean
   ) => void
   /** Pide confirmar antes de sustituir una letra existente (0085). */
   confirmar?: ConfirmarSustituir
@@ -411,8 +420,8 @@ export function BusquedaLetra({
     try {
       const resumen = await window.shinobi.letras.guardar({
         cancionId,
-        origen: 'lrclib',
-        lrclib_id: seleccionado.lrclib_id,
+        origen: seleccionado.local ? 'archivo' : 'lrclib',
+        lrclib_id: seleccionado.local ? null : seleccionado.lrclib_id,
         lineas: seleccionado.lineas,
         // Un candidato desfasado se guarda ya corregido (spec 05, «Usar esta letra»).
         ...(comprobacionSel.tipo === 'desfasada' ? { desfase_ms: comprobacionSel.desfaseMs } : {})
@@ -423,7 +432,8 @@ export function BusquedaLetra({
         seleccionado.lineas,
         comprobacionSel.tipo === 'desfasada'
           ? corregirDesfase({ offset_ms: 0 }, comprobacionSel.desfaseMs)
-          : undefined
+          : undefined,
+        seleccionado.local
       )
     } catch {
       setGuardando(false)
@@ -637,7 +647,7 @@ export function BusquedaLetra({
         </div>
       )}
 
-      {(cargando || candidatos.length > 0) && (
+      {(cargando || candidatos.some((c) => !c.local)) && (
         <a
           className={estilos.atribucion}
           href={URL_LRCLIB}

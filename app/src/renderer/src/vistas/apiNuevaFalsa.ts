@@ -11,9 +11,30 @@ const sinBaja = (): (() => void) => () => undefined
 
 export function apiNuevaFalsa(): Pick<
   ApiShinobi,
-  'actualizaciones' | 'preparacion' | 'copias' | 'alineacion'
+  'actualizaciones' | 'funciones' | 'preparacion' | 'copias' | 'voz'
 > {
   return {
+    funciones: {
+      estado: () =>
+        Promise.resolve({
+          instaladas: ['separar'],
+          pendientes: [],
+          actual: null,
+          error: null,
+          ramBytes: 16e9,
+          gpu: null,
+          espacioLibre: 100e9,
+          bytesBasico: 0,
+          bytesIa: 0,
+          espacioBasico: 0,
+          espacioIa: 0,
+          catalogo: []
+        }),
+      instalar: noImplementado,
+      cancelar: noImplementado,
+      quitar: noImplementado,
+      alCambiar: sinBaja
+    },
     actualizaciones: {
       estado: () =>
         Promise.resolve({
@@ -55,16 +76,13 @@ export function apiNuevaFalsa(): Pick<
       alCambiar: sinBaja,
       alProgreso: sinBaja
     },
-    alineacion: {
-      estado: () => Promise.resolve({ disponible: false, modelos: [] }),
-      descargarModelo: noImplementado,
-      cancelarDescarga: noImplementado,
-      quitarModelo: noImplementado,
-      previsualizar: noImplementado,
-      alinear: noImplementado,
-      cancelar: noImplementado,
-      alProgreso: sinBaja,
-      alResultado: sinBaja
+    voz: {
+      sincronizar: noImplementado,
+      transcribir: noImplementado,
+      completar: noImplementado,
+      valorar: noImplementado,
+      cancelar: () => Promise.resolve(),
+      alProgreso: sinBaja
     }
   }
 }

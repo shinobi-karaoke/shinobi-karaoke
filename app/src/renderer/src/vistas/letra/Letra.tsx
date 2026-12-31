@@ -9,8 +9,9 @@ import { useNavegacion } from '../../navegacion/estado'
 import { CabeceraCancion } from '../cancion/CabeceraCancion'
 import { BusquedaLetra } from './BusquedaLetra'
 import { AvisoEleccion } from './AvisoEleccion'
+import { EscribirDesdeVoz } from './EscribirDesdeVoz'
 import { LetraElegida } from './LetraElegida'
-import { LP } from './preparacion'
+import { LP, textoComoSeEligio } from './preparacion'
 import { segundosDe } from './textosComprobacion'
 import { useImportarArchivo } from './importar'
 import { PegarLetra } from './PegarLetra'
@@ -131,14 +132,21 @@ export function Letra({ id }: { id: string }) {
   const esperando =
     estadoPrep === 'preparando' && prep?.paso === 'buscando_letra' && !abrirEnBusqueda
   const desfaseMs = cancion?.letra?.desfase_corregido_ms ?? 0
+  const porVoz = textoComoSeEligio({
+    metodo: prep?.eleccionMetodo,
+    local: prep?.eleccionLocal,
+    sinComprobar: prep?.eleccionSinComprobar
+  })
   const textoEleccion =
     prep?.eleccionAutomatica && !prep.revisada && !avisoCerrado
-      ? prep.eleccionSinComprobar
-        ? // Nunca se combina con la corrección: manda «sin comprobar» (spec 05, F5-L9).
-          `${LP.elegidaSinComprobar.inicio}${LP.elegidaSinComprobar.negrita}${LP.elegidaSinComprobar.fin}`
-        : desfaseMs !== 0
-          ? LP.elegidaCorregida(segundosDe(desfaseMs), desfaseMs > 0)
-          : LP.elegida
+      ? porVoz !== null
+        ? porVoz
+        : prep.eleccionSinComprobar
+          ? // Nunca se combina con la corrección: manda «sin comprobar» (spec 05, F5-L9).
+            `${LP.elegidaSinComprobar.inicio}${LP.elegidaSinComprobar.negrita}${LP.elegidaSinComprobar.fin}`
+          : desfaseMs !== 0
+            ? LP.elegidaCorregida(segundosDe(desfaseMs), desfaseMs > 0)
+            : LP.elegida
       : null
   const cerrarAviso = () => {
     setAvisoCerrado(true)
@@ -198,8 +206,8 @@ export function Letra({ id }: { id: string }) {
                 ? (cancion.letra?.lrclib_id ?? null)
                 : null)
           }}
-          onUsada={(nuevo, _n, lineas, correccion) => {
-            guardada(nuevo, lineas, 0, 'lrclib', correccion)
+          onUsada={(nuevo, _n, lineas, correccion, local) => {
+            guardada(nuevo, lineas, 0, local ? 'archivo' : 'lrclib', correccion)
             // «Elige la letra»: al elegir, la preparación sigue sola con los fines (spec 05 · Feature 5).
             if (prep && estadoPrep === 'elige_letra') {
               void window.shinobi.preparacion?.preparar([id]).catch(() => undefined)
@@ -208,10 +216,24 @@ export function Letra({ id }: { id: string }) {
         />
       )}
 
+      {carga.estado === 'listo' &&
+        elegida === null &&
+        !pegando &&
+        separada &&
+        cancion?.fuente?.eleccion?.idioma !== 'otro' && (
+          <EscribirDesdeVoz
+            cancionId={id}
+            alEscribir={(texto) => {
+              setTextoPegado(texto)
+              setPegando(true)
+            }}
+          />
+        )}
+
       {carga.estado === 'listo' && elegida !== null && textoEleccion && (
         <AvisoEleccion
           texto={textoEleccion}
-          sinComprobar={prep?.eleccionSinComprobar === true}
+          sinComprobar={porVoz === null && prep?.eleccionSinComprobar === true}
           alCerrar={cerrarAviso}
           alVerOtras={() => {
             setLetraActualId(letraC?.letra.lrclib_id ?? null)

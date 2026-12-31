@@ -1,3 +1,4 @@
+import type { Parte } from '@shared/reparto'
 import type { Pista } from '../../karaoke/pistas'
 
 export type AccionAtajo =
@@ -29,6 +30,10 @@ export type AccionAtajo =
   | { tipo: 'quien_canta' }
   | { tipo: 'parte_n'; n: 1 | 2 | 3 | 4 }
   | { tipo: 'parte_vecina'; sentido: -1 | 1 }
+  /** Mayús + 1…4, T o C: asigna la línea que está sonando, sin tocar la selección. */
+  | { tipo: 'parte_sonando'; parte: Parte }
+  /** Alt + Mayús + ↑/↓: sube o baja la línea en la letra. */
+  | { tipo: 'mover_linea'; sentido: -1 | 1 }
   | { tipo: 'pista'; pista: Pista }
 
 export type FocoEditor =
@@ -82,13 +87,25 @@ export function accionDeTecla(
   if (e.altKey && !control && !sync) {
     const digito = /^Digit([1-4])$/.exec(e.code ?? '')
     if (digito) return { tipo: 'parte_n', n: Number(digito[1]) as 1 | 2 | 3 | 4 }
-    if ((tecla === 'arrowup' || tecla === 'arrowdown') && !e.shiftKey && reparto) {
+    if ((tecla === 'arrowup' || tecla === 'arrowdown') && e.shiftKey) {
+      return focoEn === 'lista' || focoEn === 'region'
+        ? { tipo: 'mover_linea', sentido: tecla === 'arrowup' ? -1 : 1 }
+        : null
+    }
+    if ((tecla === 'arrowup' || tecla === 'arrowdown') && reparto) {
       return focoEn === 'lista' || focoEn === 'region'
         ? { tipo: 'parte_vecina', sentido: tecla === 'arrowup' ? -1 : 1 }
         : null
     }
   }
   if (control || e.altKey) return null
+  if (e.shiftKey && !sync && !e.repeat) {
+    // Por la tecla física: con Mayús, `key` es un signo distinto en cada teclado.
+    const digito = /^Digit([1-4])$/.exec(e.code ?? '')
+    if (digito) return { tipo: 'parte_sonando', parte: `c${digito[1]}` as Parte }
+    if (tecla === 't') return { tipo: 'parte_sonando', parte: 'todos' }
+    if (tecla === 'c') return { tipo: 'parte_sonando', parte: 'coro' }
+  }
   const enControl = ['barra', 'volumen', 'dial', 'segmentado', 'divisor'].includes(focoEn)
   if (tecla === 'arrowup' || tecla === 'arrowdown') {
     // En un divisor las cuatro flechas son suyas: ↑/↓ no cambian de línea.

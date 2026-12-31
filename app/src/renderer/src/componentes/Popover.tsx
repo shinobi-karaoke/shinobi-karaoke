@@ -79,7 +79,7 @@ export function Popover({
       } else if (e.key === 'Tab' && !e.shiftKey && e.target === ancla.current) {
         e.preventDefault()
         const primero = caja.current?.querySelector<HTMLElement>(
-          'button:not(:disabled), a[href], input:not(:disabled), [tabindex="0"]'
+          'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), [tabindex="0"]'
         )
         ;(primero ?? caja.current)?.focus()
       }

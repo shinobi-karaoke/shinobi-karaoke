@@ -23,6 +23,11 @@ import {
   type EstadoRuntimeIpc,
   type ErrorRendererIpc,
   type OrigenRapido,
+  type EstadoFuncionesIpc,
+  type Calidad,
+  type PropuestaVoz,
+  type ResultadoSincronizar,
+  type ResultadoTranscribir,
   type EstimacionSeparacion,
   type EstimacionCancion,
   type ProgresoRuntimeIpc,
@@ -41,6 +46,7 @@ import {
   type EditarTextoLinea,
   type ArchivoLetraLeido,
   CODIGOS_ERROR,
+  type FuncionId,
   ErrorDatosInvalidos,
   type Cancion,
   type CancionIpc,
@@ -180,7 +186,7 @@ export interface YoutubeIpc {
 export interface RuntimeIpc {
   estado(): Promise<EstadoRuntimeIpc>
   requisitos(recalcularEspacio: boolean): Promise<RequisitosRuntimeIpc>
-  instalar(): void
+  instalar(funciones?: FuncionId[]): void
   pausar(): Promise<void>
   detalles(): Promise<string>
   estimarSeparacion(duracionMs: number, modelo?: 'calidad' | 'rapido'): EstimacionSeparacion
@@ -189,6 +195,23 @@ export interface RuntimeIpc {
   cancelarVolverACalidad(): void
   alProgreso(cb: (progreso: ProgresoRuntimeIpc) => void): () => void
   alCambiar(cb: (estado: EstadoRuntimeIpc) => void): () => void
+}
+
+/** Funciones opcionales (ADR 0047); sin motor preparado, los canales responden `ERROR_INTERNO`. */
+export interface FuncionesIpc {
+  estado(): Promise<EstadoFuncionesIpc>
+  instalar(ids: FuncionId[]): void
+  cancelar(): Promise<void>
+  quitar(id: FuncionId): Promise<void>
+  alCambiar(cb: (e: EstadoFuncionesIpc) => void): () => void
+}
+
+/** Escuchar la voz separada (ADR 0047): sincronizar y escribir la letra. */
+export interface VozIpc {
+  sincronizar(id: string, lineas: { id: string; texto: string }[]): Promise<ResultadoSincronizar>
+  transcribir(id: string): Promise<ResultadoTranscribir>
+  completar(id: string, tramos: { desde_ms: number; hasta_ms: number }[]): Promise<PropuestaVoz[][]>
+  cancelar(id: string): void
 }
 
 /** Servicio de separación (0065); mientras no exista, los canales responden `ERROR_INTERNO`. */
@@ -208,6 +231,8 @@ export interface LetrasIpc {
   guardarTiempos(peticion: GuardarTiempos, sesionId: string): Promise<ResumenCancion>
   abrirEdicion(id: string): EdicionLetraIpc | null
   cerrarEdicion(sesionId: string): void
+  /** El editor tiene abierta esa canción. */
+  enEdicion?(cancionId: string): boolean
   leerArchivo(): Promise<ArchivoLetraLeido>
 }
 
@@ -223,6 +248,7 @@ export interface VentanaIpc {
 export type SesionIpc = Pick<
   ServicioSesion,
   | 'edicionBloqueada'
+  | 'permiteEditar'
   | 'cancionActiva'
   | 'esSecundariaVigente'
   | 'pantallas'
@@ -370,7 +396,7 @@ export interface DependenciasIpc {
     'estado' | 'liberar' | 'detener' | 'uso' | 'vaciarCaches'
   >
   /** Imagen o video de fondo (ADR 0036). */
-  fondos?: Pick<ServicioFondos, 'elegir' | 'cancelar' | 'guardarPortada'>
+  fondos?: Pick<ServicioFondos, 'elegir' | 'cancelar' | 'guardarPortada' | 'guardarImagen'>
   /** Solicitud de cierre sin responder (la pregunta el renderer al montar su diálogo de cierre). */
   solicitudCierrePendiente?(): import('../../shared/sesion').SolicitudCierreIpc | null
   preparacion?: PreparacionIpc
@@ -395,6 +421,10 @@ export interface DependenciasIpc {
   separacion?: SeparacionIpc
   picos?: Pick<ServicioPicos, 'solicitar' | 'leer' | 'duranteCambio'>
   runtime: RuntimeIpc
+  funciones?: FuncionesIpc
+  voz?: VozIpc
+  /** Nota de calidad (ADR 0049). */
+  calidad?: { valorar(id: string): Promise<Calidad | null> }
   /** Respuesta del renderer a la solicitud de cierre (`cierre.ts`). */
   fijarGuardadoPendiente?(pendiente: boolean): void
   confirmarCierre(): Promise<void>
@@ -477,17 +507,6 @@ const CONTEXTO_PRINCIPAL: ContextoIpc = { rol: 'principal', sender: null }
 const errorConCodigo = (codigo: ErrorIpc['codigo'], mensaje: string): Error =>
   Object.assign(new Error(mensaje), { codigo })
 
-/** Canales de 0.2.2 aún sin servicio (tarea 0339); cada tarea de feature saca el suyo de esta lista. */
-const CANALES_NO_IMPLEMENTADOS = [
-  CANALES.alineacion.estado,
-  CANALES.alineacion.descargarModelo,
-  CANALES.alineacion.cancelarDescarga,
-  CANALES.alineacion.quitarModelo,
-  CANALES.alineacion.previsualizar,
-  CANALES.alineacion.alinear,
-  CANALES.alineacion.cancelar
-] as const satisfies readonly CanalInvocable[]
-
 /** Un manejador por canal invocable: valida argumentos, ejecuta y envuelve el resultado. */
 export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, ManejadorIpc> {
   const { biblioteca, config, trabajos, fuente, runtime } = deps
@@ -532,6 +551,14 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
   ): ManejadorIpc => envolverCtx(canal, (_ctx, ...args) => fn(...(args as never)))
 
   /** Sin servicio (hasta 0065) el canal falla con `ERROR_INTERNO`. */
+  const funciones = (): FuncionesIpc => {
+    if (!deps.funciones) throw new Error('Las funciones opcionales no están disponibles.')
+    return deps.funciones
+  }
+  const voz = (): VozIpc => {
+    if (!deps.voz) throw new Error('Las funciones de voz no están disponibles.')
+    return deps.voz
+  }
   const separacion = (): SeparacionIpc => {
     if (!deps.separacion) throw new Error('El servicio de separación no está disponible.')
     return deps.separacion
@@ -625,14 +652,20 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     return ventana
   }
 
-  /** Defensa de ADR 0017 §9: durante la sesión no se edita la lista. */
-  const sinSesion = (): void => {
-    if (deps.sesion?.edicionBloqueada()) {
-      throw errorConCodigo(
-        'EDICION_BLOQUEADA',
-        'No se puede editar mientras el reproductor está abierto en otra ventana.'
-      )
+  /**
+   * Defensa de los ADR 0017 §9 y 0048 §6: durante la sesión solo se edita con otra salida para el
+   * editor, y nunca la canción que suena, salvo que ya estuviera abierta (su copia ya está cargada).
+   */
+  const editable = (id?: string): void => {
+    if (!deps.sesion || deps.sesion.permiteEditar(id)) return
+    if (id !== undefined && deps.letras?.enEdicion?.(id)) return
+    if (deps.sesion.permiteEditar()) {
+      throw errorConCodigo('CANCION_EN_REPRODUCCION', 'La canción está en reproducción.')
     }
+    throw errorConCodigo(
+      'EDICION_BLOQUEADA',
+      'No se puede editar mientras el reproductor está abierto en otra ventana.'
+    )
   }
   /** La canción activa de la sesión no se elimina ni vuelve a borrador. */
   const noActiva = (id: string): void => {
@@ -656,31 +689,6 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     if (!cancion) return null
     return { ...cancion, resuelta: resueltaDeResolucion(biblioteca.resolver(cancion)) }
   }
-
-  /**
-   * Canales de 0.2.2 declarados en la tarea 0339: validan argumentos y rol como cualquier canal y
-   * responden `ERROR_INTERNO` «no implementado» hasta que la tarea de su feature sustituya el manejador
-   * (cada una solo cambia su entrada de este objeto, no el registro).
-   */
-  const noImplementado =
-    (canal: CanalInvocable): ManejadorIpc =>
-    async (crudos, ctx = CONTEXTO_PRINCIPAL) => {
-      if (!CONTRATO[canal].args.safeParse(crudos).success) {
-        return {
-          ok: false,
-          error: { codigo: 'ARGUMENTOS_NO_VALIDOS', mensaje: 'Los argumentos no son válidos.' }
-        }
-      }
-      try {
-        exigirRol(ctx, 'principal')
-      } catch (e) {
-        return { ok: false, error: aErrorIpc(e) }
-      }
-      return { ok: false, error: { codigo: 'ERROR_INTERNO', mensaje: 'No implementado.' } }
-    }
-  const noImplementados = Object.fromEntries(
-    CANALES_NO_IMPLEMENTADOS.map((canal) => [canal, noImplementado(canal)])
-  ) as Record<(typeof CANALES_NO_IMPLEMENTADOS)[number], ManejadorIpc>
 
   return {
     [CANALES.actualizaciones.estado]: envolver(CANALES.actualizaciones.estado, () =>
@@ -741,29 +749,29 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
       ({ cancionId, lrclibId }) => letras().candidatoPorId(cancionId, lrclibId)
     ),
     [CANALES.letras.guardar]: envolver(CANALES.letras.guardar, async (p) => {
-      sinSesion()
+      editable(p.cancionId)
       return aRenderer(await letras().guardar(p))
     }),
     [CANALES.letras.editarTexto]: envolver(CANALES.letras.editarTexto, async (p) => {
-      sinSesion()
+      editable(p.cancionId)
       return aRenderer(await letras().editarTexto(p))
     }),
     [CANALES.letras.editarTextoLinea]: envolver(
       CANALES.letras.editarTextoLinea,
       async (p, sesionId) => {
-        sinSesion()
+        editable(p.cancionId)
         return aRenderer(await letras().editarTextoLinea(p, sesionId))
       }
     ),
     [CANALES.letras.guardarTiempos]: envolver(
       CANALES.letras.guardarTiempos,
       async (p, sesionId) => {
-        sinSesion()
+        editable(p.cancionId)
         return aRenderer(await letras().guardarTiempos(p, sesionId))
       }
     ),
     [CANALES.letras.abrirEdicion]: envolver(CANALES.letras.abrirEdicion, (id) => {
-      sinSesion()
+      editable(id)
       return letras().abrirEdicion(id)
     }),
     [CANALES.letras.cerrarEdicion]: envolver(CANALES.letras.cerrarEdicion, (id) =>
@@ -832,11 +840,14 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     ),
     [CANALES.fondos.elegir]: envolver(CANALES.fondos.elegir, () => fondos().elegir()),
     [CANALES.fondos.cancelar]: envolver(CANALES.fondos.cancelar, () => fondos().cancelar()),
+    [CANALES.fondos.guardarImagen]: envolver(CANALES.fondos.guardarImagen, (jpeg) =>
+      fondos().guardarImagen(jpeg)
+    ),
     [CANALES.copias.cancelar]: envolver(CANALES.copias.cancelar, ({ trabajoId }) =>
       copias().cancelar(trabajoId)
     ),
     [CANALES.letras.leerArchivo]: envolver(CANALES.letras.leerArchivo, () => {
-      sinSesion()
+      editable()
       return letras().leerArchivo()
     }),
     [CANALES.ventana.modoReproductor]: envolver(CANALES.ventana.modoReproductor, (activo) => {
@@ -903,14 +914,14 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     [CANALES.biblioteca.guardarApariencia]: envolver(
       CANALES.biblioteca.guardarApariencia,
       async (id, seleccion) => {
-        sinSesion()
+        editable(id)
         return aRenderer(await biblioteca.guardarApariencia(id, seleccion))
       }
     ),
     [CANALES.biblioteca.marcarLista]: envolver(
       CANALES.biblioteca.marcarLista,
       async (id, opciones) => {
-        sinSesion()
+        editable(id)
         return aRenderer(
           await (opciones ? biblioteca.marcarLista(id, opciones) : biblioteca.marcarLista(id))
         )
@@ -1054,15 +1065,38 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
       runtime.requisitos(opciones.recalcularEspacio)
     ),
     // «Reparar el motor» cancela antes las exportaciones, como un trabajo más (ADR 0019 §8).
-    [CANALES.runtime.instalar]: envolver(CANALES.runtime.instalar, async () => {
-      await deps.exportacion?.cancelarTodas()
-      runtime.instalar()
-    }),
+    [CANALES.runtime.instalar]: envolver(
+      CANALES.runtime.instalar,
+      async (elegidas?: FuncionId[]) => {
+        await deps.exportacion?.cancelarTodas()
+        runtime.instalar(elegidas)
+      }
+    ),
+    [CANALES.funciones.estado]: envolver(CANALES.funciones.estado, () => funciones().estado()),
+    [CANALES.funciones.instalar]: envolver(CANALES.funciones.instalar, async (ids) =>
+      funciones().instalar(ids)
+    ),
+    [CANALES.funciones.cancelar]: envolver(CANALES.funciones.cancelar, () =>
+      funciones().cancelar()
+    ),
+    [CANALES.funciones.quitar]: envolver(CANALES.funciones.quitar, (id) => funciones().quitar(id)),
     [CANALES.runtime.pausar]: envolver(CANALES.runtime.pausar, () => runtime.pausar()),
     [CANALES.runtime.detalles]: envolver(CANALES.runtime.detalles, () => runtime.detalles()),
     [CANALES.runtime.estimarSeparacion]: envolver(CANALES.runtime.estimarSeparacion, (ms, modelo) =>
       runtime.estimarSeparacion(ms, modelo)
     ),
+    [CANALES.voz.sincronizar]: envolver(CANALES.voz.sincronizar, ({ cancionId, lineas }) =>
+      voz().sincronizar(cancionId, lineas)
+    ),
+    [CANALES.voz.transcribir]: envolver(CANALES.voz.transcribir, (id) => voz().transcribir(id)),
+    [CANALES.voz.completar]: envolver(CANALES.voz.completar, ({ cancionId, tramos }) =>
+      voz().completar(cancionId, tramos)
+    ),
+    [CANALES.voz.valorar]: envolver(CANALES.voz.valorar, (id) => {
+      if (!deps.calidad) throw new Error('Las funciones de voz no están disponibles.')
+      return deps.calidad.valorar(id)
+    }),
+    [CANALES.voz.cancelar]: envolver(CANALES.voz.cancelar, async (id) => voz().cancelar(id)),
     [CANALES.separacion.separar]: envolver(CANALES.separacion.separar, (id) =>
       separacion().separar(id)
     ),
@@ -1276,7 +1310,6 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
       exigirRol(ctx, 'exportacion')
       return ventanaExportacion().confirmarListo(carga)
     }),
-    ...noImplementados,
     [CANALES.app.guardadoPendiente]: envolver(CANALES.app.guardadoPendiente, (pendiente) =>
       deps.fijarGuardadoPendiente?.(pendiente)
     ),
@@ -1366,6 +1399,9 @@ export function registrarIpc(
   const bajaRtProgreso = deps.runtime.alProgreso((p) =>
     aPrincipal(CANALES.eventos.runtimeProgreso, p)
   )
+  const bajaFunciones = deps.funciones?.alCambiar((e) =>
+    aPrincipal(CANALES.eventos.funcionesCambio, e)
+  )
   const bajaRtCambio = deps.runtime.alCambiar((e) => aPrincipal(CANALES.eventos.runtimeCambio, e))
   const bajasExportacion = [
     deps.exportacion?.suscribir((e) => aPrincipal(CANALES.eventos.exportacionCambio, e)),
@@ -1381,6 +1417,7 @@ export function registrarIpc(
     bajaPantallaCompleta?.()
     bajaRtProgreso()
     bajaRtCambio()
+    bajaFunciones?.()
     bajaCancion()
     bajaRecuento?.()
     bajaConfig()

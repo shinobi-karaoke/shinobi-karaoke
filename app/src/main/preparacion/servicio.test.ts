@@ -1359,3 +1359,310 @@ describe('fines aplazados con el editor abierto (0394)', () => {
     expect(mensajes().some((m) => m.includes('aplazados'))).toBe(false)
   })
 })
+
+describe('escribir y sincronizar la letra con la voz (ADR 0047)', () => {
+  const eleccion = {
+    idioma: null,
+    mezcla: false,
+    letra: 'buscar' as const,
+    transcribir_si_falta: true,
+    sincronizar: true
+  }
+  const transcrita = {
+    idioma: 'es' as const,
+    seguridad_idioma: 0.9,
+    lineas: CANTOS.map(([a, b], i) => ({
+      texto: `Frase oída ${String(i + 1)}`,
+      inicio_ms: a,
+      fin_ms: b,
+      dudosa: i === 1
+    }))
+  }
+  const oir = (): NonNullable<DependenciasPreparacion['voz']> => ({
+    disponible: () => true,
+    transcribir: vi.fn(() => Promise.resolve(structuredClone(transcrita))),
+    sincronizar: vi.fn((_id: string, pedidas: { id: string; texto: string }[]) =>
+      Promise.resolve(
+        pedidas.map((l, i) => {
+          const [a, b] = CANTOS[i]!
+          return {
+            id: l.id,
+            inicio_ms: a + 50,
+            fin_ms: b,
+            confianza: 0.8,
+            palabras: l.texto.split(' ').map((_, k) => ({
+              inicio_ms: a + 50 + k * 400,
+              fin_ms: a + 400 + k * 400,
+              confianza: 0.8
+            }))
+          }
+        })
+      )
+    )
+  })
+
+  it('con letra encontrada, sincroniza cada palabra en vez de ajustar los fines', async () => {
+    const voz = oir()
+    servicio = montar({ voz })
+    await separar()
+    await preparar()
+    expect(voz.transcribir).not.toHaveBeenCalled()
+    expect(registro()).toMatchObject({
+      estado: 'lista_para_revisar',
+      fines: { metodo: 'alineacion', lineas: 6 }
+    })
+    const l = cancion().letra!.lineas[0]!
+    expect(l).toMatchObject({ inicio_ms: 3050, origen_palabras: 'auto', origen_fin: 'alineacion' })
+    expect(l.palabras).toHaveLength(3)
+  })
+
+  it('si la letra no aparece, la escribe, la sincroniza y deja señalado lo dudoso', async () => {
+    const voz = oir()
+    servicio = montar({ voz })
+    await biblioteca.actualizar(id, { fuente: { eleccion } })
+    respuestas = [sinResultado('sin_letra', 'LETRA_NO_ENCONTRADA') as never]
+    await separar()
+    await preparar()
+    expect(cancion().letra!.lineas.map((l) => l.texto)[0]).toBe('Frase oída 1')
+    expect(registro()).toMatchObject({ estado: 'lista_para_revisar' })
+    expect(cancion().letra!.lineas[1]!.alineacion).toEqual({ confianza: 0 })
+    expect(registro()!.dudosas).toBeGreaterThanOrEqual(1)
+  })
+
+  it('«escribirla desde la voz» no busca en internet', async () => {
+    servicio = montar({ voz: oir() })
+    await biblioteca.actualizar(id, {
+      fuente: { eleccion: { ...eleccion, letra: 'transcribir' } }
+    })
+    await separar()
+    await preparar()
+    expect(buscarParaPreparacion).not.toHaveBeenCalled()
+    expect(cancion().letra!.lineas).toHaveLength(6)
+  })
+
+  it('si no se entiende nada, queda sin letra; si falla la sincronía, ajusta los fines', async () => {
+    const muda = oir()
+    muda.transcribir = () => Promise.reject({ codigo: 'LETRA_NO_ENCONTRADA' })
+    servicio = montar({ voz: muda })
+    await biblioteca.actualizar(id, {
+      fuente: { eleccion: { ...eleccion, letra: 'transcribir' } }
+    })
+    await separar()
+    await preparar()
+    expect(registro()!.estado).toBe('sin_letra')
+
+    const rota = oir()
+    rota.sincronizar = () => Promise.reject({ codigo: 'MEMORIA_INSUFICIENTE' })
+    servicio = montar({ voz: rota })
+    await biblioteca.actualizar(id, { fuente: { eleccion } })
+    await preparar()
+    expect(registro()).toMatchObject({
+      estado: 'lista_para_revisar',
+      fines: { metodo: 'silencios' }
+    })
+  })
+
+  /** Se oye esa letra; sin tiempos fiables en ninguna candidata. */
+  const oyendo = (prefijo: string, solo?: 'sincronizar' | 'transcribir') => ({
+    ...oir(),
+    ...(solo ? { disponible: (t: string) => t === solo } : {}),
+    transcribir: vi.fn(() =>
+      Promise.resolve({
+        ...structuredClone(transcrita),
+        lineas: transcrita.lineas.map((l, i) => ({ ...l, texto: `${prefijo} ${String(i + 1)}` }))
+      })
+    )
+  })
+  const fuera = (l: ElementoLetra[]): ElementoLetra[] =>
+    l.map((x, i) => ({ ...x, inicio_ms: 1000 + i * 4100, fin_ms: null }))
+
+  it('elige la letra que más se parece a lo que se oye, aunque sus tiempos no valgan (ADR 0051)', async () => {
+    const voz = oyendo('Luna de papel')
+    servicio = montar({ voz })
+    respuestas = [
+      encontrados(
+        candidato(1, { lineas: lineasBuenas('Otro verso distinto') }),
+        candidato(2, { lineas: fuera(lineas(0, 'Luna de papel')), diferencia_ms: 9000 }),
+        candidato(3, { lineas: fuera(lineas(0, 'LUNA de papel,')), sincronia: 'texto' })
+      )
+    ]
+    await separar()
+    await preparar()
+    expect(voz.transcribir).toHaveBeenCalledTimes(1)
+    expect(cancion().letra!.lrclib_id).toBe(2)
+    expect(registro()).toMatchObject({
+      estado: 'lista_para_revisar',
+      eleccion: { por: 'app', lrclib_id: 2, metodo: 'oida' },
+      fines: { metodo: 'alineacion' }
+    })
+    expect(registro()!.eleccion!.sin_comprobar).toBeUndefined()
+  })
+
+  it('si ninguna se parece a lo que se oye, pregunta y dice por qué', async () => {
+    servicio = montar({ voz: oyendo('Nada que ver aquí') })
+    respuestas = [
+      encontrados(candidato(1), candidato(2, { lineas: lineasBuenas('Otra letra inventada') }))
+    ]
+    await separar()
+    await preparar()
+    expect(registro()).toMatchObject({
+      estado: 'elige_letra',
+      busqueda: { no_elige: 'noSeOye' }
+    })
+    expect(cancion().letra).toBeNull()
+  })
+
+  it('solo con «Sincronizar», la que mejor encaja al alinearla, sin alinearla dos veces', async () => {
+    const voz = oyendo('', 'sincronizar')
+    const base = voz.sincronizar
+    voz.sincronizar = vi.fn(async (...a: Parameters<typeof base>) => {
+      const r = await base(...a)
+      const suya = a[1][0]!.texto.startsWith('Luna')
+      return r.map((l) => ({ ...l, confianza: suya ? 0.7 : 0.15 }))
+    })
+    servicio = montar({ voz })
+    respuestas = [
+      encontrados(candidato(1), candidato(2, { lineas: lineasBuenas('Luna de papel') }))
+    ]
+    await separar()
+    await preparar()
+    expect(voz.transcribir).not.toHaveBeenCalled()
+    expect(voz.sincronizar).toHaveBeenCalledTimes(2)
+    expect(registro()).toMatchObject({
+      estado: 'lista_para_revisar',
+      eleccion: { lrclib_id: 2, metodo: 'alineada' },
+      fines: { metodo: 'alineacion', lineas: 6 }
+    })
+
+    // Ninguna encaja: pregunta.
+    await biblioteca.actualizar(id, { letra: null })
+    voz.sincronizar = vi.fn(async (...a: Parameters<typeof base>) =>
+      (await base(...a)).map((l) => ({ ...l, confianza: 0.15 }))
+    )
+    respuestas = [encontrados(candidato(1), candidato(2, { lineas: lineasBuenas('Luna') }))]
+    await preparar()
+    expect(registro()!.busqueda!.no_elige).toBe('noEncaja')
+  })
+
+  it('si no se puede escuchar, decide la regla de siempre', async () => {
+    const voz = oir()
+    voz.transcribir = () => Promise.reject({ codigo: 'MEMORIA_INSUFICIENTE' })
+    voz.sincronizar = () => Promise.reject({ codigo: 'MEMORIA_INSUFICIENTE' })
+    servicio = montar({ voz })
+    respuestas = [
+      encontrados(candidato(1), candidato(2, { lineas: lineasBuenas('Otra letra inventada') }))
+    ]
+    await separar()
+    await preparar()
+    expect(registro()!.busqueda!.no_elige).toBe('varias')
+  })
+
+  it('el .lrc junto al audio se guarda como letra de archivo', async () => {
+    servicio = montar()
+    respuestas = [
+      encontrados(
+        candidato(0, { local: true }),
+        candidato(2, { lineas: lineasBuenas('Otra letra inventada') })
+      )
+    ]
+    await separar()
+    await preparar()
+    expect(cancion().letra).toMatchObject({ origen: 'archivo', lrclib_id: null })
+    expect(registro()!.eleccion).toMatchObject({ por: 'app', lrclib_id: null })
+    expect(cancion().metadatos.album).toBeNull()
+  })
+
+  it('quita lo que se inventó al escribir, marca los coros y parte los versos largos', async () => {
+    const voz = oyendo('')
+    const textos = [
+      'Verso uno inventado',
+      '(eco de fondo)',
+      'este verso inventado es bastante más largo de lo que cabe',
+      'Verso cuatro',
+      'Verso cinco',
+      '¡Gracias por ver!'
+    ]
+    voz.transcribir = vi.fn(() =>
+      Promise.resolve({
+        ...transcrita,
+        lineas: transcrita.lineas.map((l, i) => ({ ...l, texto: textos[i]! }))
+      })
+    )
+    const base = voz.sincronizar
+    voz.sincronizar = vi.fn(async (...a: Parameters<typeof base>) =>
+      (await base(...a)).map((l, i) => ({
+        ...l,
+        confianza: a[1][i]!.texto.startsWith('¡') ? 0.02 : 0.8
+      }))
+    )
+    servicio = montar({ voz })
+    await biblioteca.actualizar(id, { fuente: { eleccion: { ...eleccion, letra: 'transcribir' } } })
+    await separar()
+    await preparar()
+    const l = cancion().letra!.lineas
+    expect(l.map((x) => x.texto)).toStrictEqual([
+      'Verso uno inventado',
+      '(eco de fondo)',
+      'este verso inventado es bastante',
+      'Más largo de lo que cabe',
+      'Verso cuatro',
+      'Verso cinco'
+    ])
+    expect(l.map((x) => x.parte)).toStrictEqual([undefined, 'coro', ...Array(4).fill(undefined)])
+    expect(l.every((x) => x.inicio_ms !== null)).toBe(true)
+    expect(registro()!.estado).toBe('lista_para_revisar')
+  })
+
+  it('no parte los versos ni marca coros en una letra que puso el usuario', async () => {
+    servicio = montar({ voz: oir() })
+    const largo = 'este verso inventado es bastante más largo de lo que cabe'
+    await letras.guardar({
+      cancionId: id,
+      origen: 'manual',
+      lrclib_id: null,
+      lineas: lineas(0).map((l, i) => ({ ...l, texto: i === 0 ? largo : `(${l.texto})` }))
+    })
+    await separar()
+    await preparar()
+    expect(cancion().letra!.lineas).toHaveLength(6)
+    expect(cancion().letra!.lineas.every((l) => l.parte === undefined)).toBe(true)
+  })
+
+  it('reserva la voz desde que se separa hasta que se sincroniza, y la suelta (ADR 0051)', async () => {
+    const voz = oir()
+    const base = voz.sincronizar
+    const vistas: boolean[] = []
+    voz.sincronizar = (...a) => (vistas.push(servicio.ocupaVoz()), base(...a))
+    const alSoltarVoz = vi.fn(() => vistas.push(servicio.ocupaVoz()))
+    servicio = montar({ voz, alSoltarVoz })
+    servicio.iniciar(id, 'manual')
+    await vi.waitFor(() => expect(registro()?.paso).toBe('esperando_separacion'))
+    expect(servicio.ocupaVoz()).toBe(false)
+    await separar()
+    await servicio.enReposo()
+    expect(vistas).toStrictEqual([true, false])
+    expect(alSoltarVoz).toHaveBeenCalledTimes(1)
+  })
+
+  it('una sesión en vivo suelta la voz: las separaciones no esperan por ella', async () => {
+    bloqueada = true
+    const alSoltarVoz = vi.fn()
+    servicio = montar({ voz: oir(), alSoltarVoz })
+    await separar()
+    servicio.iniciar(id, 'manual')
+    await vi.waitFor(() => expect(alSoltarVoz).toHaveBeenCalled())
+    expect(servicio.ocupaVoz()).toBe(false)
+    bloqueada = false
+    await servicio.enReposo()
+  })
+
+  it('sin la función de separar no espera la voz ni deja la canción preparándose', async () => {
+    const encolar = vi.fn(() => Promise.resolve())
+    servicio = montar({
+      separacion: { hayTrabajo: () => false, encolar, disponible: () => false }
+    })
+    await preparar()
+    expect(encolar).not.toHaveBeenCalled()
+    expect(registro()!.estado).not.toBe('en_curso')
+  })
+})

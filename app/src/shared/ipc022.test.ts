@@ -7,7 +7,7 @@ const NUEVOS = [
   ...Object.values(CANALES.actualizaciones),
   ...Object.values(CANALES.preparacion),
   ...Object.values(CANALES.copias),
-  ...Object.values(CANALES.alineacion),
+  ...Object.values(CANALES.voz),
   CANALES.letras.candidatoPorId,
   CANALES.letras.exportarLrc,
   CANALES.letras.exportarLrcVarias,

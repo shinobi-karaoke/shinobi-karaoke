@@ -4,11 +4,17 @@
  * poder probarla con dobles.
  */
 import { CANALES } from '../../shared/canales'
-import type { InicialExportacionIpc } from '../../shared/exportacion'
+import { ALTO_FRANJA, leerFranja, type InicialExportacionIpc } from '../../shared/exportacion'
 import { bloquearNavegacionTotal } from '../seguridad'
 
 /** Capturas extra para asentar un cuadro (ver `capturar`). */
 const REINTENTOS_CAPTURA = 4
+/**
+ * Lo que se espera a ver en la franja el fotograma pedido; después se vuelve al método de siempre. Es por
+ * tiempo y no por capturas: con el equipo ocupado, varias seguidas traen el mismo cuadro atrasado.
+ */
+export const PLAZO_FRANJA_MS = 3000
+const PAUSA_FRANJA_MS = 8
 
 /** Tiempo máximo que main espera a que el renderer confirme un fotograma (ADR 0019 §2). */
 export const PLAZO_FOTOGRAMA_MS = 10_000
@@ -96,6 +102,7 @@ export interface DepsVentanaExportacion {
   /** Da la ventana a quien responde `exportacion.inicial/listo`, antes de cargar el documento. */
   publicar?(ventana: VentanaExportacion): void
   registrar?(nivel: 'info' | 'aviso' | 'error', mensaje: string): void
+  plazoFranjaMs?: number
   plazoMs?: number
 }
 
@@ -105,15 +112,23 @@ export interface OpcionesExportacion {
   trabajoId: string
   /** Lo que la instantánea aporta a `exportacion.inicial()`; lo fija 0237. */
   inicial?: Pick<InicialExportacionIpc, 'instantanea' | 'fps' | 'total'>
+  /**
+   * Captura con franja de control (ADR 0050 §5): la imagen dice su fotograma y basta una captura. No
+   * sirve con un video de fondo, que llega a la pantalla aparte de la letra.
+   */
+  franja?: boolean
   /** El renderer offscreen murió: el trabajo falla con `ERROR_INTERNO`. */
   alCaer?: (error: Error) => void
 }
 
 export interface CapturaAsentada {
   imagen: Buffer
-  /** Dos capturas seguidas iguales; si no, `imagen` es la última de las `intentos`. */
+  /**
+   * La franja dice el fotograma pedido o, sin franja, dos capturas seguidas iguales; si no, `imagen` es la
+   * última de las `intentos`.
+   */
   asentada: boolean
-  /** Capturas hechas (2 a 5). */
+  /** Capturas hechas. */
   intentos: number
 }
 
@@ -211,12 +226,19 @@ export async function crearVentanaExportacion(
   deps: DepsVentanaExportacion
 ): Promise<VentanaExportacion> {
   const { ancho, alto, trabajoId } = opciones
-  const ventana = deps.crear(opcionesOffscreen(ancho, alto, deps.preload))
+  let franja = opciones.franja === true ? ALTO_FRANJA : 0
+  const ventana = deps.crear(opcionesOffscreen(ancho, alto + franja, deps.preload))
   // Windows recorta la ventana al área de trabajo al crearla: se fija el tamaño después y,
   // si aun así no coincide, se falla pronto. Nunca se escala (ADR 0019, revisión alpha.2).
-  ventana.setContentSize(ancho, alto)
-  const [anchoReal, altoReal] = ventana.getContentSize()
-  if (anchoReal !== ancho || altoReal !== alto) {
+  ventana.setContentSize(ancho, alto + franja)
+  let [anchoReal, altoReal] = ventana.getContentSize()
+  if (franja > 0 && (anchoReal !== ancho || altoReal !== alto + franja)) {
+    // El equipo no da esas líneas de más: se captura como siempre.
+    franja = 0
+    ventana.setContentSize(ancho, alto)
+    ;[anchoReal, altoReal] = ventana.getContentSize()
+  }
+  if (anchoReal !== ancho || altoReal !== alto + franja) {
     const mensaje = `La ventana de captura es de ${anchoReal}×${altoReal} y se esperaba ${ancho}×${alto}.`
     deps.registrar?.('error', `exportacion: ${mensaje}`)
     ventana.destroy()
@@ -236,18 +258,24 @@ export async function crearVentanaExportacion(
     marcarLista = res
   })
 
+  /** Último fotograma pedido y si la franja se sigue leyendo bien. */
+  let pedido = -1
+  let franjaFiable = franja > 0
+
   const capturarUna = async (): Promise<Buffer> => {
     const imagen = await wc.capturePage()
     const { width, height } = imagen.getSize()
-    if (width !== ancho || height !== alto) {
+    if (width !== ancho || height !== alto + franja) {
       throw errorDeCaptura(`La captura es de ${width}×${height} y se esperaba ${ancho}×${alto}.`)
     }
     const bytes = imagen.toBitmap()
-    if (bytes.length !== ancho * alto * 4) {
+    if (bytes.length !== ancho * (alto + franja) * 4) {
       throw errorConCodigo('ERROR_INTERNO', 'La captura no tiene el tamaño esperado.')
     }
     return bytes
   }
+  const recortar = (bytes: Buffer): Buffer =>
+    franja > 0 ? bytes.subarray(0, ancho * alto * 4) : bytes
 
   const rechazarPendiente = (error: Error): void => {
     const p = pendiente
@@ -274,7 +302,13 @@ export async function crearVentanaExportacion(
     inicial() {
       if (!opciones.inicial) throw errorConCodigo('ERROR_INTERNO', 'Sin datos de exportación.')
       marcarLista()
-      return { trabajoId, ancho, alto, ...opciones.inicial }
+      return {
+        trabajoId,
+        ancho,
+        alto,
+        ...opciones.inicial,
+        ...(franja > 0 ? { franja: true as const } : {})
+      }
     },
     pintar(n) {
       if (destruida || wc.isDestroyed()) {
@@ -286,17 +320,30 @@ export async function crearVentanaExportacion(
           pendiente = null
           rechazar(errorConCodigo('ERROR_INTERNO', `El fotograma ${n} no llegó a tiempo.`))
         }, deps.plazoMs ?? PLAZO_FOTOGRAMA_MS)
+        pedido = n
         pendiente = { n, resolver, rechazar, temporizador }
         wc.send(CANALES.eventos.exportacionFotograma, { trabajoId, n })
       })
     },
     async capturar() {
+      if (franjaFiable) {
+        const limite = performance.now() + (deps.plazoFranjaMs ?? PLAZO_FRANJA_MS)
+        for (let intentos = 1; ; intentos++) {
+          const bytes = await capturarUna()
+          if (leerFranja(bytes, ancho, alto) === pedido)
+            return { imagen: recortar(bytes), asentada: true, intentos }
+          if (performance.now() >= limite) break
+          await new Promise((res) => setTimeout(res, PAUSA_FRANJA_MS))
+        }
+        franjaFiable = false
+        deps.registrar?.('aviso', `exportacion: la franja del fotograma ${pedido} no se pudo leer`)
+      }
       // A veces (≈ 1 de cada 200 a 3840 × 2160) `capturePage` entrega el cuadro anterior al
       // fotograma confirmado, porque el compositor va por detrás de `requestAnimationFrame`.
       // Dos capturas seguidas iguales indican un cuadro asentado; si difieren, se repite.
-      let previa = await capturarUna()
+      let previa = recortar(await capturarUna())
       for (let intento = 0; intento < REINTENTOS_CAPTURA; intento++) {
-        const actual = await capturarUna()
+        const actual = recortar(await capturarUna())
         if (actual.equals(previa)) return { imagen: actual, asentada: true, intentos: intento + 2 }
         previa = actual
       }

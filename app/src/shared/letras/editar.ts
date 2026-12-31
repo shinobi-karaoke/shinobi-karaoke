@@ -1,3 +1,4 @@
+import { conTexto, tokenizarLinea } from '../apoyo'
 import type { ElementoLetra, Letra } from '../letra'
 import { normalizarLetra, type GeneradorId } from './normalizar'
 import { textoPlanoALetra } from './texto'
@@ -119,7 +120,54 @@ export function aplicarTextoEditado(letra: Letra, texto: string, generarId?: Gen
     p++
   }
   heredarParte(salida, conservados)
+  heredarMarcas(letra.lineas, salida, conservados)
   return { ...letra, lineas: salida }
+}
+
+const parecido = (a: string, b: string): number => {
+  const x = tokenizarLinea(a.toLowerCase())
+  const y = tokenizarLinea(b.toLowerCase())
+  const comunes = x.filter((t) => y.includes(t)).length
+  return comunes / Math.max(1, x.length, y.length)
+}
+
+/**
+ * Una línea corregida es, para la letra, una línea nueva: conserva las palabras de coro y la parte de la canción
+ * de la que sustituye. Se emparejan las del mismo hueco, entre las líneas que no han cambiado: una a una si
+ * hay las mismas y, si no, por parecido.
+ */
+function heredarMarcas(
+  antes: readonly ElementoLetra[],
+  despues: ElementoLetra[],
+  conservados: ReadonlySet<string>
+): void {
+  if (!antes.some((l) => l.palabras_coro || l.seccion)) return
+  const huecos = (lineas: readonly ElementoLetra[]): Map<string, ElementoLetra[]> => {
+    const salida = new Map<string, ElementoLetra[]>([['', []]])
+    let actual = salida.get('')!
+    for (const l of lineas) {
+      if (conservados.has(l.id)) salida.set(l.id, (actual = []))
+      else if (l.tipo === 'linea') actual.push(l)
+    }
+    return salida
+  }
+  const viejos = huecos(antes)
+  for (const [ancla, nuevas] of huecos(despues)) {
+    const candidatas = viejos.get(ancla) ?? []
+    const mismas = candidatas.length === nuevas.length
+    let desde = 0
+    nuevas.forEach((nueva, k) => {
+      const j = mismas
+        ? k
+        : candidatas.findIndex((v, i) => i >= desde && parecido(v.texto, nueva.texto) >= 0.5)
+      const vieja = candidatas[j]
+      if (!vieja) return
+      desde = j + 1
+      const { palabras_coro } = conTexto(vieja, nueva.texto)
+      if (palabras_coro) nueva.palabras_coro = palabras_coro
+      if (vieja.seccion) nueva.seccion = vieja.seccion
+    })
+  }
 }
 
 /**

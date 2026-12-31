@@ -1,14 +1,18 @@
 import { z } from 'zod'
 import { VEREDICTOS_ENCAJE } from './encaje'
+import { ESPERAS_HUECO } from './espera'
 import {
   ORIGENES_FIN,
   elementoLetraSchema,
+  huecosVozSchema,
   palabraSchema,
+  palabrasCoroSchema,
   partesEscrituraSchema,
   revisadaSchema,
   type ElementoLetra
 } from './letra'
 import { PARTES_ESCRITAS } from './reparto'
+import { SECCIONES } from './secciones'
 
 /**
  * Contratos de la búsqueda e importación de letras (Fase 4, 0077; ADR 0005 Revisión 2026-11-05).
@@ -74,6 +78,9 @@ export const eventoEncajeLetrasSchema = z.object({
 })
 export type EventoEncajeLetras = z.infer<typeof eventoEncajeLetrasSchema>
 
+/** Id del candidato que sale del `.lrc` junto al audio (ADR 0051): LRCLIB empieza en 1. */
+export const ID_LETRA_LOCAL = 0
+
 export const candidatoLetraSchema = z.object({
   lrclib_id: z.number().int(),
   titulo: z.string(),
@@ -85,7 +92,9 @@ export const candidatoLetraSchema = z.object({
   diferencia_ms: z.number().int(),
   lineas: z.array(elementoLetraSchema),
   /** Encaje con la voz (ADR 0024 §2); null o ausente si no hay picos o el candidato es solo texto. */
-  encaje: encajeCandidatoSchema.nullable().optional()
+  encaje: encajeCandidatoSchema.nullable().optional(),
+  /** Es el `.lrc` que estaba junto al audio: no viene de LRCLIB y su duración no se conoce. */
+  local: z.literal(true).optional()
 })
 export type CandidatoLetra = z.infer<typeof candidatoLetraSchema>
 
@@ -137,14 +146,23 @@ export const tiempoElementoSchema = z.strictObject({
   inicio_ms: z.number().int().min(0).nullable(),
   fin_ms: z.number().int().min(0).nullable(),
   palabras: z.array(palabraSchema).min(1).max(500).nullable(),
-  /** `"manual"`: palabras hechas en el editor preciso (ADR 0021 §6); ausente = las de la referencia. */
-  origen_palabras: z.literal('manual').optional(),
+  /** `"manual"`: hechas en el editor preciso (ADR 0021 §6); `"auto"`: de la sincronía; ausente = las de la referencia. */
+  origen_palabras: z.enum(['manual', 'auto']).optional(),
+  /** Confianza de la sincronía con la voz (ADR 0028 §3.3); ausente = no la hizo la app. */
+  alineacion: z.strictObject({ confianza: z.number().min(0).max(1) }).optional(),
   /** Quién fijó el fin (ADR 0024 §4); ausente = a mano. Main lo retira si `fin_ms` es null. */
   origen_fin: z.enum(ORIGENES_FIN).optional(),
+  /** El usuario movió el inicio (ADR 0047). Main lo retira si `inicio_ms` es null. */
+  origen_inicio: z.literal('manual').optional(),
   /** Instantánea de «dada por buena»; ausente = sin revisar. Main la retira si deja de coincidir. */
   revisada: revisadaSchema.extend({ texto: z.string().max(1000) }).optional(),
   /** Quién canta la línea (ADR 0029 §2): ausente = `c1`, que no se escribe. El editor envía siempre el reparto completo. */
-  parte: z.enum(PARTES_ESCRITAS).optional()
+  parte: z.enum(PARTES_ESCRITAS).optional(),
+  /** Comodín propio del silencio anterior; ausente = el de la canción. */
+  espera: z.enum(ESPERAS_HUECO).optional(),
+  /** Palabras de coro de la línea (ADR 0049) y parte de la canción que empieza en ella; ausentes = no tiene. */
+  palabras_coro: palabrasCoroSchema.optional(),
+  seccion: z.enum(SECCIONES).optional()
 })
 
 export const guardarTiemposSchema = z
@@ -164,6 +182,22 @@ export const guardarTiemposSchema = z
       .optional(),
     /** Reparto de la letra (ADR 0029 §2): `null` = quitarlo; ausente = conservar el que hay. */
     partes: partesEscrituraSchema.nullable().optional(),
+    /** Voz sin letra (ADR 0049): `null` = quitarla; ausente = conservar la que hay. */
+    voz_sin_letra: huecosVozSchema.nullable().optional(),
+    /**
+     * Líneas que el editor ha añadido a la letra guardada, y las que quita al deshacerlo. Las demás líneas
+     * deben seguir todas en `tiempos`.
+     */
+    nuevas: z
+      .array(
+        z.strictObject({
+          id: z.string().min(1).max(200),
+          texto: z.string().trim().min(1).max(1000)
+        })
+      )
+      .max(500)
+      .optional(),
+    quitadas: z.array(z.string().min(1).max(200)).max(500).optional(),
     tiempos: z.array(tiempoElementoSchema).max(MAX_ELEMENTOS_LETRA)
   })
   .refine(

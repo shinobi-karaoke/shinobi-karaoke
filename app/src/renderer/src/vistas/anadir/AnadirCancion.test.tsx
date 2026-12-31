@@ -213,7 +213,7 @@ describe('AnadirCancion (archivo)', () => {
     expect(api.fuente.confirmarArchivo).toHaveBeenCalledWith(
       'imp1',
       { titulo: 'Otra', artista: 'Queen', album: null },
-      undefined
+      {}
     )
   })
 

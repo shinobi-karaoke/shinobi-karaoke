@@ -16,6 +16,8 @@ import { BotonAjustarSilencios, textoMotivo } from './silencios/BotonAjustarSile
 import { FilaConIcono } from '../letra/FilaConIcono'
 import { K } from './comprobar/textos'
 import { esMac, S } from './silencios/textos'
+import { MarcarInicio, SincronizarVoz, type PropsSincronizarVoz } from './voz/SincronizarVoz'
+import { VZ } from './voz/textos'
 import type { Motivo } from './silencios/useAjustarSilencios'
 import { E } from './textos'
 import { R } from './revision/textos'
@@ -23,6 +25,10 @@ import type { BloquePreparacion } from './preparacion/modelo'
 import { EP } from './preparacion/textos'
 import { P } from './partes'
 import { SeccionCantantes } from './SeccionCantantes'
+import { SeccionPartesCancion } from './SeccionPartesCancion'
+import { FALTA, NOTA, SECCION } from './textosLetraCompleta'
+import { CompletarLetra, type PropsCompletarLetra } from './voz/CompletarLetra'
+import { NotaCalidad, type PropsNotaCalidad } from './voz/NotaCalidad'
 import estilos from './editor.module.css'
 
 export type EstadoCancion = 'borrador' | 'lista' | 'letra_lista'
@@ -81,6 +87,16 @@ interface Props {
     /** Líneas que suenan a la vez que otras: no se tocan (`edi.partes.solapaExcluidas`). */
     solapaExcluidas?: number
   }
+  /** «Sincronizar con la voz» (ADR 0047). Ausente: canción sin voz. */
+  voz?: PropsSincronizarVoz
+  /** «Voz sin letra» (ADR 0049): solo si hay algún tramo. */
+  completar?: PropsCompletarLetra
+  /** «Nota de calidad» (ADR 0049). Ausente: canción sin voz. */
+  nota?: PropsNotaCalidad
+  /** «Partes de la canción» (propuesta 052): sigue a «Cantantes y coros». */
+  partesCancion?: ComponentProps<typeof SeccionPartesCancion>
+  /** Canción instrumental: en vez de lo que escucha la voz, «Marcar el inicio» (docs/ux/06). */
+  marcarInicio?: () => void
   /** «Cantantes y coros» (0.2.3 · feature 1): sigue a «Ajustar los silencios». */
   cantantes?: ComponentProps<typeof SeccionCantantes>
   /** Cambia la modalidad sin salir del editor (la lógica del aviso y el toast es del editor). */
@@ -135,7 +151,12 @@ export function PanelFunciones({
   revision,
   comprobar,
   silencios,
+  voz,
+  marcarInicio,
   cantantes,
+  completar,
+  nota,
+  partesCancion,
   cambiarModalidad,
   volverABorrador,
   tituloEstado
@@ -180,9 +201,8 @@ export function PanelFunciones({
                 ·{' '}
                 {preparacion.datos.letra !== 'app'
                   ? EP.letraUsuario
-                  : preparacion.datos.sinComprobar
-                    ? EP.letraSinComprobar
-                    : EP.letraApp}
+                  : (preparacion.datos.comoSeEligio ??
+                    (preparacion.datos.sinComprobar ? EP.letraSinComprobar : EP.letraApp))}
               </p>
               <div className={estilos.funcionFila}>
                 <Boton variante="fantasma" onClick={preparacion.verOtras}>
@@ -261,77 +281,107 @@ export function PanelFunciones({
         {revision.sinVoz && <p>{R.sinVoz}</p>}
       </Seccion>
 
-      <Seccion titulo={K.funciones.titulo} idTitulo={`${id}-comprobar`}>
-        <p>{K.funciones.ayuda}</p>
-        <div className={estilos.funcionFila}>
-          <Boton
-            data-comprobar-boton=""
-            aria-disabled={motivoComp ? true : undefined}
-            aria-describedby={textoComp ? `${id}-motivo-comprobar` : undefined}
-            cargando={comprobar.calculando}
-            textoCargando={K.calculando}
-            onClick={() => {
-              if (!motivoComp) comprobar.pedir()
-            }}
-          >
-            <Icono icono={MoveHorizontal} />
-            {K.funciones.boton}
-          </Boton>
-        </div>
-        {textoComp && <MotivoVisible id={`${id}-motivo-comprobar`} texto={textoComp} />}
-        {motivoComp?.tipo === 'error' && (
+      {marcarInicio && (
+        <Seccion titulo={VZ.sinPista} idTitulo={`${id}-inicio`}>
+          <MarcarInicio marcar={marcarInicio} />
+        </Seccion>
+      )}
+      {voz && (
+        <Seccion titulo={VZ.titulo} idTitulo={`${id}-voz`}>
+          <SincronizarVoz {...voz} />
+        </Seccion>
+      )}
+      {completar && completar.huecos.length > 0 && (
+        <Seccion titulo={FALTA.titulo} idTitulo={`${id}-falta`}>
+          <CompletarLetra {...completar} />
+        </Seccion>
+      )}
+      {nota && (
+        <Seccion titulo={NOTA.titulo} idTitulo={`${id}-nota`}>
+          <NotaCalidad {...nota} />
+        </Seccion>
+      )}
+
+      {!marcarInicio && (
+        <Seccion titulo={K.funciones.titulo} idTitulo={`${id}-comprobar`}>
+          <p>{K.funciones.ayuda}</p>
           <div className={estilos.funcionFila}>
-            <Boton variante="fantasma" onClick={comprobar.reintentar}>
-              {S.falta.reintentar}
+            <Boton
+              data-comprobar-boton=""
+              aria-disabled={motivoComp ? true : undefined}
+              aria-describedby={textoComp ? `${id}-motivo-comprobar` : undefined}
+              cargando={comprobar.calculando}
+              textoCargando={K.calculando}
+              onClick={() => {
+                if (!motivoComp) comprobar.pedir()
+              }}
+            >
+              <Icono icono={MoveHorizontal} />
+              {K.funciones.boton}
             </Boton>
           </div>
-        )}
-        {comprobar.desfaseCorregidoMs && preparacion?.datos?.desfaseMs == null ? (
-          <>
-            <p data-desfase-corregido="">
-              <FilaConIcono icono={Info}>
-                {K.desfase.corregido(comprobar.desfaseCorregidoMs)}
-              </FilaConIcono>
-            </p>
+          {textoComp && <MotivoVisible id={`${id}-motivo-comprobar`} texto={textoComp} />}
+          {motivoComp?.tipo === 'error' && (
             <div className={estilos.funcionFila}>
-              <Boton
-                data-funcion="quitar-correccion"
-                variante="fantasma"
-                onClick={comprobar.quitar}
-              >
-                {K.desfase.quitar}
+              <Boton variante="fantasma" onClick={comprobar.reintentar}>
+                {S.falta.reintentar}
               </Boton>
             </div>
-          </>
-        ) : null}
-      </Seccion>
+          )}
+          {comprobar.desfaseCorregidoMs && preparacion?.datos?.desfaseMs == null ? (
+            <>
+              <p data-desfase-corregido="">
+                <FilaConIcono icono={Info}>
+                  {K.desfase.corregido(comprobar.desfaseCorregidoMs)}
+                </FilaConIcono>
+              </p>
+              <div className={estilos.funcionFila}>
+                <Boton
+                  data-funcion="quitar-correccion"
+                  variante="fantasma"
+                  onClick={comprobar.quitar}
+                >
+                  {K.desfase.quitar}
+                </Boton>
+              </div>
+            </>
+          ) : null}
+        </Seccion>
+      )}
 
-      <Seccion titulo={F.silencios.titulo} idTitulo={`${id}-silencios`}>
-        <p>{F.silencios.ayuda}</p>
-        <div className={estilos.funcionFila}>
-          <BotonAjustarSilencios
-            variante="funciones"
-            describedBy={textoSilencios ? `${id}-motivo-silencios` : undefined}
-            motivos={silencios.motivos}
-            ritmo={false}
-            buscando={silencios.buscando}
-            alPulsar={silencios.pedir}
-            alReintentar={silencios.reintentar}
-            alIrAPrimera={silencios.irAPrimera}
-          />
-        </div>
-        {textoSilencios && <MotivoVisible id={`${id}-motivo-silencios`} texto={textoSilencios} />}
-        {(silencios.solapaExcluidas ?? 0) > 0 && (
-          <MotivoVisible
-            id={`${id}-solapa-excluidas`}
-            texto={P.solapaExcluidas(silencios.solapaExcluidas!)}
-          />
-        )}
-      </Seccion>
+      {!marcarInicio && (
+        <Seccion titulo={F.silencios.titulo} idTitulo={`${id}-silencios`}>
+          <p>{F.silencios.ayuda}</p>
+          <div className={estilos.funcionFila}>
+            <BotonAjustarSilencios
+              variante="funciones"
+              describedBy={textoSilencios ? `${id}-motivo-silencios` : undefined}
+              motivos={silencios.motivos}
+              ritmo={false}
+              buscando={silencios.buscando}
+              alPulsar={silencios.pedir}
+              alReintentar={silencios.reintentar}
+              alIrAPrimera={silencios.irAPrimera}
+            />
+          </div>
+          {textoSilencios && <MotivoVisible id={`${id}-motivo-silencios`} texto={textoSilencios} />}
+          {(silencios.solapaExcluidas ?? 0) > 0 && (
+            <MotivoVisible
+              id={`${id}-solapa-excluidas`}
+              texto={P.solapaExcluidas(silencios.solapaExcluidas!)}
+            />
+          )}
+        </Seccion>
+      )}
 
       {cantantes && (
         <Seccion titulo={P.titulo} idTitulo={`${id}-cantantes`}>
           <SeccionCantantes {...cantantes} />
+        </Seccion>
+      )}
+      {partesCancion && (
+        <Seccion titulo={SECCION.titulo} idTitulo={`${id}-partes`}>
+          <SeccionPartesCancion {...partesCancion} />
         </Seccion>
       )}
 
