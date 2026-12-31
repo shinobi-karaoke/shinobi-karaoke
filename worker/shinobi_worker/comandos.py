@@ -171,6 +171,12 @@ def capacidades_exportacion(args: dict[str, Any]) -> None:
     comando(args)
 
 
+def codificadores_graficos(args: dict[str, Any]) -> None:
+    from .graficos import codificadores_graficos as comando
+
+    comando(args)
+
+
 COMANDOS: dict[str, Callable[[dict[str, Any]], None]] = {
     "version": version,
     "demo": demo,
@@ -191,4 +197,5 @@ COMANDOS: dict[str, Callable[[dict[str, Any]], None]] = {
     "importar-fondo": importar_fondo,
     "exportar": exportar,
     "capacidades-exportacion": capacidades_exportacion,
+    "codificadores-graficos": codificadores_graficos,
 }

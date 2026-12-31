@@ -49,6 +49,7 @@ export const CODIGOS_ERROR = [
   'LIMPIEZA_FALLIDA',
   'CANCION_EXPORTANDOSE',
   'LISTA_NO_DISPONIBLE',
+  'CODIFICADOR_GRAFICO',
   'ARCHIVO_NO_ENCONTRADO',
   'NADA_QUE_HACER',
   'YA_EN_COLA',
@@ -94,6 +95,7 @@ export const CODIGOS_ERROR = [
  * prudencia (la paridad con `errores.py` del worker). `LISTA_NO_DISPONIBLE` (lista de YouTube privada, vacía o
  * inexistente) la emite el worker (`info-lista-youtube`, tarea 0313) y por eso está en `errores.py`.
  * `CONFIRMACION_OBSOLETA` ya existía (ADR 0016).
+ * `CODIFICADOR_GRAFICO` (ADR 0050): falló el codificador de la tarjeta gráfica; main repite el video sin ella.
  */
 export const CODIGOS_SOLO_MAIN = [
   'PROCESO_TERMINADO',

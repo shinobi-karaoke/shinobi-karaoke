@@ -333,6 +333,9 @@ export function DialogoSeguimiento({ trabajoId, alCerrar }: Props) {
         {cabecera}
         <p className={estilos.resumen}>{resumenDe(e)}</p>
         <Subpasos e={e} cancelando={cancelando} />
+        {!cancelando && e.graficos === 'respaldo' && (
+          <AvisoEnLinea tipo="info">{EXP_PROGRESO.graficosRespaldo}</AvisoEnLinea>
+        )}
         {!cancelando && <p className={estilos.pista}>{EXP_PROGRESO.ayudaSegundoPlano}</p>}
       </Dialogo>
     )
@@ -372,6 +375,13 @@ export function DialogoSeguimiento({ trabajoId, alCerrar }: Props) {
             <p className={estilos.nombreArchivo}>{e.archivo}</p>
             <p>{partes.join(' · ')}</p>
             {tardo !== null && <p>{EXP_PROGRESO.okTardo(formatearDuracionTrabajo(tardo))}</p>}
+            {e.graficos && (
+              <p>
+                {e.graficos === 'en_uso'
+                  ? EXP_PROGRESO.graficosOk
+                  : EXP_PROGRESO.graficosRespaldoOk}
+              </p>
+            )}
             <p className={estilos.pista}>{EXP_PROGRESO.okEn(e.carpeta)}</p>
           </div>
         </div>
@@ -448,6 +458,7 @@ export function DialogoSeguimiento({ trabajoId, alCerrar }: Props) {
         alto: e.alto,
         fps: e.fps,
         audio: e.audio,
+        ...(e.graficos === 'en_uso' ? { graficos: true } : {}),
         destinoId: destino.destinoId
       })
       ctx.iniciada(nuevo, e.cancionId)

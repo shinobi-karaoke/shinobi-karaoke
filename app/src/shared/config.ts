@@ -288,6 +288,10 @@ const exportacionSchema = z.preprocess(
       carpeta: z.string().min(1).max(4096).nullable().catch(null),
       /** Casilla «Incluir la voz en los coros» (ADR 0030 §5, 0.2.3): marcada la primera vez; la escribe el renderer. */
       coros: z.boolean().catch(true),
+      /** Casilla «Usar la tarjeta gráfica» (ADR 0050); `null` = sin elegir. La escribe el renderer. */
+      graficos: z.boolean().nullable().catch(null),
+      /** Como `factor_corrector`, para los videos hechos con la tarjeta gráfica; `null` = aún ninguno. */
+      factor_graficos: z.number().finite().transform(acotarFactorCorrector).nullable().catch(null),
       factor_corrector: z
         .number()
         .finite()

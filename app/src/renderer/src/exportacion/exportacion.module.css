@@ -7,6 +7,15 @@
   overflow: hidden;
 }
 
+/* Número de fotograma bajo el video (ADR 0050 §5): se recorta al capturar. */
+.franja {
+  display: flex;
+  background: #000;
+}
+.franja span {
+  flex: none;
+}
+
 /* Marca de agua (spec 10 §«Marca de agua»): valores exactos, sin animación. */
 .marca {
   position: absolute;

@@ -3,6 +3,7 @@ import {
   FORMATOS,
   type AudioExportacion,
   type FormatoId,
+  type MotivoSinGraficos,
   type MotivoPerfilNoSoportado
 } from '@shared/exportacion'
 
@@ -50,6 +51,22 @@ export const MOTIVOS_PERFIL: Record<MotivoPerfilNoSoportado, string> = {
   no_comprobado: 'no se pudo comprobar'
 }
 
+/** `exp.graficos.no.*` (ADR 0050). */
+export const textoSinGraficos = (motivo: MotivoSinGraficos, formato: FormatoId): string => {
+  switch (motivo) {
+    case 'sin_codificador':
+      return formato === 'webm_vp9'
+        ? 'No disponible: tu tarjeta gráfica no crea videos WebM.'
+        : 'No disponible: hace falta una NVIDIA RTX 40, AMD RX 7000 o Intel Arc, o posterior, con el controlador al día.'
+    case 'formato':
+      return 'No disponible con WebM. Con MKV sí puedes usarla.'
+    case 'fallo':
+      return 'No disponible: la tarjeta gráfica falló con otro video. Se volverá a ofrecer al reiniciar Shinobi Karaoke.'
+    default:
+      return 'No disponible: no se pudo comprobar tu tarjeta gráfica.'
+  }
+}
+
 /** `exp.formato.ayuda`: título y párrafos. */
 export const AYUDA_FORMATO = {
   titulo: 'Qué formato elegir',
@@ -78,6 +95,9 @@ export const EXP = {
   formato: 'Formato',
   formatoAyudaBoton: 'Qué formato elegir',
   formatoNoDisponible: 'Tu equipo no puede crear videos en este formato.',
+  graficos: 'Usar la tarjeta gráfica',
+  graficosAyuda:
+    'El video tarda menos y el procesador trabaja menos. Si la tarjeta falla, el video se termina sin ella.',
   perfilNoDisponible: ' — no disponible en este equipo',
   perfilNoSoportado: (
     ancho: number,

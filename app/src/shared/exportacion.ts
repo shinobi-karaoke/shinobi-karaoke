@@ -246,9 +246,15 @@ export function acotarFactorCorrector(factor: number): number {
   return Math.min(FACTOR_CORRECTOR.max, Math.max(FACTOR_CORRECTOR.min, factor))
 }
 
-export function estimarSegundos(e: EntradaEstimacion & { factorCorrector?: number }): number {
+/** Lo que tarda con la tarjeta gráfica frente al codificador de siempre (medido, ADR 0050 §1). */
+const FACTOR_GRAFICOS = 0.6
+
+export function estimarSegundos(
+  e: EntradaEstimacion & { factorCorrector?: number; graficos?: boolean }
+): number {
   const base =
     factorTiempo(e.alto) *
+    (e.graficos ? FACTOR_GRAFICOS : 1) *
     (e.fps >= 60 ? 2 : 1) *
     (e.formato === 'webm_vp9' ? 1.2 : 1) *
     (e.duracionMs / 1000)
@@ -323,6 +329,39 @@ export function tiempoDeFotograma(n: number, fps: number): number {
   return (n * 1000) / fps
 }
 
+// --- Franja de control de la captura (ADR 0050 §5) --------------------------------
+
+/** Líneas extra bajo el video, solo en la ventana de exportación: dicen qué fotograma se ve. */
+export const ALTO_FRANJA = 8
+const BITS_FRANJA = 24
+
+/** Bloques de la franja, de izquierda a derecha (`true` = blanco): uno blanco, el número y uno negro. */
+export function bloquesDeFranja(n: number): boolean[] {
+  const bits = Array.from({ length: BITS_FRANJA }, (_, i) => ((n >> i) & 1) === 1)
+  return [true, ...bits, false]
+}
+
+/** Ancho de cada bloque en píxeles. */
+export const anchoDeBloque = (ancho: number): number => Math.floor(ancho / (BITS_FRANJA + 2))
+
+/** Fotograma que dice la franja de una captura BGRA de `ancho × (alto + ALTO_FRANJA)`; `null` si no se lee. */
+export function leerFranja(imagen: Uint8Array, ancho: number, alto: number): number | null {
+  const paso = anchoDeBloque(ancho)
+  const fila = (alto + ALTO_FRANJA / 2) * ancho
+  const bloque = (i: number): boolean | null => {
+    const v = imagen[(fila + i * paso + (paso >> 1)) * 4]
+    return v === undefined || (v > 64 && v < 192) ? null : v >= 192
+  }
+  if (bloque(0) !== true || bloque(BITS_FRANJA + 1) !== false) return null
+  let n = 0
+  for (let i = 0; i < BITS_FRANJA; i++) {
+    const b = bloque(i + 1)
+    if (b === null) return null
+    if (b) n |= 1 << i
+  }
+  return n
+}
+
 // --- Tipos de la IPC (los esquemas están en `ipc.ts`) -------------------------------
 
 export const MOTIVOS_PERFIL_NO_SOPORTADO = [
@@ -348,9 +387,28 @@ export interface PerfilIpc {
   motivo: MotivoPerfilNoSoportado | null
 }
 
+export const MOTIVOS_SIN_GRAFICOS = [
+  'sin_codificador',
+  'formato',
+  'fallo',
+  'no_comprobado'
+] as const
+export type MotivoSinGraficos = (typeof MOTIVOS_SIN_GRAFICOS)[number]
+
+export interface GraficosFormatoIpc {
+  disponible: boolean
+  motivo: MotivoSinGraficos | null
+  /** Activado mientras el usuario no elija: su calidad y su tamaño están medidos (ADR 0050 §4). */
+  recomendado: boolean
+}
+/** MP4 no está: siempre usa los códecs del equipo (ADR 0041). */
+export type GraficosIpc = Record<'mkv_av1' | 'webm_vp9', GraficosFormatoIpc>
+
 export interface PerfilesIpc {
   formatos: FormatoIpc[]
   perfiles: PerfilIpc[]
+  /** Codificar con la tarjeta gráfica (ADR 0050); ausente en Mac, donde no se ofrece. */
+  graficos?: GraficosIpc
 }
 
 export interface EstimacionExportacionIpc {
@@ -437,6 +495,8 @@ export interface ExportacionIpc {
    * Solo con `audio: "instrumental"`.
    */
   corosNivel?: number
+  /** La codifica la tarjeta gráfica (`en_uso`) o falló y el video se repitió sin ella (`respaldo`; ADR 0050). */
+  graficos?: 'en_uso' | 'respaldo'
   estado: EstadoExportacion
   /** 1 = la siguiente de la cola; `null` si no está en cola. */
   posicion: number | null
@@ -487,6 +547,8 @@ export interface InicialExportacionIpc {
   alto: number
   fps: Fps
   total: number
+  /** La ventana mide `ALTO_FRANJA` líneas más, con el número de fotograma (ADR 0050 §5). */
+  franja?: true
 }
 
 export interface FotogramaExportacionIpc {

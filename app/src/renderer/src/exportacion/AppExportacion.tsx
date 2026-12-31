@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import type { InicialExportacionIpc, FotogramaExportacionIpc } from '@shared/exportacion'
+import {
+  ALTO_FRANJA,
+  anchoDeBloque,
+  bloquesDeFranja,
+  type InicialExportacionIpc,
+  type FotogramaExportacionIpc
+} from '@shared/exportacion'
 import type { ApiExportacion } from '@shared/ipc'
 import { normalizarEstilo } from '@shared/estilo'
 import { buscarFuente } from '@shared/fuentes'
@@ -110,8 +116,11 @@ export function AppExportacion({ api = window.shinobiExportacion }: PropsAppExpo
 
   if (!inicial) return null
   const { instantanea, fps } = inicial
-  return (
-    <div className={estilos.lienzo}>
+  const lienzo = (
+    <div
+      className={estilos.lienzo}
+      style={inicial.franja && { height: `calc(100vh - ${ALTO_FRANJA}px)` }}
+    >
       <PantallaLetra
         letra={instantanea.letra}
         estilo={instantanea.estilo}
@@ -126,5 +135,17 @@ export function AppExportacion({ api = window.shinobiExportacion }: PropsAppExpo
       />
       <MarcaDeAgua />
     </div>
+  )
+  if (!inicial.franja) return lienzo
+  const paso = anchoDeBloque(inicial.ancho)
+  return (
+    <>
+      {lienzo}
+      <div className={estilos.franja} data-franja={n} style={{ height: ALTO_FRANJA }}>
+        {bloquesDeFranja(n).map((blanco, i) => (
+          <span key={i} style={{ width: paso, background: blanco ? '#fff' : '#000' }} />
+        ))}
+      </div>
+    </>
   )
 }
