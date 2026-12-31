@@ -7,6 +7,10 @@ import { sembrar } from '../src/main/biblioteca/semilla'
 /** El menú ⋯ vive en un portal: ningún ítem puede quedar recortado por la tarjeta (B1). */
 async function comprobarMenu(v: Page, tarjeta: ReturnType<Page['getByRole']>) {
   await tarjeta.scrollIntoViewIfNeeded()
+  // El evento de este desplazamiento llega en el fotograma siguiente y cerraría el menú recién abierto.
+  await v.evaluate(
+    'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))))'
+  )
   const disparador = tarjeta.getByRole('button', { name: /^Más acciones de/ })
   await disparador.click()
   const menu = v.getByRole('menu')

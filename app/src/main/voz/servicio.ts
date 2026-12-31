@@ -1,17 +1,25 @@
 import { join } from 'node:path'
+import { coroAlEscuchar } from '../../shared/apoyo'
 import {
   detectarIdioma,
   esInstrumental,
   peticionLineas,
   resultadoSincronizarSchema,
   resultadoTranscribirSchema,
+  resultadoTramosSchema,
+  palabraOidaSchema,
+  tokenizarLinea,
+  CONFIANZA_PROPUESTA,
+  MARGEN_TRAMO_MS,
   type ArgsAlinear,
   type Cancion,
   type Config,
   type ElementoLetra,
   type FuncionId,
   type IdiomaVoz,
-  type LineaAlineada,
+  type PalabraOida,
+  type PropuestaVoz,
+  type ResultadoSincronizar,
   type ResultadoTranscribir
 } from '../../shared'
 import { funcionesInstaladas } from '../../shared/funciones'
@@ -19,7 +27,11 @@ import type { ProgresoVozIpc } from '../../shared/ipc'
 import type { ejecutar } from '../trabajos/worker'
 
 type Tarea = ProgresoVozIpc['tarea']
-export type LineaTexto = Pick<ElementoLetra, 'id' | 'texto'> & { desde_ms?: number | undefined }
+export type LineaTexto = Pick<ElementoLetra, 'id' | 'texto'> & {
+  desde_ms?: number | undefined
+  /** Palabras de coro (ADR 0049). */
+  coro?: number[] | undefined
+}
 
 export interface DependenciasVoz {
   /** `rutaVozSeparada` es relativa a la carpeta de la canción. */
@@ -74,18 +86,22 @@ export class ServicioVoz {
     cancionId: string,
     lineas: readonly LineaTexto[],
     señal?: AbortSignal
-  ): Promise<LineaAlineada[]> {
+  ): Promise<ResultadoSincronizar> {
     const cancion = this.cancion(cancionId)
     const idioma = this.idiomaDe(cancion, lineas)
     if (idioma === null) throw new ErrorVoz('IDIOMA_NO_ADMITIDO', 'Idioma no admitido.')
     const pedidas: ArgsAlinear['lineas'] = peticionLineas(
-      lineas.map((l) => ({ ...l, tipo: 'linea' as const })),
+      lineas.map((l) => ({
+        ...l,
+        tipo: 'linea' as const,
+        coro: l.coro ?? coroAlEscuchar(l, cancion.fuente.eleccion?.coros === true)
+      })),
       idioma,
       cancion.fuente.eleccion?.mezcla === true
     )
     if (pedidas.length === 0) throw new ErrorVoz('ARGUMENTOS_NO_VALIDOS', 'La letra está vacía.')
     const r = await this.lanzar('sincronizar', cancionId, { lineas: pedidas }, señal)
-    return resultadoSincronizarSchema.parse(r).lineas
+    return resultadoSincronizarSchema.parse(r)
   }
 
   async transcribir(cancionId: string, señal?: AbortSignal): Promise<ResultadoTranscribir> {
@@ -93,6 +109,67 @@ export class ServicioVoz {
     if (elegido === 'otro') throw new ErrorVoz('IDIOMA_NO_ADMITIDO', 'Idioma no admitido.')
     const r = await this.lanzar('transcribir', cancionId, { idioma: elegido }, señal)
     return resultadoTranscribirSchema.parse(r)
+  }
+
+  /** Las palabras de una segunda escucha, para comparar tiempos (ADR 0049). */
+  async escucharPalabras(cancionId: string, señal?: AbortSignal): Promise<PalabraOida[]> {
+    const cancion = this.cancion(cancionId)
+    const idioma = this.idiomaDe(cancion, cancion.letra?.lineas ?? [])
+    if (idioma === null) throw new ErrorVoz('IDIOMA_NO_ADMITIDO', 'Idioma no admitido.')
+    const r = await this.lanzar('transcribir', cancionId, { idioma, palabras: true }, señal)
+    return palabraOidaSchema.array().parse(r.palabras)
+  }
+
+  /**
+   * Escribe solo los tramos cantados que la letra no trae (ADR 0049): por tramo, lo oído que además encaja con
+   * la voz al alinearlo. En un silencio o un eco el modelo inventa frases, y esas no encajan.
+   */
+  async completar(
+    cancionId: string,
+    tramos: readonly { desde_ms: number; hasta_ms: number }[],
+    señal?: AbortSignal
+  ): Promise<PropuestaVoz[][]> {
+    if (!this.disponible('sincronizar') || !this.disponible('transcribir'))
+      throw new ErrorVoz('MODELO_NO_DISPONIBLE', 'FUNCION_NO_INSTALADA')
+    const cancion = this.cancion(cancionId)
+    const idioma = this.idiomaDe(cancion, cancion.letra?.lineas ?? [])
+    if (idioma === null) throw new ErrorVoz('IDIOMA_NO_ADMITIDO', 'Idioma no admitido.')
+    const oido = resultadoTramosSchema.parse(
+      await this.lanzar(
+        'transcribir',
+        cancionId,
+        { idioma, tramos: tramos.map((t) => [t.desde_ms, t.hasta_ms]) },
+        señal
+      )
+    )
+    const salida: PropuestaVoz[][] = tramos.map(() => [])
+    const lineas = oido.lineas.filter((l) => tramos[l.tramo] !== undefined)
+    if (lineas.length === 0) return salida
+    const pedidas: ArgsAlinear['lineas'] = lineas.map((l, i) => {
+      const t = tramos[l.tramo]!
+      return {
+        id: String(i),
+        idioma,
+        palabras: tokenizarLinea(l.texto),
+        ventana: [Math.max(0, t.desde_ms - MARGEN_TRAMO_MS), t.hasta_ms + MARGEN_TRAMO_MS]
+      }
+    })
+    const { lineas: alineadas } = resultadoSincronizarSchema.parse(
+      await this.lanzar('sincronizar', cancionId, { lineas: pedidas }, señal)
+    )
+    for (const a of alineadas) {
+      const l = lineas[Number(a.id)]
+      if (!l || a.inicio_ms === null || a.fin_ms === null || a.confianza === null) continue
+      if (a.confianza < CONFIANZA_PROPUESTA) continue
+      salida[l.tramo]!.push({
+        texto: l.texto.slice(0, 500),
+        inicio_ms: a.inicio_ms,
+        fin_ms: Math.max(a.fin_ms, a.inicio_ms + 1),
+        confianza: a.confianza,
+        palabras: a.palabras.map((p) => p && { inicio_ms: p.inicio_ms, fin_ms: p.fin_ms })
+      })
+    }
+    return salida
   }
 
   cancelar(cancionId: string): void {

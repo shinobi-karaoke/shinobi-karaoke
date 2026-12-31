@@ -825,3 +825,18 @@
   grid-auto-flow: column;
   grid-auto-columns: auto;
 }
+
+/* Parte de la canción que empieza en la fila (propuesta 052): rótulo sobre el texto, sin cambiar el alto. */
+.linea:has(> .rotuloSeccion) {
+  position: relative;
+  border-block-start: 1px solid var(--borde-control);
+}
+.rotuloSeccion {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: var(--e-2);
+  color: var(--acento-texto);
+  font-size: 11px;
+  line-height: 1.2;
+  pointer-events: none;
+}

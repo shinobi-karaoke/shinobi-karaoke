@@ -200,11 +200,14 @@ const api: ApiShinobi = {
   fondos: {
     elegir: () => invocar(CANALES.fondos.elegir),
     cancelar: () => invocar(CANALES.fondos.cancelar),
+    guardarImagen: (jpeg) => invocar(CANALES.fondos.guardarImagen, jpeg),
     alProgreso: (cb) => suscribir(CANALES.eventos.fondosProgreso, cb)
   },
   voz: {
     sincronizar: (peticion) => invocar(CANALES.voz.sincronizar, peticion),
     transcribir: (id) => invocar(CANALES.voz.transcribir, id),
+    completar: (peticion) => invocar(CANALES.voz.completar, peticion),
+    valorar: (id) => invocar(CANALES.voz.valorar, id),
     cancelar: (id) => invocar(CANALES.voz.cancelar, id),
     alProgreso: (cb) => suscribir(CANALES.eventos.vozProgreso, cb)
   },

@@ -138,6 +138,22 @@
   clip-path: inset(100%);
 }
 
+/* Palabras de coro dentro de una línea (ADR 0049): en cursiva y con el color del Coro al llenarse. */
+.apoyo {
+  --k-resaltado-linea: var(--k-apoyo);
+
+  font-style: italic;
+}
+
+.resaltado .apoyo {
+  color: var(--k-apoyo);
+}
+
+/* Letra lista no tiene barrido: llevan su color desde el principio. */
+.sinBarrido .apoyo {
+  color: color-mix(in srgb, var(--k-color-gris) calc(var(--k-gris, 0) * 100%), var(--k-apoyo));
+}
+
 .titulo,
 .cuenta {
   top: 50%;

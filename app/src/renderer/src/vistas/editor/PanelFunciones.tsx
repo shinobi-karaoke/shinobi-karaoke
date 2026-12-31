@@ -25,6 +25,10 @@ import type { BloquePreparacion } from './preparacion/modelo'
 import { EP } from './preparacion/textos'
 import { P } from './partes'
 import { SeccionCantantes } from './SeccionCantantes'
+import { SeccionPartesCancion } from './SeccionPartesCancion'
+import { FALTA, NOTA, SECCION } from './textosLetraCompleta'
+import { CompletarLetra, type PropsCompletarLetra } from './voz/CompletarLetra'
+import { NotaCalidad, type PropsNotaCalidad } from './voz/NotaCalidad'
 import estilos from './editor.module.css'
 
 export type EstadoCancion = 'borrador' | 'lista' | 'letra_lista'
@@ -85,6 +89,12 @@ interface Props {
   }
   /** «Sincronizar con la voz» (ADR 0047). Ausente: canción sin voz. */
   voz?: PropsSincronizarVoz
+  /** «Voz sin letra» (ADR 0049): solo si hay algún tramo. */
+  completar?: PropsCompletarLetra
+  /** «Nota de calidad» (ADR 0049). Ausente: canción sin voz. */
+  nota?: PropsNotaCalidad
+  /** «Partes de la canción» (propuesta 052): sigue a «Cantantes y coros». */
+  partesCancion?: ComponentProps<typeof SeccionPartesCancion>
   /** Canción instrumental: en vez de lo que escucha la voz, «Marcar el inicio» (docs/ux/06). */
   marcarInicio?: () => void
   /** «Cantantes y coros» (0.2.3 · feature 1): sigue a «Ajustar los silencios». */
@@ -144,6 +154,9 @@ export function PanelFunciones({
   voz,
   marcarInicio,
   cantantes,
+  completar,
+  nota,
+  partesCancion,
   cambiarModalidad,
   volverABorrador,
   tituloEstado
@@ -188,9 +201,8 @@ export function PanelFunciones({
                 ·{' '}
                 {preparacion.datos.letra !== 'app'
                   ? EP.letraUsuario
-                  : preparacion.datos.sinComprobar
-                    ? EP.letraSinComprobar
-                    : EP.letraApp}
+                  : (preparacion.datos.comoSeEligio ??
+                    (preparacion.datos.sinComprobar ? EP.letraSinComprobar : EP.letraApp))}
               </p>
               <div className={estilos.funcionFila}>
                 <Boton variante="fantasma" onClick={preparacion.verOtras}>
@@ -279,6 +291,16 @@ export function PanelFunciones({
           <SincronizarVoz {...voz} />
         </Seccion>
       )}
+      {completar && completar.huecos.length > 0 && (
+        <Seccion titulo={FALTA.titulo} idTitulo={`${id}-falta`}>
+          <CompletarLetra {...completar} />
+        </Seccion>
+      )}
+      {nota && (
+        <Seccion titulo={NOTA.titulo} idTitulo={`${id}-nota`}>
+          <NotaCalidad {...nota} />
+        </Seccion>
+      )}
 
       {!marcarInicio && (
         <Seccion titulo={K.funciones.titulo} idTitulo={`${id}-comprobar`}>
@@ -355,6 +377,11 @@ export function PanelFunciones({
       {cantantes && (
         <Seccion titulo={P.titulo} idTitulo={`${id}-cantantes`}>
           <SeccionCantantes {...cantantes} />
+        </Seccion>
+      )}
+      {partesCancion && (
+        <Seccion titulo={SECCION.titulo} idTitulo={`${id}-partes`}>
+          <SeccionPartesCancion {...partesCancion} />
         </Seccion>
       )}
 

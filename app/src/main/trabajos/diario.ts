@@ -65,9 +65,14 @@ export class DiarioPendientes implements PuertoDiario {
     return h
   }
 
-  /** Vuelve a anotar una entrada heredada (con sus `interrupciones` ya sumadas) antes de relanzarla. */
-  restaurar(e: EntradaPendiente): void {
-    this.actuales.set(clave(e.cancionId, e.tipo), { ...e, enCurso: false })
+  /**
+   * Vuelve a anotar lo heredado (con sus `interrupciones` ya sumadas) antes de relanzarlo. Todo en una sola
+   * escritura: de una en una, un cierre brusco justo después de abrir perdía las que faltaban (ADR 0051).
+   */
+  restaurar(entradas: readonly EntradaPendiente[]): void {
+    for (const e of entradas) {
+      this.actuales.set(clave(e.cancionId, e.tipo), { ...e, enCurso: false })
+    }
     this.escribir()
   }
 
@@ -90,6 +95,15 @@ export class DiarioPendientes implements PuertoDiario {
     const e = this.actuales.get(clave(cancionId, tipo))
     if (e && !e.enCurso) {
       e.enCurso = true
+      this.escribir()
+    }
+  }
+
+  /** Sigue pendiente, pero ya no se trabaja en ella. */
+  enEspera(cancionId: string, tipo: TipoPendiente): void {
+    const e = this.actuales.get(clave(cancionId, tipo))
+    if (e?.enCurso) {
+      e.enCurso = false
       this.escribir()
     }
   }

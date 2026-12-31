@@ -835,6 +835,7 @@ export class ServicioBiblioteca {
       if (cambio.preparacion) c.preparacion = structuredClone(cambio.preparacion)
       else delete c.preparacion
     }
+    if (cambio.calidad) c.calidad = structuredClone(cambio.calidad)
     if (cambio.pasos) {
       for (const n of NOMBRES_PASO) {
         const p = cambio.pasos[n]

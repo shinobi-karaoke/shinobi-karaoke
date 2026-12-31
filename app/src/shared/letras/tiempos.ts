@@ -258,7 +258,9 @@ export function aPeticionTiempos(cancionId: string, letra: Letra): GuardarTiempo
         revisada,
         alineacion,
         parte,
-        espera
+        espera,
+        palabras_coro,
+        seccion
       }) => ({
         id,
         inicio_ms,
@@ -272,7 +274,9 @@ export function aPeticionTiempos(cancionId: string, letra: Letra): GuardarTiempo
         ...(inicio_ms !== null && origen_inicio ? { origen_inicio } : {}),
         ...(revisada ? { revisada } : {}),
         ...(tipo === 'linea' && parte ? { parte } : {}),
-        ...(tipo === 'linea' && espera ? { espera } : {})
+        ...(tipo === 'linea' && espera ? { espera } : {}),
+        ...(tipo === 'linea' && palabras_coro ? { palabras_coro } : {}),
+        ...(tipo === 'linea' && seccion ? { seccion } : {})
       })
     )
   }

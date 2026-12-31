@@ -168,6 +168,19 @@ export function ComoSePrepara({ tipo, valor, alCambiar, funciones }: Props) {
               <span>{PREPARA.sincronizar}</span>
             </label>
           )}
+          {puede.sincronizar && valor.sincronizar && (
+            <label className={estilos.casillaTrato}>
+              <input
+                type="checkbox"
+                checked={valor.coros === true}
+                onChange={(e) => cambiar({ coros: e.target.checked ? true : undefined })}
+              />
+              <span>
+                {PREPARA.coros}
+                {valor.coros && <span className={estilos.ayuda}>{PREPARA.corosAyuda}</span>}
+              </span>
+            </label>
+          )}
           <PedirFuncion id="sincronizar" estado={funciones}>
             {PREPARA.pideSincronizar}
           </PedirFuncion>

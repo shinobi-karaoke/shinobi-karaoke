@@ -17,6 +17,7 @@ import {
 import { estiloPredeterminado, fondoVisible } from '@shared/estilo'
 import { urlDePortada } from '../portada/imagen'
 import { POR } from '../portada/textos'
+import { TPOR } from '../portada/textosTema'
 import { artistaConInvitados } from '@shared/datosExtra'
 import type { ResumenCancionIpc } from '@shared/ipc'
 import { useExportaciones } from '../../exportacion/contexto'
@@ -42,6 +43,7 @@ import { LineaPaso } from './LineaPaso'
 import { BIB_FINES } from './textosAjustarFines'
 import { puedeAjustarFines } from './useAjustarFines'
 import { BIB_PREP } from './textosPreparacion'
+import { NOTA } from '../editor/textosLetraCompleta'
 import { SEL } from './textosSeleccion'
 import {
   continuaHaciaEdicion,
@@ -63,6 +65,7 @@ export interface AccionesTarjeta {
   editar(id: string): void
   editarDatos(id: string): void
   cambiarPortada(id: string): void
+  crearTemaPortada?(id: string): void
   volverABorrador(id: string): void
   descargarDirecta(id: string): void
   /** Relanza el paso con error o interrumpido sin salir de la Biblioteca (0070). */
@@ -111,6 +114,8 @@ const ETIQUETA_ACCION = {
   anadirLetra: BIB_PREP.accion.anadirLetra,
   reintentarBusqueda: BIB_PREP.accion.reintentar
 } as const
+
+const ICONO_NOTA = { buena: Check, repasar: Flag, revisar: TriangleAlert } as const
 
 interface TarjetaProps {
   resumen: ResumenCancionIpc
@@ -390,6 +395,13 @@ export function TarjetaCancion({
       etiqueta: POR.menu,
       alSeleccionar: () => acciones.cambiarPortada(id)
     })
+    if (acciones.crearTemaPortada) {
+      items.push({
+        id: 'temaPortada',
+        etiqueta: TPOR.menu,
+        alSeleccionar: () => acciones.crearTemaPortada?.(id)
+      })
+    }
   }
   if (acciones.anadirALista && !resumen.danada) {
     items.push({
@@ -511,7 +523,7 @@ export function TarjetaCancion({
       data-tarjeta={id}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={activa ? 0 : -1}
-      aria-label={`${textoAriaTarjeta(resumen, d)}${lineaExportacion ? ` ${lineaExportacion.texto}.` : ''}${lineaCola ? ` ${lineaCola.replace(/^▶ /, '')}.` : ''}${seleccion?.marcada ? ' Seleccionada.' : ''}`}
+      aria-label={`${textoAriaTarjeta(resumen, d)}${lineaExportacion ? ` ${lineaExportacion.texto}.` : ''}${lineaCola ? ` ${lineaCola.replace(/^▶ /, '')}.` : ''}${resumen.calidad && !resumen.danada ? ` ${NOTA.tarjeta(resumen.calidad.nota, resumen.calidad.revisarMs)}.` : ''}${seleccion?.marcada ? ' Seleccionada.' : ''}`}
       data-seleccionada={seleccion?.marcada || undefined}
       onFocus={(e) => {
         if (e.target === e.currentTarget) alEnfocar(id)
@@ -639,6 +651,15 @@ export function TarjetaCancion({
                 ? BIB_PREP.revision.linea(resumen.revision.dudosas)
                 : BIB_PREP.revision.sinDudas}
             </span>
+          </p>
+        )}
+        {resumen.calidad && !resumen.danada && (
+          <p
+            className={`t-pequeno ${estilos.lineaRevision}`}
+            data-linea-nota={resumen.calidad.nota}
+          >
+            <Icono icono={ICONO_NOTA[resumen.calidad.nota]} tamano={14} />
+            <span>{NOTA.tarjeta(resumen.calidad.nota, resumen.calidad.revisarMs)}</span>
           </p>
         )}
         {lineaExportacion && <LineaPaso linea={lineaExportacion} />}

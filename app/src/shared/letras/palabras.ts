@@ -9,6 +9,7 @@ import {
   type ElementoLetra,
   type Letra
 } from '../letra'
+import { conTexto } from '../apoyo'
 import { limitesInicio } from './tiempos'
 
 // Operaciones puras del editor preciso de línea (ADR 0021 §9; spec 06, fase 9).
@@ -575,8 +576,7 @@ export function aplicarEdicionPrecisa(
 
   const fijarFin = conPalabras || original.fin_ms !== null || repartido.fin_ms !== finOriginal
   const nueva: ElementoLetra = {
-    ...propia,
-    texto: repartido.texto,
+    ...conTexto(propia, repartido.texto),
     inicio_ms: repartido.inicio_ms,
     fin_ms: fijarFin ? repartido.fin_ms : null,
     palabras: conPalabras

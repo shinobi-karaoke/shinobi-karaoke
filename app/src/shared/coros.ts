@@ -1,4 +1,11 @@
-import { finEfectivo, type Letra } from './letra'
+import { aTramos, palabrasDeCoro } from './apoyo'
+import {
+  finEfectivo,
+  palabrasVisibles,
+  tokenizarLinea,
+  type ElementoLetra,
+  type Letra
+} from './letra'
 import { parteDe } from './reparto'
 
 /*
@@ -26,8 +33,29 @@ export interface TramoCoro {
 export type PuntoEnvolvente = [number, number]
 
 /**
+ * Cuándo suena cada tramo de palabras de coro de una línea, en tiempo de letra. Con tiempos por palabra, los
+ * suyos; sin ellos, lo que le toca por su largo, igual que avanza el barrido de la línea.
+ */
+export function tiemposDeApoyo(
+  linea: ElementoLetra,
+  finMs: number
+): { desdeMs: number; hastaMs: number }[] {
+  if (linea.inicio_ms === null) return []
+  const inicio = linea.inicio_ms
+  const visibles = palabrasVisibles(linea, finMs)
+  const tokens = tokenizarLinea(linea.texto)
+  const largo = Math.max(1, tokens.join(' ').length)
+  const en = (k: number): number =>
+    inicio + Math.round(((finMs - inicio) * tokens.slice(0, k).join(' ').length) / largo)
+  return aTramos(palabrasDeCoro(linea)).map(([a, b]) => ({
+    desdeMs: visibles ? visibles[a]!.inicio_ms : en(a),
+    hastaMs: visibles ? visibles[b - 1]!.fin_ms : en(b)
+  }))
+}
+
+/**
  * Tramos de audio en los que suena la voz por ser coro: de `inicio − 150 ms` a `finEfectivo + 300 ms` de
- * cada línea `coro` con inicio; los separados por menos de 1 s se unen y todo se recorta a
+ * cada línea `coro` con inicio, o de sus palabras de coro (ADR 0049); los separados por menos de 1 s se unen y todo se recorta a
  * `[0, duracionMs]`. Las líneas sin inicio no cuentan.
  */
 export function tramosCoro(
@@ -36,13 +64,18 @@ export function tramosCoro(
 ): TramoCoro[] {
   const sueltos: TramoCoro[] = []
   for (const l of letra.lineas) {
-    if (l.tipo !== 'linea' || l.inicio_ms === null || parteDe(l, letra) !== 'coro') continue
+    if (l.tipo !== 'linea' || l.inicio_ms === null) continue
+    const entera = parteDe(l, letra) === 'coro'
+    if (!entera && !l.palabras_coro) continue
     const fin = finEfectivo(letra, l.id, duracionMs)
     if (fin === null) continue
-    sueltos.push({
-      desdeMs: Math.max(0, l.inicio_ms + letra.offset_ms - CORO_ANTES_MS),
-      hastaMs: Math.min(duracionMs, fin + letra.offset_ms + CORO_DESPUES_MS)
-    })
+    const suenan = entera ? [{ desdeMs: l.inicio_ms, hastaMs: fin }] : tiemposDeApoyo(l, fin)
+    for (const t of suenan) {
+      sueltos.push({
+        desdeMs: Math.max(0, t.desdeMs + letra.offset_ms - CORO_ANTES_MS),
+        hastaMs: Math.min(duracionMs, t.hastaMs + letra.offset_ms + CORO_DESPUES_MS)
+      })
+    }
   }
   sueltos.sort((a, b) => a.desdeMs - b.desdeMs)
   const unidos: TramoCoro[] = []

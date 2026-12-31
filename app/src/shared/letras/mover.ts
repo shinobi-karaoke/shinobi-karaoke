@@ -29,9 +29,11 @@ function enElSitioDe(
   delete nueva.revisada
   delete nueva.alineacion
   delete nueva.espera
+  delete nueva.seccion
   if (sitio.origen_fin) nueva.origen_fin = sitio.origen_fin
   if (sitio.origen_inicio) nueva.origen_inicio = sitio.origen_inicio
   if (sitio.espera) nueva.espera = sitio.espera
+  if (sitio.seccion) nueva.seccion = sitio.seccion
 
   // Las palabras siguen a su texto, repartidas en el tramo nuevo con la misma proporción.
   const propias = linea.origen_palabras === 'manual' || linea.origen_palabras === 'auto'
@@ -50,6 +52,13 @@ function enElSitioDe(
   return validarPalabrasManuales({ texto: linea.texto, inicio_ms: c, palabras }, d).length > 0
     ? nueva
     : { ...nueva, palabras, origen_palabras: linea.origen_palabras }
+}
+
+function conSeccion(linea: ElementoLetra, seccion: ElementoLetra['seccion']): ElementoLetra {
+  if (linea.seccion === seccion) return linea
+  const copia = { ...linea }
+  delete copia.seccion
+  return seccion ? { ...copia, seccion } : copia
 }
 
 /**
@@ -76,7 +85,8 @@ export function moverLinea(
     return validarInvariantesLetra(lineas, letra).length <= problemas ? { ...letra, lineas } : null
   }
   if (linea.inicio_ms === null || vecina.inicio_ms === null) {
-    const directa = probar(vecina, linea)
+    // La parte de la canción empieza en el sitio, no en el texto.
+    const directa = probar(conSeccion(vecina, linea.seccion), conSeccion(linea, vecina.seccion))
     if (directa) return { letra: directa, vecina: vecina.id, intercambio: false }
   }
   const cruzada = probar(

@@ -1,9 +1,11 @@
 import {
-  lineaAlineadaSchema,
+  resultadoSincronizarSchema,
   resultadoTranscribirSchema,
-  type LineaAlineada,
+  type ResultadoSincronizar,
   type ResultadoTranscribir
 } from './sincronia'
+import { calidadResumenSchema, calidadSchema, type Calidad } from './calidad'
+import { propuestaVozSchema, type PropuestaVoz } from './letra'
 import { FUNCIONES, type FuncionId } from './funciones'
 import { historialSchema, type EntradaHistorial } from './historial'
 import { listasSchema, operacionListaSchema, type Lista, type OperacionLista } from './listas'
@@ -21,11 +23,12 @@ import {
   PASOS_PREPARACION,
   RESULTADOS_BUSQUEDA,
   USOS_VIDEO,
+  METODOS_ELECCION,
   MOTIVOS_NO_ELIGE
 } from './cancion'
 import { CODIGOS_ERROR } from './errores'
 import { compilacionSchema } from './compilacion'
-import { portadaNuevaSchema, portadaSchema, type PortadaNueva } from './portada'
+import { jpegSchema, portadaNuevaSchema, portadaSchema, type PortadaNueva } from './portada'
 import { camposExtraEditables, datosExtraSchema } from './datosExtra'
 import {
   VIDEOS_SALA,
@@ -542,6 +545,10 @@ export const resumenPreparacionSchema = z.object({
   eleccionAutomatica: z.boolean(),
   /** La app la eligió sin poder comprobarla con tu audio (0.2.3, tarea 0393). */
   eleccionSinComprobar: z.boolean(),
+  /** La app la eligió por lo que se oye (ADR 0051); ausente = por sus tiempos. */
+  eleccionMetodo: z.enum(METODOS_ELECCION).optional(),
+  /** La letra elegida es la del `.lrc` que estaba junto al audio (ADR 0051). */
+  eleccionLocal: z.boolean().optional(),
   /** Se corrigió el desfase al elegirla (`bib.prep.origen.autoCorregida`). */
   desfaseCorregido: z.boolean()
 })
@@ -609,7 +616,9 @@ export const resumenCancionSchema = z.object({
    * Líneas por revisar calculadas por main en memoria para toda «Lista para revisar», con o sin registro de
    * preparación; `null` = aún sin calcular y sin dato guardado.
    */
-  revision: revisionResumenSchema.nullable().optional()
+  revision: revisionResumenSchema.nullable().optional(),
+  /** Nota de calidad si vale para la letra de ahora (ADR 0049). */
+  calidad: calidadResumenSchema.optional()
 })
 export type ResumenCancionIpc = z.infer<typeof resumenCancionSchema>
 
@@ -893,7 +902,9 @@ export const importacionLeidaSchema = z.object({
   /** Más de 10 min: la UI muestra el aviso (no es un error). */
   larga: z.boolean(),
   /** El archivo tiene imagen: se puede guardar su video (ADR 0037). */
-  conVideo: z.boolean().optional()
+  conVideo: z.boolean().optional(),
+  /** Nombre del `.lrc` que estaba junto al audio (ADR 0051). */
+  letraLocal: z.string().nullable().optional()
 })
 export type ImportacionLeidaIpc = z.infer<typeof importacionLeidaSchema>
 
@@ -1834,11 +1845,27 @@ export const sincronizarSchema = z.strictObject({
         id: z.string().min(1).max(200),
         texto: z.string().max(1000),
         /** Inicio puesto a mano, en tiempo de audio. */
-        desde_ms: z.number().int().nonnegative().optional()
+        desde_ms: z.number().int().nonnegative().optional(),
+        /** Palabras de coro, por posición (ADR 0049). */
+        coro: z.array(z.number().int().nonnegative()).max(500).optional()
       })
     )
     .min(1)
     .max(2000)
+})
+/** Escribir solo los tramos cantados que la letra no trae (ADR 0049), en tiempo de audio. */
+export const completarSchema = z.strictObject({
+  cancionId: idCancionSchema,
+  tramos: z
+    .array(
+      z.strictObject({
+        desde_ms: z.number().int().nonnegative(),
+        hasta_ms: z.number().int().positive()
+      })
+    )
+    .min(1)
+    .max(500)
+    .refine((v) => v.every((t) => t.hasta_ms > t.desde_ms), 'Tramo no válido')
 })
 export interface ProgresoVozIpc {
   cancionId: string
@@ -2256,12 +2283,20 @@ export const CONTRATO = {
   [CANALES.sala.expulsar]: { args: z.tuple([z.uuid()]), res: z.void() },
   [CANALES.fondos.elegir]: { args: vacio, res: medioElegidoSchema.nullable() },
   [CANALES.fondos.cancelar]: { args: vacio, res: z.void() },
+  [CANALES.fondos.guardarImagen]: { args: z.tuple([jpegSchema]), res: medioElegidoSchema },
   // Responden al terminar; el avance llega por `voz:progreso`. No escriben en la canción.
   [CANALES.voz.sincronizar]: {
     args: z.tuple([sincronizarSchema]),
-    res: z.array(lineaAlineadaSchema)
+    res: resultadoSincronizarSchema
   },
   [CANALES.voz.transcribir]: { args: unId, res: resultadoTranscribirSchema },
+  // Por tramo, lo que se oye y encaja con la voz.
+  [CANALES.voz.completar]: {
+    args: z.tuple([completarSchema]),
+    res: z.array(z.array(propuestaVozSchema))
+  },
+  // Escucha la letra guardada y guarda su nota; `null` si no hay nada que juzgar.
+  [CANALES.voz.valorar]: { args: unId, res: calidadSchema.nullable() },
   [CANALES.voz.cancelar]: { args: unId, res: z.void() }
 } as const
 
@@ -2510,13 +2545,17 @@ export interface ApiShinobi {
     /** Diálogo del sistema y conversión; `null` si se cancela cualquiera de los dos. */
     elegir(): Promise<MedioElegidoIpc | null>
     cancelar(): Promise<void>
+    /** Guarda un JPEG que compuso la interfaz (tema con la portada, ADR 0051). */
+    guardarImagen(jpeg: Uint8Array): Promise<MedioElegidoIpc>
     alProgreso(cb: (valor: number | null) => void): () => void
   }
   /** Sincronía con la voz (ADR 0028; canales confirmados en la pregunta 0166). */
   /** Escuchar la voz separada (ADR 0047). */
   voz: {
-    sincronizar(peticion: z.infer<typeof sincronizarSchema>): Promise<LineaAlineada[]>
+    sincronizar(peticion: z.infer<typeof sincronizarSchema>): Promise<ResultadoSincronizar>
     transcribir(cancionId: string): Promise<ResultadoTranscribir>
+    completar(peticion: z.infer<typeof completarSchema>): Promise<PropuestaVoz[][]>
+    valorar(cancionId: string): Promise<Calidad | null>
     cancelar(cancionId: string): Promise<void>
     alProgreso(cb: (progreso: ProgresoVozIpc) => void): () => void
   }

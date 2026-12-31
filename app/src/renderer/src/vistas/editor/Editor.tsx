@@ -67,7 +67,7 @@ import {
   cantantesDe,
   lineasEntreParentesis,
   parteDe,
-  recuentoPorParte,
+  tieneCoros,
   tieneReparto,
   vozEnCoros as nivelVozEnCoros,
   type Parte
@@ -155,6 +155,12 @@ import { useGuardadoEditor, type SecuenciaResumen } from './useGuardadoEditor'
 import { useTemaEditor } from './useTemaEditor'
 import { usePreferenciasPaneles } from './usePreferenciasPaneles'
 import { useSincronizarAlRitmo } from './useSincronizarAlRitmo'
+import { apoyosSugeridos, palabrasDeCoro, tienePalabrasDeCoro } from '@shared/apoyo'
+import { partesDeCancion, sugerirPartes } from '@shared/partesCancion'
+import type { Seccion } from '@shared/secciones'
+import { DialogoPalabrasCoro } from './DialogoPalabrasCoro'
+import { APOYO, NOTA, SECCION } from './textosLetraCompleta'
+import { useLetraCompleta } from './voz/useLetraCompleta'
 import { esperarSalvamento, hayFalloDeInterfaz } from '../../soporte/salvamento'
 import estilos from './editor.module.css'
 
@@ -383,7 +389,12 @@ function EditorActivo({
     origen: HTMLElement | null
   } | null>(null)
   // Editor preciso de línea (fase 9): línea abierta, su borrador vivo y quién lo abrió.
-  const [precisoId, setPrecisoId] = useState<string | null>(null)
+  const [precisoAbierto, setPrecisoId] = useState<string | null>(null)
+  // Deshacer puede quitar la línea abierta (ADR 0049): el editor preciso se cierra con ella.
+  const precisoId =
+    precisoAbierto !== null && edicion.actual.letra.lineas.some((l) => l.id === precisoAbierto)
+      ? precisoAbierto
+      : null
   const [borradorPreciso, setBorradorPreciso] = useState<BorradorLinea | null>(null)
   const [areasPreciso, setAreasPreciso] = useState<{ limites: Area; referencia: Area | null }>({
     limites: { left: 0, top: 0, width: 0, height: 0 },
@@ -1045,6 +1056,23 @@ function EditorActivo({
     if (ultima.actual.letra !== letra) cambiarLetra(letra)
     if (ultima.actual.apariencia !== apariencia) cambiarApariencia(aSeleccionIpc(apariencia))
   }, [edicion.actual, edicion.version, letra, apariencia, cambiarLetra, cambiarApariencia])
+
+  // Voz sin letra y nota de calidad (ADR 0049).
+  const completa = useLetraCompleta({
+    cancionId: id,
+    letra,
+    duracionMs,
+    calidadInicial: cancion.calidad ?? null,
+    despachar,
+    anunciar,
+    vaciar
+  })
+  const partesCancion = useMemo(() => partesDeCancion(letra, duracionMs), [letra, duracionMs])
+  const rotulosSeccion = useMemo(
+    () => new Map(partesCancion.map((p) => [p.id, SECCION.parte(p)])),
+    [partesCancion]
+  )
+  const [lineaPalabrasCoro, setLineaPalabrasCoro] = useState<string | null>(null)
 
   const probarInactivo = edicion.sync.activo || Boolean(audio?.error)
   const exportarVideo = useExportarDesdeEditor({
@@ -1724,13 +1752,75 @@ function EditorActivo({
   }
   function marcarSugeridasComoCoro() {
     if (!repartoEditable) return
-    const n = lineasEntreParentesis(letra).length
+    const n = lineasEntreParentesis(letra).length + apoyosSugeridos(letra.lineas).size
     if (n === 0) return
     despachar({ tipo: 'marcar_como_coro', ahora: performance.now() })
     anunciar(P.anuncio(n, P.coro))
   }
+  // --- Letra completa: palabras de coro, partes y escuchar tramos (docs/ux/06, 2026-12-31) ---
+  const abrirPalabrasCoro =
+    repartoEditable && lineaPrincipal
+      ? () => {
+          cerrarAplicandoPreciso()
+          setLineaPalabrasCoro(lineaPrincipal.id)
+        }
+      : undefined
+  const lineaDeCoro = letra.lineas.find((l) => l.id === lineaPalabrasCoro && l.tipo === 'linea')
+  function aplicarPalabrasCoro(idLinea: string, indices: number[]) {
+    setLineaPalabrasCoro(null)
+    const accion = {
+      tipo: 'palabras_coro',
+      id: idLinea,
+      indices,
+      ahora: performance.now()
+    } as const
+    const siguiente = reducirEditor(edicion, accion)
+    if (siguiente.version === edicion.version) return
+    despachar(accion)
+    const linea = siguiente.actual.letra.lineas.find((l) => l.id === idLinea)
+    anunciar(APOYO.anuncio(linea?.parte === 'coro' ? indices.length : palabrasDeCoro(linea!).size))
+  }
+  const fijarSeccion = repartoEditable
+    ? (idLinea: string, seccion: Seccion | null) =>
+        despachar({ tipo: 'seccion', id: idLinea, seccion, ahora: performance.now() })
+    : undefined
+  function sugerirSecciones() {
+    const secciones = sugerirPartes(letra)
+    if (secciones.size === 0) {
+      anunciarYMostrar(SECCION.sinRepetir)
+      return
+    }
+    despachar({ tipo: 'secciones', secciones, ahora: performance.now() })
+    const mensaje = SECCION.hecho(secciones.size)
+    mostrarToast({
+      tipo: 'exito',
+      mensaje,
+      accion: { etiqueta: 'Deshacer', alAccionar: () => despachar({ tipo: 'deshacer' }) }
+    })
+    anunciar(mensaje)
+  }
+  /** Salta a una parte de la canción: selecciona su primera línea y lleva ahí el cabezal. */
+  function irASeccion(idLinea: string) {
+    if (edicion.sync.activo) return
+    seleccionar(idLinea)
+    const inicio = letra.lineas.find((l) => l.id === idLinea)?.inicio_ms
+    if (inicio != null) buscar(Math.max(0, inicio + letra.offset_ms))
+    setRevisionSeleccion((n) => n + 1)
+  }
+  /** Suena un tramo de audio, medio segundo antes y después, y se pausa. */
+  function escucharTramoAudio(desdeMs: number, hastaMs: number) {
+    if (!motor || edicion.sync.activo) return
+    desarmarBucle(false)
+    cancelarMarcador()
+    escucha?.cancelar()
+    void motor.reproducir({
+      desdeMs: Math.max(0, desdeMs - MARGEN_ESCUCHA_LINEA_MS),
+      hastaMs: Math.min(duracionMs, hastaMs + MARGEN_ESCUCHA_LINEA_MS)
+    })
+  }
+
   // --- Voz en los coros (0365) ---
-  const hayCoros = recuentoPorParte(letra).coro > 0
+  const hayCoros = tieneCoros(letra)
   const [escuchandoCoro, setEscuchandoCoro] = useState(false)
   const coroEnCurso = useRef<{ previaMs: number; arrancado: boolean } | null>(null)
   /** Termina «Escuchar un coro»: pausa y devuelve el cabezal a donde estaba. */
@@ -1769,7 +1859,10 @@ function EditorActivo({
     if (!motor || edicion.sync.activo) return
     if (terminarCoro(true)) return
     const delCoro = letra.lineas.filter(
-      (l) => l.tipo === 'linea' && l.inicio_ms !== null && parteDe(l, letra) === 'coro'
+      (l) =>
+        l.tipo === 'linea' &&
+        l.inicio_ms !== null &&
+        (parteDe(l, letra) === 'coro' || tienePalabrasDeCoro(l))
     )
     const previaMs = obtenerTiempoAudio()
     const siguiente = delCoro.find((l) => l.inicio_ms! + letra.offset_ms >= previaMs) ?? delCoro[0]
@@ -2298,6 +2391,9 @@ function EditorActivo({
                 escucharLinea={escucharTramoLinea}
                 borrarTiempos={borrar}
                 moverLinea={repartoEditable ? moverLineaPrincipal : undefined}
+                abrirPalabrasCoro={abrirPalabrasCoro}
+                secciones={rotulosSeccion}
+                fijarSeccion={fijarSeccion}
                 seleccionadas={edicion.seleccionadas}
                 estilo={estilo}
                 seleccionarVarias={repartoEditable ? seleccionarVarias : undefined}
@@ -2495,13 +2591,52 @@ function EditorActivo({
                                       ? VZ.sinVoz
                                       : edicion.sync.activo
                                         ? SILENCIOS.falta.ritmo
-                                        : null,
+                                        : completa.ocupado
+                                          ? NOTA.ocupado
+                                          : null,
                                 progreso: sincronizarVoz.progreso,
                                 pedir: () => {
                                   cerrarAplicandoPreciso()
                                   void sincronizarVoz.pedir()
                                 },
                                 cancelar: sincronizarVoz.cancelar
+                              },
+                              completar: {
+                                huecos: completa.huecos,
+                                progreso: completa.completar.progreso,
+                                motivo:
+                                  sincronizarVoz.progreso || completa.nota.progreso
+                                    ? NOTA.ocupado
+                                    : null,
+                                editable: repartoEditable,
+                                escribir: () => {
+                                  cerrarAplicandoPreciso()
+                                  void completa.completar.escribir()
+                                },
+                                cancelar: completa.completar.cancelar,
+                                escuchar: escucharTramoAudio,
+                                aceptar: completa.aceptar,
+                                descartar: completa.descartar
+                              },
+                              nota: {
+                                vigente: completa.nota.vigente,
+                                caducada: completa.nota.caducada,
+                                tramos: completa.nota.tramos,
+                                palabras: completa.nota.palabras,
+                                progreso: completa.nota.progreso,
+                                motivo: !vozSeparada
+                                  ? VZ.sinVoz
+                                  : cuentas.sincronizadas === 0
+                                    ? E.sinSync
+                                    : sincronizarVoz.progreso || completa.completar.progreso
+                                      ? NOTA.ocupado
+                                      : null,
+                                calcular: () => {
+                                  cerrarAplicandoPreciso()
+                                  void completa.nota.calcular()
+                                },
+                                cancelar: completa.nota.cancelar,
+                                escuchar: escucharTramoAudio
                               }
                             })}
                         silencios={{
@@ -2547,6 +2682,13 @@ function EditorActivo({
                                 sinVoz={!vozSeparada}
                               />
                             ) : undefined
+                        }}
+                        partesCancion={{
+                          partes: partesCancion,
+                          offsetMs: letra.offset_ms,
+                          editable: repartoEditable,
+                          sugerir: sugerirSecciones,
+                          ir: irASeccion
                         }}
                         cambiarModalidad={cambiarModalidadDesdeFunciones}
                         volverABorrador={() => setDialogoBorrador(true)}
@@ -2606,6 +2748,8 @@ function EditorActivo({
                           if (edicion.seleccion) escuchar(edicion.seleccion)
                         }}
                         borrar={borrar}
+                        abrirPalabrasCoro={abrirPalabrasCoro}
+                        fijarSeccion={fijarSeccion}
                         fijarEspera={(lineaId, espera) =>
                           despachar({
                             tipo: 'espera_hueco',
@@ -2808,6 +2952,13 @@ function EditorActivo({
                   resaltadasDesfase={comprobar.resaltadas}
                   dudosas={marcasRevision}
                   zoomRevision={zoomRevision}
+                  huecos={sinVoz ? undefined : completa.huecos}
+                  secciones={partesCancion.flatMap((p) =>
+                    p.inicioMs === null
+                      ? []
+                      : [{ id: p.id, nombre: SECCION.parte(p), ms: p.inicioMs + letra.offset_ms }]
+                  )}
+                  irASeccion={irASeccion}
                   onda={(vista) => (
                     <PistaOndaVoz
                       cancionId={id}
@@ -2965,6 +3116,14 @@ function EditorActivo({
           alFijarInicioAqui={() => fijar('inicio')}
           alCambiarBorrador={setBorradorPreciso}
           anunciar={anunciar}
+        />
+      )}
+      {lineaDeCoro && (
+        <DialogoPalabrasCoro
+          letra={letra}
+          linea={lineaDeCoro}
+          aplicar={(indices) => aplicarPalabrasCoro(lineaDeCoro.id, indices)}
+          cerrar={() => setLineaPalabrasCoro(null)}
         />
       )}
       <DialogoAtajos abierto={dialogoAtajos} cerrar={() => setDialogoAtajos(false)} />

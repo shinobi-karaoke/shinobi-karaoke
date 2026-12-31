@@ -1,5 +1,6 @@
 import type { Preparacion } from '@shared/cancion'
 import type { Letra } from '@shared/letra'
+import { textoComoSeEligio } from '../../letra/preparacion'
 
 /** Lo que el bloque «Preparación automática» lista (solo lo que sigue en pie). */
 export interface BloquePreparacion {
@@ -14,6 +15,8 @@ export interface BloquePreparacion {
   soloFines: boolean
   /** La app la eligió sin poder comprobarla con la voz (`edi.prep.letra`, variante sin comprobar). */
   sinComprobar?: boolean
+  /** Elegida por lo que se oye o sacada del `.lrc` junto al audio (ADR 0051): su texto. */
+  comoSeEligio?: string | null
 }
 
 const formato = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -30,7 +33,8 @@ export function fechaCorta(iso: string): string {
  */
 export function bloquePreparacion(
   registro: Preparacion | null | undefined,
-  letra: Pick<Letra, 'lrclib_id' | 'desfase_corregido_ms' | 'lineas'>
+  letra: Partial<Pick<Letra, 'origen'>> &
+    Pick<Letra, 'lrclib_id' | 'desfase_corregido_ms' | 'lineas'>
 ): BloquePreparacion | null {
   const fines = letra.lineas.filter(
     (l) => l.tipo === 'linea' && l.origen_fin === 'preparacion'
@@ -41,8 +45,9 @@ export function bloquePreparacion(
     return fines > 0 ? { fecha: '', letra: null, desfaseMs: null, fines, soloFines: true } : null
   }
   const eleccion = registro.eleccion
+  const local = eleccion?.lrclib_id === null && letra.origen === 'archivo'
   const letraPuesta =
-    eleccion && letra.lrclib_id !== null && letra.lrclib_id === eleccion.lrclib_id
+    eleccion && (local || (letra.lrclib_id !== null && letra.lrclib_id === eleccion.lrclib_id))
       ? eleccion.por === 'app'
         ? 'app'
         : 'usuario'
@@ -55,6 +60,14 @@ export function bloquePreparacion(
     desfaseMs,
     fines,
     soloFines: !registro.busqueda && !registro.eleccion,
-    sinComprobar: letraPuesta === 'app' && eleccion?.sin_comprobar === true
+    sinComprobar: letraPuesta === 'app' && eleccion?.sin_comprobar === true,
+    ...(letraPuesta === 'app' && (local || eleccion?.metodo)
+      ? {
+          comoSeEligio: textoComoSeEligio(
+            { metodo: eleccion?.metodo, local, sinComprobar: eleccion?.sin_comprobar },
+            true
+          )
+        }
+      : {})
   }
 }

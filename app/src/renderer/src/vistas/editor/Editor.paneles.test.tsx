@@ -106,7 +106,8 @@ it('minimizar la lista con su botón deja el riel, anuncia una vez, pasa el foco
   await esperarEditor()
   fireEvent.click(boton('Minimizar lista de líneas'))
   expect(screen.getByRole('region', { name: 'Lista de líneas, minimizada' })).toBeInTheDocument()
-  expect(screen.queryByRole('option')).toBeNull()
+  // Los desplegables del panel también tienen opciones: aquí cuentan las filas.
+  expect(document.querySelector('[role="option"]')).toBeNull()
   expect(boton('Expandir lista de líneas')).toHaveFocus()
   expect(boton('Expandir lista de líneas')).toHaveAttribute('aria-expanded', 'false')
   expect(anuncios()).toBe('Lista de líneas minimizada')

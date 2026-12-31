@@ -470,10 +470,22 @@
 .item:focus-visible {
   background: var(--fondo-3-hover);
 }
+/* Ventana baja: los menús largos (el ⋯ de una canción lista) caben enteros. */
+@media (max-height: 700px) {
+  .item {
+    height: 1.75rem;
+  }
+}
 .itemConDescripcion {
   height: auto;
   min-height: var(--objetivo-minimo);
   padding-block: var(--e-2);
+}
+@media (max-height: 700px) {
+  .itemConDescripcion {
+    height: auto;
+    padding-block: var(--e-1);
+  }
 }
 .itemMarca {
   margin-left: auto;

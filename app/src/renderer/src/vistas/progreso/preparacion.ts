@@ -45,7 +45,7 @@ export function filasPreparacion(p: Preparacion | null | undefined, ctx: Context
     letra.icono = busqueda.resultado === 'pendiente' ? 'interrumpido' : 'completado'
     letra.dato =
       busqueda.resultado === 'elegida' || busqueda.resultado === 'elige'
-        ? PREP.res.candidatas(busqueda.candidatas)
+        ? PREP.res.candidatas(busqueda.candidatas, p.eleccion?.lrclib_id === null)
         : busqueda.resultado === 'sin_letra'
           ? PREP.res.noEncontrada
           : busqueda.resultado === 'instrumental'

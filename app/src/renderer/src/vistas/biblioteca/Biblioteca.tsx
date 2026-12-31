@@ -36,6 +36,7 @@ import { useCatalogoTemas } from '../../temas/useCatalogoTemas'
 import { datosLrclibDe } from '../anadir/CamposDatos'
 import { DialogoConfirmar, DialogoEditarDatos, type InicialEditar } from './DialogosCancion'
 import { DialogoPortada } from '../portada/DialogoPortada'
+import { DialogoTemaPortada } from '../portada/DialogoTemaPortada'
 import { BandejaPendientes } from './BandejaPendientes'
 import { BarraSeleccion } from './BarraSeleccion'
 import { Buscador } from './Buscador'
@@ -79,6 +80,9 @@ import {
   contarBandeja,
   contarPorFiltro,
   etiquetasEnUso,
+  FILTROS_NOTA,
+  ordenarPorNota,
+  type FiltroNota,
   filtrarCanciones,
   type FiltroBiblioteca
 } from './filtrado'
@@ -207,6 +211,7 @@ export function reiniciarFiltroDeSesion(): void {
 type DialogoActivo =
   | { tipo: 'datos'; id: string; inicial: InicialEditar }
   | { tipo: 'portada'; id: string }
+  | { tipo: 'temaPortada'; id: string }
   | { tipo: 'borrador'; id: string }
   | { tipo: 'eliminar'; id: string }
   | { tipo: 'cancelar'; id: string; paso: 'fuente' | 'separacion'; trabajoId: string }
@@ -340,6 +345,12 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
   // Si la etiqueta deja de usarse, el filtro se quita solo.
   const etiqueta =
     etiquetaElegida !== null && etiquetas.includes(etiquetaElegida) ? etiquetaElegida : null
+  // Nota de calidad (docs/ux/02): filtro y orden, solo si alguna canción la tiene.
+  const hayNotas = useMemo(() => canciones.some((c) => c.calidad), [canciones])
+  const [notaElegida, setNotaElegida] = useState<FiltroNota | null>(null)
+  const [ordenNota, setOrdenNota] = useState(false)
+  const nota = hayNotas ? notaElegida : null
+  const porNota = hayNotas && ordenNota && !listaAbierta && !enHistorial
   const [movida, setMovida] = useState<{ id: string; grupoId: string; titulo: string } | null>(null)
   const [anuncio, setAnuncio] = useState('')
   const [cambioDeVista, setCambioDeVista] = useState(0)
@@ -363,23 +374,25 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
     id?: string
   } | null>(null)
 
-  const visibles = useMemo(
-    () => filtrarCanciones(enLista, filtro, busqueda, anclada, casilla, etiqueta),
-    [enLista, filtro, busqueda, anclada, casilla, etiqueta]
-  )
+  const visibles = useMemo(() => {
+    const v = filtrarCanciones(enLista, filtro, busqueda, anclada, casilla, etiqueta, nota)
+    return porNota ? ordenarPorNota(v) : v
+  }, [enLista, filtro, busqueda, anclada, casilla, etiqueta, nota, porNota])
   const { buscando, coincidencias } = useBusquedaLetra(busqueda, canciones)
   // Solo las que no están ya en la rejilla, en el orden de la biblioteca y con el mismo filtro.
   const enLetra = useMemo(() => {
     if (coincidencias.length === 0) return []
     const porId = new Map(coincidencias.map((c) => [c.id, c]))
     const arriba = new Set(visibles.map((c) => c.id))
-    return filtrarCanciones(enLista, filtro, '', null, casilla, etiqueta).flatMap((resumen) => {
-      const coincidencia = porId.get(resumen.id)
-      return coincidencia && !resumen.danada && !arriba.has(resumen.id)
-        ? [{ resumen, coincidencia }]
-        : []
-    })
-  }, [coincidencias, visibles, enLista, filtro, casilla, etiqueta])
+    return filtrarCanciones(enLista, filtro, '', null, casilla, etiqueta, nota).flatMap(
+      (resumen) => {
+        const coincidencia = porId.get(resumen.id)
+        return coincidencia && !resumen.danada && !arriba.has(resumen.id)
+          ? [{ resumen, coincidencia }]
+          : []
+      }
+    )
+  }, [coincidencias, visibles, enLista, filtro, casilla, etiqueta, nota])
   // Los grupos por fecha se calculan al mostrar la vista (no bajo el cursor ni al pasar la medianoche).
   const [ahora] = useState(() => new Date())
   const grupos = useMemo(
@@ -578,7 +591,7 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
       setAnuncio(letra > 0 ? BUS.letraAnuncio(recuento, letra) : recuento)
     }, RETRASO_ANUNCIO_MS)
     return () => clearTimeout(plazo)
-  }, [busqueda, filtro, agrupar, etiqueta])
+  }, [busqueda, filtro, agrupar, etiqueta, nota, porNota])
 
   // «Editar datos» movió la canción de grupo: se despliega el grupo, se enfoca y se anuncia.
   useEffect(() => {
@@ -909,6 +922,7 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
       reproducirEnOtraPantalla: (id) => abrirDialogoPantallas({ inicio: { cancionId: id } }),
       editarDatos: (id) => void abrirEditarDatos(id),
       cambiarPortada: (id) => setDialogo({ tipo: 'portada', id }),
+      crearTemaPortada: (id) => setDialogo({ tipo: 'temaPortada', id }),
       alternarFavorita: (id) =>
         void cambiarLista({
           tipo: favoritas.has(id) ? 'quitar' : 'agregar',
@@ -1267,7 +1281,8 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
   const idsDeTodas = new Set(canciones.map((c) => c.id))
   const pendientesCola = sesion.estado?.pendientes.length ?? 0
   const cuentas = contarPorFiltro(canciones)
-  const filtrando = filtro !== 'todas' || busqueda.trim() !== '' || etiqueta !== null
+  const filtrando =
+    filtro !== 'todas' || busqueda.trim() !== '' || etiqueta !== null || nota !== null
   const texto = busqueda.trim()
   const agrupacion = AGRUPACIONES.find((a) => a.valor === agrupar) ?? AGRUPACIONES[0]!
 
@@ -1428,6 +1443,31 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
                     }))}
                   />
                 )}
+                {hayNotas && (
+                  <MenuContextual
+                    etiqueta={BUS.notaMenu}
+                    textoBoton={BUS.nota(nota)}
+                    items={[
+                      ...[null, ...FILTROS_NOTA].map((n) => ({
+                        id: n ?? 'todas',
+                        etiqueta: n === null ? BUS.notaTodas : BUS.notas[n],
+                        marcado: n === nota,
+                        alSeleccionar: () => setNotaElegida(n)
+                      })),
+                      ...(listaAbierta || enHistorial
+                        ? []
+                        : [
+                            {
+                              id: 'orden',
+                              etiqueta: BUS.notaOrden,
+                              separadorAntes: true,
+                              marcado: ordenNota,
+                              alSeleccionar: () => setOrdenNota((o) => !o)
+                            }
+                          ])
+                    ]}
+                  />
+                )}
                 {!listaAbierta && !enHistorial && (
                   <MenuContextual
                     etiqueta={BUS.agruparMenu}
@@ -1533,7 +1573,9 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
                           : LIS.vacia
                       : etiqueta !== null && texto === ''
                         ? BUS.sinEtiqueta(etiqueta)
-                        : textoSinResultados(filtro, texto)}
+                        : nota !== null && texto === ''
+                          ? BUS.sinNota
+                          : textoSinResultados(filtro, texto)}
                 </p>
               )
             )}
@@ -1649,6 +1691,9 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
         )}
         {dialogo?.tipo === 'portada' && dialogoResumen && (
           <DialogoPortada resumen={dialogoResumen} alCerrar={() => setDialogo(null)} />
+        )}
+        {dialogo?.tipo === 'temaPortada' && dialogoResumen && (
+          <DialogoTemaPortada resumen={dialogoResumen} alCerrar={() => setDialogo(null)} />
         )}
         {dialogo?.tipo === 'borrador' && dialogoResumen && (
           <DialogoConfirmar
