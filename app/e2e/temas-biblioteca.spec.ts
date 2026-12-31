@@ -1,6 +1,7 @@
 import type { ApiShinobi } from '../src/shared/ipc'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { BIB_GRUPO, TEMA } from '../src/renderer/src/temas/textos'
+import { abrirEditor } from './fixtures/editor'
 import { LOTE, SEL } from '../src/renderer/src/vistas/biblioteca/textosSeleccion'
 import {
   botonesDentroDelDialogo,
@@ -454,6 +455,61 @@ test.describe('Biblioteca: selección múltiple y «Aplicar tema…» (B8–B11)
       await d.getByRole('button', { name: TEMA.cancelar }).click()
       await expect(d).toHaveCount(0)
       await expect(t).toBeFocused()
+    })
+  })
+})
+
+test.describe('Biblioteca: el reproductor pinta el tema vigente', () => {
+  test.describe.configure({ timeout: 90_000 })
+
+  /** Reproduce la canción, comprueba el color de la letra y sale. */
+  async function comprobarColor(v: Page, titulo: string, color: string): Promise<void> {
+    await tarjeta(v, titulo)
+      .getByRole('button', { name: `Reproducir «${titulo}»` })
+      .click()
+    // `data-pantalla-completa` solo está con la canción cargada, no en «Preparando».
+    const reproductor = v.locator('[role="dialog"][data-pantalla-completa]')
+    await expect(reproductor).toBeVisible()
+    await expect
+      .poll(() =>
+        reproductor.evaluate((e) => (e as HTMLElement).style.getPropertyValue('--k-color'))
+      )
+      .toMatch(new RegExp(`^${color}$`, 'i'))
+    await v.keyboard.press('Escape')
+    await expect(reproductor).toHaveCount(0)
+  }
+
+  test('tras editar el tema y tras aplicar otro desde el menú ⋯', async () => {
+    await conTemas('bib-reproduce-tema', async (v, datos) => {
+      const neon = leerCatalogo(datos).temas.find((t: { id: string }) => t.id === TEMA_NEON)
+      await abrirEditor(v, 'Bohemian Rhapsody')
+      await v.getByRole('radio', { name: 'Estilo' }).click()
+      await v.getByRole('button', { name: 'Editar tema' }).first().click()
+      await v.getByRole('textbox', { name: 'Color de la letra', exact: true }).fill('#00FF00')
+      await v.getByRole('button', { name: 'Guardar en el tema…' }).click()
+      await v
+        .getByRole('dialog')
+        .getByRole('button', { name: TEMA.guardar.guardarEn('Sol') })
+        .click()
+      await expect(v.getByTestId('toast').getByText(TEMA.toastGuardado('Sol'))).toBeVisible()
+      await v.getByRole('button', { name: 'Biblioteca', exact: true }).click()
+
+      // La canción lo recibe del álbum y otra que no se abrió, de su base: ninguna se reescribe.
+      expect(leerCancion(datos, idTemas(38)).estilo.letra.color).not.toMatch(/^#00FF00$/i)
+      await comprobarColor(v, 'Bohemian Rhapsody', '#00FF00')
+      await comprobarColor(v, 'Predeterminado anterior', '#00FF00')
+
+      await (await abrirMenuTarjeta(v, 'Bohemian Rhapsody', SEL.aplicarTema)).click()
+      const d = v.getByRole('dialog', { name: LOTE.tituloUna('Bohemian Rhapsody') })
+      await d.getByRole('button', { name: /^Tema:/ }).click()
+      await v.getByRole('option', { name: /^Neón/ }).click()
+      await d.getByRole('button', { name: LOTE.aplicar(1) }).click()
+      await expect.poll(() => apariencia(datos, idTemas(30)).tema_id).toBe(TEMA_NEON)
+      // Al terminar, el diálogo enseña el resultado y cambia de título.
+      await v.getByRole('dialog').getByRole('button', { name: LOTE.cerrar }).click()
+      await expect(v.getByRole('dialog')).toHaveCount(0)
+      expect(neon.estilo.letra.color).not.toMatch(/^#00FF00$/i)
+      await comprobarColor(v, 'Bohemian Rhapsody', neon.estilo.letra.color)
     })
   })
 })

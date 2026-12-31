@@ -1,16 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
-import {
-  esDirecta,
-  esInstrumental,
-  esVideoTalCual,
-  modalidadEfectiva,
-  type Cancion
-} from '@shared/cancion'
+import { esDirecta, esInstrumental, esVideoTalCual, modalidadEfectiva } from '@shared/cancion'
 import type { Config } from '@shared/config'
 import { conSubrayadoDelEquipo, estiloPredeterminado } from '@shared/estilo'
-import type { ResumenCancionIpc } from '@shared/ipc'
+import type { CancionIpc, ResumenCancionIpc } from '@shared/ipc'
 import { numerosLineasSinInicio, type Letra } from '@shared/letra'
 import { Icono } from '../../componentes/Icono'
 import { mostrarToast, retenerToasts } from '../../componentes/gestorToasts'
@@ -102,7 +96,7 @@ function CancionCargada({
   lineasSinSincronizar,
   alCerrar
 }: {
-  cancion: Cancion
+  cancion: CancionIpc
   config: Config
   lineasSinSincronizar: number
   alCerrar(): void
@@ -110,11 +104,10 @@ function CancionCargada({
   const volumen = useVolumenCompartido(config.reproductor)
   const salida = useSumideroKaraoke()
   const subrayar = config.reproductor.subrayar_cantado
+  // El resuelto con el catálogo vigente: `cancion.estilo` es solo la instantánea de respaldo (ADR 0016).
+  const vigente = cancion.resuelta.estilo
   // Estable entre renders: el estilo es dependencia del bucle de pintado.
-  const estilo = useMemo(
-    () => conSubrayadoDelEquipo(cancion.estilo, subrayar),
-    [cancion.estilo, subrayar]
-  )
+  const estilo = useMemo(() => conSubrayadoDelEquipo(vigente, subrayar), [vigente, subrayar])
   const { titulo, artista, duracion_ms } = cancion.metadatos
   return (
     <Reproductor
@@ -157,7 +150,7 @@ export function ReproductorBiblioteca({
   alCerrar(): void
 }) {
   const resumen = useBibliotecaCompartida()?.canciones.find((cancion) => cancion.id === id)
-  const [datos, setDatos] = useState<{ cancion: Cancion; config: Config } | null>(null)
+  const [datos, setDatos] = useState<{ cancion: CancionIpc; config: Config } | null>(null)
 
   useLayoutEffect(() => {
     retenerToasts(true)
