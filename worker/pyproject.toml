@@ -41,9 +41,10 @@ packages = ["shinobi_worker"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = '-m "not red and not pesado"'
+addopts = '-m "not red and not pesado and not grafica"'
 markers = [
   "red: necesita Internet (SHINOBI_TESTS_RED=1 uv run pytest -m red)",
+  "grafica: necesita una tarjeta gráfica con codificador AV1 (uv run pytest -m grafica)",
   "pesado: necesita el extra `separacion` o descargas de más de 50 MB (uv run pytest -m pesado)",
 ]
 
