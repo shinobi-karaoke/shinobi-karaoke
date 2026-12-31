@@ -16,6 +16,7 @@ import { Icono } from '../../componentes/Icono'
 import { mostrarToast, retenerToasts } from '../../componentes/gestorToasts'
 import { PantallaLetra } from '../../karaoke/PantallaLetra'
 import { useVolumenCompartido } from '../../karaoke/useVolumenCompartido'
+import { useSumideroKaraoke } from '../../salidaAudio/contexto'
 import { tituloDeTarjeta } from '../biblioteca/tarjeta'
 import { useBibliotecaCompartida } from '../biblioteca/useBiblioteca'
 import { Reproductor } from './Reproductor'
@@ -107,6 +108,7 @@ function CancionCargada({
   alCerrar(): void
 }) {
   const volumen = useVolumenCompartido(config.reproductor)
+  const salida = useSumideroKaraoke()
   const subrayar = config.reproductor.subrayar_cantado
   // Estable entre renders: el estilo es dependencia del bucle de pintado.
   const estilo = useMemo(
@@ -134,6 +136,7 @@ function CancionCargada({
       modo="karaoke"
       desdeMs={0}
       volumen={volumen}
+      salida={salida}
       alSalir={alCerrar}
       alFallarPista={({ tipo }) => {
         if (tipo === 'no_encontrada')

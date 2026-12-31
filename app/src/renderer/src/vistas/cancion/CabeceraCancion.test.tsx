@@ -372,11 +372,11 @@ describe('con sesión en otra ventana (fase 4)', () => {
   })
 
   it('los pasos 3 y 4 navegables quedan bloqueados con `paso.motivo.sesion`', () => {
-    const [p1, p2, p3, p4] = pasosDeCancion(completo, 'progreso', {}, true)
-    expect(p1!.bloqueadoPorSesion).toBeUndefined()
-    expect(p2!.bloqueadoPorSesion).toBeUndefined()
+    const [p1, p2, p3, p4] = pasosDeCancion(completo, 'progreso', {}, 'sesion')
+    expect(p1!.bloqueo).toBeUndefined()
+    expect(p2!.bloqueo).toBeUndefined()
     for (const p of [p3!, p4!]) {
-      expect(p.bloqueadoPorSesion).toBe(true)
+      expect(p.bloqueo).toBe('sesion')
       expect(p.motivo).toBe(PASO_MOTIVO_SESION)
     }
   })
@@ -390,15 +390,15 @@ describe('con sesión en otra ventana (fase 4)', () => {
         edicion: paso('pendiente')
       }
     })
-    const [, , p3, p4] = pasosDeCancion(sinLetra, 'progreso', {}, true)
-    expect(p3!.bloqueadoPorSesion).toBe(true)
-    expect(p4!.bloqueadoPorSesion).toBeUndefined()
+    const [, , p3, p4] = pasosDeCancion(sinLetra, 'progreso', {}, 'sesion')
+    expect(p3!.bloqueo).toBe('sesion')
+    expect(p4!.bloqueo).toBeUndefined()
     expect(p4!.motivo).toBe(MOTIVOS['paso.motivo.sinLetra'])
   })
 
   it('sin sesión no se bloquea nada', () => {
     for (const p of pasosDeCancion(completo, 'progreso')) {
-      expect(p.bloqueadoPorSesion).toBeUndefined()
+      expect(p.bloqueo).toBeUndefined()
     }
   })
 })

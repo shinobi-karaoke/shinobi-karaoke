@@ -14,8 +14,21 @@ export function aplicarEstado(
 
 export const haySesion = (estado: EstadoSesionIpc | null): boolean => estado?.sesion != null
 
-/** La sesión bloquea la edición desde que se abre hasta que la secundaria se cierra (spec 06). */
-export const edicionBloqueada = haySesion
+export type MotivoBloqueo = 'sesion' | 'cancion'
+
+/**
+ * Por qué no se puede editar (specs 06 y 15): con la otra pantalla abierta, nada si el editor suena por
+ * la salida del karaoke; si tiene la suya, solo la canción que está sonando.
+ */
+export function bloqueoDeEdicion(
+  estado: EstadoSesionIpc | null,
+  editorAparte: boolean,
+  cancionId?: string
+): MotivoBloqueo | null {
+  if (!haySesion(estado)) return null
+  if (!editorAparte) return 'sesion'
+  return cancionId !== undefined && estado?.activa?.cancionId === cancionId ? 'cancion' : null
+}
 
 export type TipoIndicador = 'otraPantalla' | 'pausa' | 'cuenta' | 'espera' | 'atencion' | 'cola'
 

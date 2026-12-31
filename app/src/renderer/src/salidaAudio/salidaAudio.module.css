@@ -1,0 +1,38 @@
+/* Selectores de la salida de audio (docs/ux/15). Solo tokens. */
+.campo {
+  display: grid;
+  gap: var(--e-1);
+  min-width: 0;
+}
+
+.enAviso {
+  margin-top: var(--e-3);
+}
+
+.selector {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--objetivo-minimo);
+  padding: 0 var(--e-3);
+  border: 1px solid var(--borde);
+  border-radius: var(--r-s);
+  background: var(--fondo-2);
+  color: var(--texto-1);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.ayuda,
+.aviso {
+  margin: 0;
+  font-size: var(--t-pequeno);
+  line-height: var(--t-pequeno-lh);
+}
+
+.ayuda {
+  color: var(--texto-2);
+}
+
+.aviso {
+  color: var(--aviso);
+}

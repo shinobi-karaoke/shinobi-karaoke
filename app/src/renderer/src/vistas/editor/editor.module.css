@@ -806,6 +806,12 @@
   align-items: center;
   width: 100%;
 }
+.sinOnda {
+  margin: 0 0 var(--e-1);
+  color: var(--aviso);
+  font-size: var(--t-pequeno);
+}
+
 .filaVozCoros input {
   width: 100%;
   min-width: 0;

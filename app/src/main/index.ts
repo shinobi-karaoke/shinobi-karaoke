@@ -1505,6 +1505,7 @@ if (instanciaUnica)
             guardar: (p) => servicioLetras.guardar(p),
             abrirEdicion: (id) => servicioLetras.abrirEdicion(id),
             cerrarEdicion: (id) => servicioLetras.cerrarEdicion(id),
+            enEdicion: (id) => servicioLetras.enEdicion(id),
             guardarTiempos: (peticion, id) => servicioLetras.guardarTiempos(peticion, id),
             editarTexto: (p) => servicioLetras.editarTexto(p),
             editarTextoLinea: (p, id) => servicioLetras.editarTextoLinea(p, id),

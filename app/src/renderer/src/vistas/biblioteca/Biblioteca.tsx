@@ -266,7 +266,7 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
   const vivos = useTrabajosVivos()
   const exportacion = useExportaciones()
   const sesion = useSesion()
-  const { edicionBloqueada, abrirBloqueo } = sesion
+  const sesionRef = useRef(sesion)
   const agregarACola = useAgregarACola()
   const [activa, setActiva] = useState<string | null>(null)
   const [filtro, setFiltroEstado] = useState<FiltroBiblioteca>(filtroDeSesion)
@@ -763,6 +763,8 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
   const vivosRef = useRef(vivos)
   useEffect(() => {
     vivosRef.current = vivos
+    // «Continuar» puede repetirse desde el aviso de bloqueo, con la salida del editor ya cambiada.
+    sesionRef.current = sesion
   })
 
   /** Toast de error con el texto del código (`bib.toast.errorgenerico`) y "Copiar detalles". */
@@ -843,17 +845,21 @@ function VistaBiblioteca({ datos }: { datos: BibliotecaDatos }) {
           progresoVisto: progresoVisto(id)
         })
         // Con sesión abierta, Letra y Editor no se abren: se explica en `edi.bloqueo` (spec 06, E1).
-        if (edicionBloqueada && (paso === 'letra' || paso === 'editor')) {
-          abrirBloqueo()
+        const { bloqueoDe, abrirBloqueo } = sesionRef.current
+        const bloqueo = paso === 'letra' || paso === 'editor' ? bloqueoDe(id) : null
+        const abrir = (): void =>
+          ir({ tipo: 'cancion', id, paso: paso === 'anadir' ? 'fuente' : paso })
+        if (bloqueo) {
+          abrirBloqueo(bloqueo, abrir)
           return
         }
         // Fuente sin completar: resumen de la fuente de esa canción (wireframe E), no una vista nueva.
-        ir({ tipo: 'cancion', id, paso: paso === 'anadir' ? 'fuente' : paso })
+        abrir()
       } catch {
         mostrarToast({ tipo: 'error', mensaje: 'No se pudo abrir la canción.' })
       }
     },
-    [ir, edicionBloqueada, abrirBloqueo]
+    [ir]
   )
 
   const { abrirDialogoPantallas } = sesion

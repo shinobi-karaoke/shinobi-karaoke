@@ -5,7 +5,7 @@ import { Boton } from '../../componentes/Boton'
 import { MiniaturaFondo } from '../../karaoke/CapaFondo'
 import { fondoCss } from '../../karaoke/estiloCss'
 import { useSesion } from '../../sesion/ProveedorSesion'
-import { BIB_COLA, EDI_BLOQUEO } from '../../sesion/textos'
+import { BIB_COLA } from '../../sesion/textos'
 import { useAccionBloqueable } from '../../sesion/useAccionBloqueable'
 import type { AccionesTarjeta } from './TarjetaCancion'
 import { continuaHaciaEdicion, datosDeTarjeta, tituloDeTarjeta, usaMiniatura } from './tarjeta'
@@ -29,7 +29,7 @@ interface Props {
 function Fila({ resultado, acciones }: { resultado: ResultadoLetra; acciones: AccionesTarjeta }) {
   const { resumen: r, coincidencia: c } = resultado
   const { haySesion } = useSesion()
-  const bloqueo = useAccionBloqueable()
+  const bloqueo = useAccionBloqueable(r.id)
   const titulo = tituloDeTarjeta(r)
   const lista = r.estado === 'lista'
   const revisar = datosDeTarjeta(r).accion === 'revisar'
@@ -57,7 +57,7 @@ function Fila({ resultado, acciones }: { resultado: ResultadoLetra; acciones: Ac
         type="button"
         className={estilos.filaLetra}
         data-letra={r.id}
-        aria-label={`${accion} «${titulo}»${r.artista ? `, ${r.artista}` : ''}: «${c.verso}»${bloqueada ? EDI_BLOQUEO.aria : ''}`}
+        aria-label={`${accion} «${titulo}»${r.artista ? `, ${r.artista}` : ''}: «${c.verso}»${bloqueada ? bloqueo.aria : ''}`}
         aria-disabled={bloqueada || undefined}
         onClick={alPulsar}
       >

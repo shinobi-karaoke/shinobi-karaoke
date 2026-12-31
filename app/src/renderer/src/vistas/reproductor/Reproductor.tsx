@@ -14,6 +14,7 @@ import type { Modalidad } from '@shared/cancion'
 import { envolvente, tramosCoro } from '@shared/coros'
 import type { Letra } from '@shared/letra'
 import { vozEnCoros } from '@shared/reparto'
+import type { Sumidero } from '@shared/salidaAudio'
 import { fondoVisible, type Estilo } from '@shared/estilo'
 import type { ApiReproductor } from '@shared/ipc'
 import { fondoCssEn, variablesEstilo } from '../../karaoke/estiloCss'
@@ -114,6 +115,8 @@ export interface PropsReproductor {
   alSalir(r: { posicionMs: number }): void
   alFallarPista?(e: { pista: 'principal' | 'voz'; tipo: ErrorPista }): void
   crearMotor?: (o: OpcionesMotorReproductor) => MotorReproductor
+  /** Salida de audio (ADR 0048); ausente, la predeterminada. Se puede cambiar mientras suena. */
+  salida?: Sumidero
   /** Obligatorio con `origen: 'sesion'`. */
   sesion?: PropsSesionReproductor
 }
@@ -131,6 +134,7 @@ export function Reproductor({
   alSalir,
   alFallarPista,
   crearMotor,
+  salida,
   sesion
 }: PropsReproductor) {
   const raiz = useRef<HTMLDivElement>(null)
@@ -189,8 +193,12 @@ export function Reproductor({
     volumen: volumen.volumen,
     silenciado: volumen.silenciado,
     volumenVoz: volumen.volumenVoz,
-    vozSilenciada: volumen.vozSilenciada
+    vozSilenciada: volumen.vozSilenciada,
+    ...(salida === undefined ? {} : { salida })
   }))
+  useEffect(() => {
+    if (salida !== undefined) motor.current?.fijarSalida(salida)
+  }, [salida])
   const corosIniciales = useEffectEvent(() => puntosCoros)
   const inicioInicial = useEffectEvent(() =>
     sesion && !sesion.silencioPrevio ? desdeMs : posicionInicial(origen, desdeMs, cancion.letra)
