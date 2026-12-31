@@ -9,7 +9,7 @@ import {
   estadoP6,
   estadoSinCola
 } from '@shared/__fixtures__/sesion'
-import { aplicarEstado, datosIndicador, edicionBloqueada, haySesion } from './estadoSesion'
+import { aplicarEstado, bloqueoDeEdicion, datosIndicador, haySesion } from './estadoSesion'
 
 describe('aplicarEstado', () => {
   it('acepta el primer estado y las revisiones mayores', () => {
@@ -30,10 +30,14 @@ describe('bloqueo de edición', () => {
   it('hay sesión en P1–P4 y no en P5, P6 ni sin cola', () => {
     for (const e of [estadoP1(), estadoP2(), estadoP3(), estadoP4(), estadoP4FinDeCola()]) {
       expect(haySesion(e)).toBe(true)
-      expect(edicionBloqueada(e)).toBe(true)
+      expect(bloqueoDeEdicion(e, false)).toBe('sesion')
+      expect(bloqueoDeEdicion(e, true)).toBeNull()
+      const suena = e.activa?.cancionId
+      if (suena) expect(bloqueoDeEdicion(e, true, suena)).toBe('cancion')
+      expect(bloqueoDeEdicion(e, true, 'otra')).toBeNull()
     }
     for (const e of [estadoP5(), estadoP6(), estadoSinCola(), null]) {
-      expect(edicionBloqueada(e)).toBe(false)
+      expect(bloqueoDeEdicion(e, false, 'otra')).toBeNull()
     }
   })
 })

@@ -42,6 +42,7 @@ import {
   type InicioApertura,
   type Resultado
 } from './maquina'
+import { editorAparte } from '../../shared/salidaAudio'
 import { aIpcPrincipal, aIpcSecundaria } from './proyeccion'
 import type { ManejadorSecundaria, PeticionSecundaria } from './ventanaSecundaria'
 
@@ -81,7 +82,11 @@ export interface BibliotecaSesion {
 
 export interface DepsServicioSesion {
   biblioteca: BibliotecaSesion
-  config: { obtener(): Config; actualizar(parcial: ConfigParcial): Promise<Config> }
+  config: {
+    obtener(): Config
+    actualizar(parcial: ConfigParcial): Promise<Config>
+    suscribir?(cb: (config: Config) => void): () => void
+  }
   /** Crea la ventana en la pantalla elegida; lanza `ErrorPantallaNoDisponible` si ya no existe. */
   abrirVentana(peticion: PeticionSecundaria): ManejadorSecundaria
   pantallas: {
@@ -155,7 +160,8 @@ export class ServicioSesion {
       deps.biblioteca.suscribir((e) => this.alCambiarCancion(e)),
       deps.pantallas.observar(() =>
         deps.enviarA('principal', CANALES.eventos.pantallasCambiadas, deps.pantallas.listar())
-      )
+      ),
+      deps.config.suscribir?.(() => this.revisarSilencio()) ?? (() => undefined)
     )
   }
 
@@ -164,6 +170,16 @@ export class ServicioSesion {
   /** Autoridad del bloqueo de edición (ADR 0017 §9): vale desde que se acepta `abrir` hasta el fin. */
   edicionBloqueada(): boolean {
     return this.bloqueada
+  }
+
+  /**
+   * Se puede editar esa canción (sin id, alguna): sin sesión, cualquiera; con ella, las que no suenan y
+   * solo si el editor tiene su propia salida (ADR 0048 §6).
+   */
+  permiteEditar(cancionId?: string): boolean {
+    if (!this.bloqueada) return true
+    if (!editorAparte(this.deps.config.obtener().editor.salida)) return false
+    return cancionId === undefined || !this.cancionActiva(cancionId)
   }
 
   /** Hay sesión y no se está saliendo de la app. */
@@ -773,8 +789,15 @@ export class ServicioSesion {
     if (this.bloqueada) return
     this.bloqueada = true
     this.silencioPrevio = this.deps.principal.estaSilenciada()
-    this.deps.principal.silenciar(true)
+    this.revisarSilencio()
     this.deps.reposo.retener('sesion')
+  }
+
+  /** Durante la sesión, la principal solo suena si el editor tiene un dispositivo elegido (ADR 0048 §7). */
+  private revisarSilencio(): void {
+    if (!this.bloqueada) return
+    const { tipo } = this.deps.config.obtener().editor.salida
+    this.deps.principal.silenciar(this.silencioPrevio || tipo !== 'dispositivo')
   }
 
   private liberar(): void {

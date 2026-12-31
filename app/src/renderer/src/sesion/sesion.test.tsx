@@ -26,7 +26,7 @@ function montarApi(estado: EstadoSesionIpc) {
 }
 
 function BotonEditar({ alEditar }: { alEditar: () => void }) {
-  const b = useAccionBloqueable()
+  const b = useAccionBloqueable('otra')
   return (
     <button type="button" {...b.atributos('Editar')} onClick={() => b.intentar(alEditar)}>
       {b.candado}
@@ -217,7 +217,14 @@ describe('bloqueo de edición (E1, E2, E3, E4, E7)', () => {
 
 describe('DialogoBloqueo', () => {
   it('tiene «Entendido» como foco inicial', () => {
-    render(<DialogoBloqueo abierto alCerrar={() => {}} alCerrarReproductor={() => {}} />)
+    render(
+      <DialogoBloqueo
+        abierto
+        alCerrar={() => {}}
+        alCambiar={() => {}}
+        alCerrarReproductor={() => {}}
+      />
+    )
     expect(screen.getByRole('button', { name: 'Entendido' })).toHaveFocus()
   })
 })

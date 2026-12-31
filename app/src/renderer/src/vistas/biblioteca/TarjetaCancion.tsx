@@ -32,7 +32,7 @@ import { MenuContextual, type ItemMenu } from '../../componentes/MenuContextual'
 import { LIS } from '../../listas/textos'
 import { mostrarToast } from '../../componentes/gestorToasts'
 import { useSesion } from '../../sesion/ProveedorSesion'
-import { BIB_COLA, BIB_VIDEO, EDI_BLOQUEO, SES, MANDO } from '../../sesion/textos'
+import { BIB_COLA, BIB_VIDEO, SES, MANDO } from '../../sesion/textos'
 import { useAccionBloqueable } from '../../sesion/useAccionBloqueable'
 import { useCuentaAtras } from '../../trabajos/useCuentaAtras'
 import { abrirExportarPaquete } from './paquete/almacen'
@@ -214,7 +214,7 @@ export function TarjetaCancion({
   const titulo = tituloDeTarjeta(resumen)
   const raiz = useRef<HTMLElement>(null)
   const { estado, haySesion } = useSesion()
-  const bloqueo = useAccionBloqueable()
+  const bloqueo = useAccionBloqueable(resumen.id)
   const exportacion = useExportaciones()
   const exportando = exportacion.activaDe(resumen.id)
   const lineaExportacion = lineaDeExportacion(exportando)
@@ -248,7 +248,7 @@ export function TarjetaCancion({
   }
   const textoBloqueo = (nombre: string) => ({
     bloqueado: true,
-    ariaEtiqueta: `${nombre}${EDI_BLOQUEO.aria}`
+    ariaEtiqueta: `${nombre}${bloqueo.aria}`
   })
   // Con sesión, la acción principal de una Lista es agregarla al final de la cola.
   const principalEsCola = lista && haySesion
@@ -652,7 +652,7 @@ export function TarjetaCancion({
                 principalEsCola && d.accion === 'reproducir'
                   ? BIB_COLA.botonAria(titulo)
                   : `${ETIQUETA_ACCION[d.accion]} «${titulo}»${
-                      principalBloqueada ? EDI_BLOQUEO.aria : ''
+                      principalBloqueada ? bloqueo.aria : ''
                     }`
               }
               aria-disabled={principalBloqueada ? true : undefined}
@@ -687,7 +687,7 @@ export function TarjetaCancion({
                 aria-keyshortcuts="E"
                 title="Editar"
                 className={estilos.accionIcono}
-                aria-label={`Editar «${titulo}»${bloqueo.bloqueada ? EDI_BLOQUEO.aria : ''}`}
+                aria-label={`Editar «${titulo}»${bloqueo.aria}`}
                 aria-disabled={bloqueo.bloqueada ? true : undefined}
               >
                 <Icono icono={Pencil} tamano={16} />

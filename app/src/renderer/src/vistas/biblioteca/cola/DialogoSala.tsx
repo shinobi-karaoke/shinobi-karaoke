@@ -4,6 +4,8 @@ import { AvisoEnLinea } from '../../../componentes/AvisoEnLinea'
 import { Boton } from '../../../componentes/Boton'
 import { Dialogo } from '../../../componentes/Dialogo'
 import { CodigoQr } from '../../../sala/CodigoQr'
+import { SelectorSalidaKaraoke } from '../../../salidaAudio/SelectorSalida'
+import { SAL } from '../../../salidaAudio/textos'
 import { ORG } from '../../../sala/textos'
 import type { useSala } from '../../../sala/useSala'
 import estilos from './dialogoSala.module.css'
@@ -93,6 +95,7 @@ export function DialogoSala({ sala, alCerrar }: Props) {
           <>
             <p>{ORG.intro}</p>
             {previa && <OpcionesPeticion valor={previa} alCambiar={elegir} />}
+            <SelectorSalidaKaraoke ayuda={SAL.karaokeAyuda} />
             <p className={estilos.nota}>{ORG.permiso}</p>
             <p className={estilos.nota}>{ORG.privacidad}</p>
             {error && <AvisoEnLinea tipo="error">{ORG.error}</AvisoEnLinea>}
@@ -155,6 +158,7 @@ export function DialogoSala({ sala, alCerrar }: Props) {
               valor={estado}
               alCambiar={(c) => sinError(window.shinobi.sala.configurar(c))}
             />
+            <SelectorSalidaKaraoke ayuda={SAL.karaokeAyuda} />
             {estado.preparando.length > 0 && (
               <section>
                 <h3 className="t-pequeno">{ORG.preparando}</h3>

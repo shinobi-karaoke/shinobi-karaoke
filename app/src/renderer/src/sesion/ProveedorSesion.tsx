@@ -4,14 +4,18 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode
 } from 'react'
+import { editorAparte } from '@shared/salidaAudio'
 import type { EstadoSesionIpc, ListaPantallasIpc, PosicionSesionIpc } from '@shared/sesion'
+import { AvisosSalida } from '../salidaAudio/AvisosSalida'
+import { useSalidaAudio } from '../salidaAudio/contexto'
 import { crearAcciones, type AccionesSesion } from './acciones'
 import { DialogoCierreSesion } from '../vistas/biblioteca/cola/DialogoCierreSesion'
-import { DialogoBloqueo } from './DialogoBloqueo'
-import { aplicarEstado, edicionBloqueada, haySesion } from './estadoSesion'
+import { DialogoBloqueo, DialogoSonando } from './DialogoBloqueo'
+import { aplicarEstado, bloqueoDeEdicion, haySesion, type MotivoBloqueo } from './estadoSesion'
 
 /**
  * Qué empieza al abrir el diálogo de pantallas (0184): la cola (`'cola'`, `'reanudar'`: cola
@@ -28,8 +32,10 @@ export interface Sesion {
   /** `null` hasta la primera lectura. */
   estado: EstadoSesionIpc | null
   haySesion: boolean
-  /** `true` mientras haya sesión (spec 06): Letra, Editor y la escucha de Progreso quedan bloqueados. */
+  /** Con sesión y el editor por la salida del karaoke (specs 06 y 15): no se edita ninguna canción. */
   edicionBloqueada: boolean
+  /** Por qué no se puede editar esa canción; `null` si se puede. */
+  bloqueoDe(cancionId: string): MotivoBloqueo | null
   /** Instante (`Date.now()`) en que llegó `estado`: base de los relojes locales de la cuenta. */
   recibidoEn: number
   /** Última posición de la entrada activa (≤ 1 por segundo). */
@@ -43,8 +49,11 @@ export interface Sesion {
   dialogoPantallas: PeticionDialogoPantallas | null
   abrirDialogoPantallas(peticion: PeticionDialogoPantallas): void
   cerrarDialogoPantallas(): void
-  /** Abre el diálogo `edi.bloqueo`; el foco vuelve al elemento que lo tenía. */
-  abrirBloqueo(): void
+  /**
+   * Abre el diálogo `edi.bloqueo` (o `edi.sonando`); el foco vuelve al elemento que lo tenía. `alPoder` se
+   * ejecuta si el usuario elige ahí otra salida para el editor.
+   */
+  abrirBloqueo(motivo?: MotivoBloqueo, alPoder?: () => void): void
   acciones: AccionesSesion
 }
 
@@ -58,6 +67,7 @@ export const sesionVacia: Sesion = {
   recibidoEn: 0,
   haySesion: false,
   edicionBloqueada: false,
+  bloqueoDe: () => null,
   posicion: null,
   pantallas: null,
   panelAbierto: false,
@@ -90,7 +100,14 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   const [posicion, setPosicion] = useState<PosicionSesionIpc | null>(null)
   const [pantallas, setPantallas] = useState<ListaPantallasIpc | null>(null)
   const [panelAbierto, setPanelAbierto] = useState(false)
-  const [bloqueo, setBloqueo] = useState(false)
+  const [bloqueo, setBloqueo] = useState<{
+    motivo: MotivoBloqueo
+    alPoder?: () => void
+  } | null>(null)
+  const aparte = editorAparte(useSalidaAudio().editor)
+  // Lo pulsado se hace cuando la salida nueva ya ha levantado el bloqueo.
+  const [pedido, setPedido] = useState<{ hacer?: () => void } | null>(null)
+  const hecho = useRef(pedido)
   const [dialogoPantallas, setDialogoPantallas] = useState<PeticionDialogoPantallas | null>(null)
 
   const aplicar = useCallback((nuevo: EstadoSesionIpc) => {
@@ -132,12 +149,27 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   }, [aplicar])
 
   const hay = haySesion(estado)
+  const bloqueada = hay && !aparte
+  useEffect(() => {
+    if (bloqueada || !pedido || hecho.current === pedido) return
+    hecho.current = pedido
+    pedido.hacer?.()
+  }, [bloqueada, pedido])
+  const bloqueoDe = useCallback<Sesion['bloqueoDe']>(
+    (id) => bloqueoDeEdicion(estado, aparte, id),
+    [estado, aparte]
+  )
+  const abrirBloqueo = useCallback<Sesion['abrirBloqueo']>(
+    (motivo, alPoder) => setBloqueo({ motivo: motivo ?? 'sesion', alPoder }),
+    []
+  )
   const valor = useMemo<Sesion>(
     () => ({
       estado,
       recibidoEn,
       haySesion: hay,
-      edicionBloqueada: edicionBloqueada(estado),
+      edicionBloqueada: bloqueada,
+      bloqueoDe,
       posicion: hay ? posicion : null,
       pantallas,
       panelAbierto,
@@ -146,21 +178,39 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       dialogoPantallas,
       abrirDialogoPantallas: (peticion) => setDialogoPantallas(peticion),
       cerrarDialogoPantallas: () => setDialogoPantallas(null),
-      abrirBloqueo: () => setBloqueo(true),
+      abrirBloqueo,
       acciones
     }),
-    [estado, recibidoEn, hay, posicion, pantallas, panelAbierto, dialogoPantallas, acciones]
+    [
+      estado,
+      recibidoEn,
+      hay,
+      bloqueada,
+      bloqueoDe,
+      abrirBloqueo,
+      posicion,
+      pantallas,
+      panelAbierto,
+      dialogoPantallas,
+      acciones
+    ]
   )
 
   return (
     <SesionContexto.Provider value={valor}>
       {children}
       <DialogoCierreSesion />
+      <AvisosSalida haySesion={hay} />
+      <DialogoSonando abierto={bloqueo?.motivo === 'cancion'} alCerrar={() => setBloqueo(null)} />
       <DialogoBloqueo
-        abierto={bloqueo}
-        alCerrar={() => setBloqueo(false)}
+        abierto={bloqueo?.motivo === 'sesion'}
+        alCerrar={() => setBloqueo(null)}
+        alCambiar={() => {
+          setPedido({ hacer: bloqueo?.alPoder })
+          setBloqueo(null)
+        }}
         alCerrarReproductor={() => {
-          setBloqueo(false)
+          setBloqueo(null)
           // La confirmación con cola, si hace falta, llega por el estado (`cierrePendiente`).
           void acciones.solicitarCierre().catch(() => undefined)
         }}

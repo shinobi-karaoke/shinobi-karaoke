@@ -34,15 +34,15 @@ export function useAvisosTrabajos(vista: Vista, ir: (v: Vista) => void): void {
     const abrirCancion = (e: AbrirCancionIpc): void => {
       if (vistaRef.current.tipo === 'primer-arranque') return
       // «Abrir editor» no se ofrece con sesión: se explica el bloqueo (spec 06).
-      if (e.destino === 'editor' && sesionRef.current.edicionBloqueada) {
-        sesionRef.current.abrirBloqueo()
-        return
-      }
-      irRef.current({
-        tipo: 'cancion',
-        id: e.cancionId,
-        paso: e.destino === 'editor' ? 'editor' : 'progreso'
-      })
+      const abrir = (): void =>
+        irRef.current({
+          tipo: 'cancion',
+          id: e.cancionId,
+          paso: e.destino === 'editor' ? 'editor' : 'progreso'
+        })
+      const bloqueo = e.destino === 'editor' ? sesionRef.current.bloqueoDe(e.cancionId) : null
+      if (bloqueo) sesionRef.current.abrirBloqueo(bloqueo, abrir)
+      else abrir()
     }
     const mostrar = (a: AvisoTrabajoIpc): void => {
       if (vistaRef.current.tipo === 'primer-arranque') return

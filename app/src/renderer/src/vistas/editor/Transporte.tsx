@@ -42,6 +42,8 @@ interface Props {
   entrarSync(): void
   refSync?: Ref<HTMLButtonElement>
   acciones?: ReactNode
+  /** Botón de la salida de audio (spec 15), junto al volumen. */
+  salida?: ReactNode
   /** Modo «Sincronizar al ritmo»: la segunda fila conserva solo «Escuchar» (el banner va en el dock). */
   sincronizando?: boolean
   /** La pista «instrumental con coros» lleva más de 500 ms calculándose (`edi.coros.preparando`). */
@@ -71,6 +73,7 @@ export function Transporte({
   entrarSync,
   refSync,
   acciones,
+  salida,
   sincronizando = false,
   preparandoCoros = false
 }: Props) {
@@ -181,6 +184,7 @@ export function Transporte({
             alCambiar={fijarVolumen}
           />
         </div>
+        {salida}
       </div>
       <div className={estilos.fila}>
         <div className={estilos.grupo} data-foco-editor="segmentado">

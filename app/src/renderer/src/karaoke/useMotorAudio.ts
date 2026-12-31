@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import type { PuntoEnvolvente } from '@shared/coros'
+import type { Sumidero } from '@shared/salidaAudio'
 import { MotorAudio, type EstadoMotor, type OpcionesMotor } from './motorAudio'
 import { mezclarCorosEnWorker } from './mezclaCorosCliente'
 
@@ -25,6 +26,8 @@ export function useMotorAudio(
   opciones: OpcionesMotor & {
     /** Voz en los coros de la canción (`envolvente(tramosCoro(letra), nivel)`); `[]` o ausente = sin coros. */
     coros?: readonly PuntoEnvolvente[]
+    /** Salida de audio (ADR 0048); ausente, la predeterminada del sistema. */
+    salida?: Sumidero
   }
 ): {
   motor: MotorAudio | null
@@ -63,6 +66,8 @@ export function useMotorAudio(
   const clave = JSON.stringify(opciones.coros ?? [])
   useEffect(() => motor?.fijarCoros(JSON.parse(clave) as PuntoEnvolvente[]), [motor, clave])
   useEffect(() => motor?.fijarVolumen(volumen), [motor, volumen])
+  const { salida = '' } = opciones
+  useEffect(() => motor?.fijarSalida(salida), [motor, salida])
 
   return actual ?? { motor: null, estado: null }
 }
