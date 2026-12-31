@@ -73,6 +73,10 @@ import {
   type Parte
 } from '@shared/reparto'
 import { useSesion } from '../../sesion/ProveedorSesion'
+import { EDI_SONANDO } from '../../sesion/textos'
+import { useSalidaAudio, useSalidaEfectivaEditor } from '../../salidaAudio/contexto'
+import { SAL } from '../../salidaAudio/textos'
+import { BotonSalida } from './BotonSalida'
 import { ChipParte } from './ChipParte'
 import { DialogoAtajos } from './DialogoAtajos'
 import { ListaLineas } from './ListaLineas'
@@ -368,7 +372,11 @@ function EditorActivo({
   const contraste = useMemo(() => evaluarContraste(estilo, partesEnUso(letra)), [estilo, letra])
   const [dialogoAtajos, setDialogoAtajos] = useState(false)
   // Reparto (0.2.3): menú «¿Quién canta?» abierto, con su ancla y el elemento al que vuelve el foco.
-  const { edicionBloqueada } = useSesion()
+  const { edicionBloqueada, haySesion, estado: estadoSesion } = useSesion()
+  const { editor: salidaElegida } = useSalidaAudio()
+  const salidaEditor = useSalidaEfectivaEditor(haySesion)
+  /** Abierta aquí y sonando allí (spec 15): se sigue guardando; la otra pantalla usa su copia. */
+  const suenaFuera = haySesion && estadoSesion?.activa?.cancionId === id
   const avisoIguales = useRef<number | null>(null)
   const [menuPartes, setMenuPartes] = useState<{
     ancla: AnclaMenu
@@ -472,6 +480,7 @@ function EditorActivo({
   )
   const { motor, estado: audio } = useMotorAudio({
     coros,
+    salida: salidaEditor.sumidero,
     cancionId: id,
     gananciaDb: cancion.fuente.ganancia_db ?? 0,
     volumen: volumen.silenciado ? 0 : volumen.volumen
@@ -1083,7 +1092,7 @@ function EditorActivo({
   useLayoutEffect(() => {
     // El vaciado puede esperar una escritura o el diálogo. Usa el editor del último render.
     prepararPruebaActual.current = () => {
-      if (probarInactivo || !cuentas.sincronizadas) return null
+      if (haySesion || probarInactivo || !cuentas.sincronizadas) return null
       const audioEditor = motor?.estado()
       const inicio = letra.lineas.find((l) => l.id === edicion.seleccion)?.inicio_ms
       const desdeMs = Math.max(
@@ -1310,7 +1319,8 @@ function EditorActivo({
 
   async function abrirPrueba(): Promise<void> {
     if (aplicarPendientePreciso()) await new Promise((r) => setTimeout(r, 0))
-    if (probarInactivo || !cuentas.sincronizadas || prueba || abrirPendiente.current) return
+    if (haySesion || probarInactivo || !cuentas.sincronizadas || prueba || abrirPendiente.current)
+      return
     const peticion = new AbortController()
     abrirPendiente.current = peticion
     try {
@@ -2042,7 +2052,9 @@ function EditorActivo({
       ref={refProbar}
       aria-keyshortcuts="F"
       disabled={probarInactivo}
-      noDisponible={cuentas.sincronizadas === 0 ? E.probarSinLineas : undefined}
+      noDisponible={
+        haySesion ? EDI_SONANDO.probar : cuentas.sincronizadas === 0 ? E.probarSinLineas : undefined
+      }
       onClick={() => void abrirPrueba()}
     >
       <Icono icono={Maximize} />
@@ -2153,7 +2165,12 @@ function EditorActivo({
             {decision.pendientes > 0 ? (
               <Boton onClick={() => revision.empezar()}>{EP.banner.empezar}</Boton>
             ) : (
-              <Boton onClick={() => void abrirPrueba()}>{EP.banner.probar}</Boton>
+              <Boton
+                noDisponible={haySesion ? EDI_SONANDO.probar : undefined}
+                onClick={() => void abrirPrueba()}
+              >
+                {EP.banner.probar}
+              </Boton>
             )}
             <Boton variante="fantasma" onClick={verQueHicimos}>
               {EP.banner.verQueHicimos}
@@ -2549,7 +2566,9 @@ function EditorActivo({
                             if (edicion.seleccion) escucharTramoLinea(edicion.seleccion)
                           }}
                           probar={() => void abrirPrueba()}
-                          probarInactivo={probarInactivo || cuentas.sincronizadas === 0}
+                          probarInactivo={
+                            haySesion || probarInactivo || cuentas.sincronizadas === 0
+                          }
                           chipParte={chipDeLinea(edicion.seleccion)}
                         />
                       )}
@@ -2645,7 +2664,15 @@ function EditorActivo({
                   {E.errorAudio}
                 </AvisoEnLinea>
               )}
+              {suenaFuera && <AvisoEnLinea tipo="info">{EDI_SONANDO.aviso}</AvisoEnLinea>}
+              {salidaElegida.tipo === 'silencio' &&
+                (!vozSeparada || picos.estado.estado === 'error') && (
+                  <p role="status" className={estilos.sinOnda}>
+                    {SAL.sinOnda}
+                  </p>
+                )}
               <Transporte
+                salida={<BotonSalida haySesion={haySesion} fallo={audio?.salidaFallida === true} />}
                 estado={audio}
                 posicionMs={posicion}
                 duracionMs={duracionMs}
@@ -3033,6 +3060,7 @@ function EditorActivo({
             lineasSinSincronizar: 0
           }}
           volumen={volumen}
+          salida={salidaEditor.sumidero}
           alSalir={terminarPrueba}
         />
       )}

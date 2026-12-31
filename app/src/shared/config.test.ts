@@ -37,6 +37,7 @@ describe('configSchema (lectura tolerante)', () => {
         voz_guia_silenciada: true,
         transicion_s: 4,
         subrayar_cantado: false,
+        salida: null,
         secundaria: null
       },
       editor: {
@@ -48,7 +49,8 @@ describe('configSchema (lectura tolerante)', () => {
         },
         omitir_aviso_letra_lista: false,
         revision_autoescucha: true,
-        carriles_juntos: false
+        carriles_juntos: false,
+        salida: { tipo: 'karaoke', id: null, etiqueta: null }
       },
       biblioteca: { agrupar: 'ninguno', ancho_cola: null },
       sala: { youtube: true, videos: 'reproducir' },
@@ -110,6 +112,7 @@ describe('configSchema (lectura tolerante)', () => {
       voz_guia_silenciada: true,
       transicion_s: 4,
       subrayar_cantado: false,
+      salida: null,
       secundaria: null
     })
   })
@@ -139,6 +142,7 @@ describe('configSchema (lectura tolerante)', () => {
         voz_guia_silenciada: true,
         transicion_s: 4,
         subrayar_cantado: false,
+        salida: null,
         secundaria: null
       },
       aviso_youtube_aceptado: '2026-11-03T10:00:00Z',

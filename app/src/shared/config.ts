@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { VIDEOS_SALA } from './sala'
+import { dispositivoAudioSchema, salidaEditorGuardadaSchema } from './salidaAudio'
 import { estiloPredeterminado, estiloSchema } from './estilo'
 import {
   AUDIOS_EXPORTACION,
@@ -150,11 +151,14 @@ export const reproductorSchema = z
       .catch(TRANSICION_S.defecto),
     /** Subrayar siempre lo ya cantado (ADR 0022 §5, 0.2.2); ausente o inválido = apagado. */
     subrayar_cantado: z.boolean().catch(false),
+    /** Salida de audio del karaoke (ADR 0048); `null` = predeterminada del sistema. */
+    salida: dispositivoAudioSchema.nullable().catch(null),
     secundaria: secundariaSchema
   })
   .prefault(() => ({
     transicion_s: TRANSICION_S.defecto,
     subrayar_cantado: false,
+    salida: null,
     secundaria: null
   }))
 export type ConfigReproductor = z.infer<typeof reproductorSchema>
@@ -224,7 +228,9 @@ const editorSchema = objetoTolerante({
   /** «Escuchar cada línea al llegar» de la revisión guiada (spec 06 · Feature 11). */
   revision_autoescucha: z.boolean().catch(true),
   /** «Juntar carriles» de la línea de tiempo, para todas las canciones (ADR 0029 §5, 0.2.3). */
-  carriles_juntos: z.boolean().catch(false)
+  carriles_juntos: z.boolean().catch(false),
+  /** Salida de audio del editor (ADR 0048). */
+  salida: salidaEditorGuardadaSchema
 })
 
 export const AGRUPACIONES_BIBLIOTECA = ['ninguno', 'artista', 'album', 'genero', 'fecha'] as const

@@ -18,12 +18,24 @@ const cancionesPendientes = (n: number): string =>
 export const EDI_BLOQUEO = {
   titulo: 'No se puede editar mientras el reproductor está abierto en otra ventana',
   cuerpo:
-    'Puedes seguir usando la biblioteca y la cola. Cuando cierres el reproductor podrás editar de nuevo.',
+    'El editor suena por la misma salida que el karaoke. Elige otra para editar mientras se canta, o sigue usando la biblioteca y la cola.',
+  elegir: 'Elige una salida…',
+  editar: 'Editar con esta salida',
   cerrar: 'Cerrar el reproductor…',
   entendido: 'Entendido',
   /** Se añade al nombre accesible del elemento bloqueado. */
   aria: ', no disponible mientras el reproductor está abierto en otra ventana',
   escucha: 'No se puede escuchar mientras el reproductor está abierto en otra ventana.'
+} as const
+
+/** `edi.sonando.*` (spec 15): la canción que suena en la otra pantalla no se edita. */
+export const EDI_SONANDO = {
+  titulo: 'Esta canción está sonando en la otra pantalla',
+  cuerpo: 'Podrás editarla cuando termine. Mientras tanto puedes editar las demás.',
+  aria: ', no disponible mientras suena en la otra pantalla',
+  aviso:
+    'Esta canción está sonando en la otra pantalla. Tus cambios se guardan, y allí se verán la próxima vez que suene.',
+  probar: 'No se puede probar con el reproductor abierto en otra pantalla.'
 } as const
 
 /** `paso.motivo.sesion`: tooltip de los pasos 3 y 4 del stepper. */
@@ -50,7 +62,7 @@ export const SES = {
   completa: 'Pantalla completa',
   completaMisma:
     'Cubrirá esta ventana. Para volver a ella usa Alt + Tab (Cmd + Tab en macOS), o pulsa F en el reproductor para verlo en una ventana.',
-  audio: 'El sonido sale por la salida de audio de tu equipo, no por la pantalla elegida.',
+  audio: 'El sonido no sale por la pantalla elegida, sino por esta salida.',
   empieza: {
     conCola: (titulo: string, artista: string): string => `Empezará con «${titulo}» — ${artista}.`,
     vacia: 'La cola está vacía. Añade canciones con «A la cola» y empieza cuando quieras.',
@@ -82,6 +94,7 @@ export const SES = {
   menuOtraPantalla: 'Reproducir en otra pantalla…',
   mover: 'Mover a…',
   bloqueoNota: 'Mientras el reproductor esté abierto no se podrán editar canciones.',
+  editarNota: 'Podrás editar las demás canciones mientras suena.',
   boton: { cancelar: 'Cancelar', abrir: 'Abrir reproductor', abriendo: 'Abriendo…' },
   errorAbrir: 'No se pudo abrir el reproductor en esa pantalla. Vuelve a intentarlo o elige otra.',
   mostrar: 'Mostrar',

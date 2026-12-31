@@ -21,6 +21,7 @@ import {
 import { MusicaEntre } from './MusicaEntre'
 import { SobreLaCancion } from '../vistas/reproductor/sesion/SobreLaCancion'
 import { DialogoCierreSesion } from './DialogoCierreSesion'
+import { useSalidaSecundaria } from './useSalidaSecundaria'
 import { useVolumenSecundaria } from './useVolumenSecundaria'
 
 /** Fases que se pintan con S1–S4 en lugar del reproductor. */
@@ -65,6 +66,7 @@ function esEstadoSecundaria(e: unknown): e is EstadoSecundariaIpc {
  */
 export function AppSecundaria({ api = window.shinobiReproductor, crearMotor }: PropsAppSecundaria) {
   const volumen = useVolumenSecundaria(api)
+  const salida = useSalidaSecundaria(api)
   const [estado, setEstado] = useState<EstadoSecundariaIpc | null>(null)
   const [activa, setActiva] = useState<Activa | null>(null)
   const [ultima, setUltima] = useState<UltimaEntrada | null>(null)
@@ -213,7 +215,7 @@ export function AppSecundaria({ api = window.shinobiReproductor, crearMotor }: P
   const alPantallaCompleta = (activa: boolean) =>
     void api.ventana.fijarPantallaCompleta(activa).catch(() => undefined)
 
-  if (!estado || !volumen) return <div data-testid="secundaria-cargando" />
+  if (!estado || !volumen || salida === null) return <div data-testid="secundaria-cargando" />
 
   // Ids de los botones (ADR 0017 §10, revisión 2): el estado de main es la fuente de verdad.
   const idCandidata = (): string | null => estado.candidata?.entradaId ?? null
@@ -246,6 +248,7 @@ export function AppSecundaria({ api = window.shinobiReproductor, crearMotor }: P
           modo="karaoke"
           desdeMs={activa.desdeMs}
           volumen={volumen}
+          salida={salida}
           alSalir={() => undefined}
           crearMotor={crearMotor}
           sesion={{
@@ -279,6 +282,7 @@ export function AppSecundaria({ api = window.shinobiReproductor, crearMotor }: P
       <MusicaEntre
         musica={activa ? undefined : estado.musica}
         volumen={volumen.silenciado ? 0 : volumen.volumen}
+        salida={salida}
       />
       {activa && (
         <SobreLaCancion

@@ -3,6 +3,7 @@ import { Pause, Play } from 'lucide-react'
 import { Icono } from '../../componentes/Icono'
 import { Tooltip } from '../../componentes/Tooltip'
 import { useSesion } from '../../sesion/ProveedorSesion'
+import { useSalidaEfectivaEditor, useSumideroKaraoke } from '../../salidaAudio/contexto'
 import { Candado } from '../../sesion/useAccionBloqueable'
 import { EDI_BLOQUEO } from '../../sesion/textos'
 import { SEP } from './textos'
@@ -20,15 +21,18 @@ function ReproductorPista({
   activa,
   alActivar,
   alDesactivar,
-  bloqueada
+  bloqueada,
+  salida
 }: {
   cancionId: string
   pista: Pista
   activa: Pista | null
   alActivar: (p: Pista) => void
   alDesactivar: (p: Pista) => void
-  /** Hay sesión: no suena nada en la principal (`edi.bloqueo.escucha`). */
+  /** Hay sesión y el editor no tiene otra salida: no suena nada (`edi.bloqueo.escucha`). */
   bloqueada: boolean
+  /** Salida de audio del editor; vacía, la predeterminada (ADR 0048). */
+  salida: string
 }) {
   const audio = useRef<HTMLAudioElement>(null)
   const [sonando, setSonando] = useState(false)
@@ -42,6 +46,13 @@ function ReproductorPista({
   useEffect(() => {
     if (bloqueada) audio.current?.pause()
   }, [bloqueada])
+
+  useEffect(() => {
+    const el = audio.current
+    if (!el || (el.sinkId ?? '') === salida) return
+    // Sin su salida no suena por otra: podría ser la de la sala.
+    void el.setSinkId(salida).catch(() => el.pause())
+  }, [salida])
 
   // Solo suena una pista a la vez.
   useEffect(() => {
@@ -146,6 +157,9 @@ function ReproductorPista({
 export function Escucha({ cancionId }: { cancionId: string }) {
   const [activa, setActiva] = useState<Pista | null>(null)
   const { haySesion } = useSesion()
+  const { sumidero } = useSalidaEfectivaEditor(haySesion)
+  // «Silencio» es del editor: sin sesión, aquí se escucha por la del karaoke.
+  const delKaraoke = useSumideroKaraoke()
   return (
     <div className={estilos.escucha} role="group" aria-label={SEP.escuchar}>
       <p className={estilos.escuchaTitulo}>{SEP.escuchar}</p>
@@ -157,7 +171,8 @@ export function Escucha({ cancionId }: { cancionId: string }) {
           activa={activa}
           alActivar={setActiva}
           alDesactivar={(q) => setActiva((a) => (a === q ? null : a))}
-          bloqueada={haySesion}
+          bloqueada={haySesion && sumidero === null}
+          salida={sumidero ?? delKaraoke}
         />
       ))}
     </div>

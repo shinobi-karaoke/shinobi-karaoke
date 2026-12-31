@@ -1,6 +1,7 @@
 import type { ResumenCancionIpc } from '@shared/ipc'
 import type { PasoCancion } from '../../navegacion/estado'
-import { PASO_MOTIVO_SESION } from '../../sesion/textos'
+import type { MotivoBloqueo } from '../../sesion/estadoSesion'
+import { EDI_SONANDO, PASO_MOTIVO_SESION } from '../../sesion/textos'
 import type { TrabajoVivo } from '../biblioteca/tarjeta'
 
 /** Indicador de un paso del stepper (docs/ux/00 §2): ✓ ⟳ % "En cola" ✕ ⚠ ● ○. */
@@ -21,7 +22,7 @@ export interface DatosPaso {
    * Hay sesión y el paso (Letra o Editor) sería navegable: sigue enfocable, con candado y
    * `aria-disabled`, y al pulsarlo se explica el bloqueo (spec 06). `motivo` lleva `paso.motivo.sesion`.
    */
-  bloqueadoPorSesion?: boolean
+  bloqueo?: MotivoBloqueo
   /** Motivo por el que no es navegable (tooltip); `null` si lo es. */
   motivo: string | null
   actual: boolean
@@ -105,8 +106,8 @@ export function pasosDeCancion(
   resumen: ResumenCancionIpc,
   actual: PasoCancion,
   vivos: { fuente?: TrabajoVivo | null; separacion?: TrabajoVivo | null } = {},
-  /** Hay sesión en otra ventana: Letra y Editor quedan bloqueados. */
-  conSesion = false
+  /** La sesión en otra ventana no deja entrar en Letra ni en el Editor. */
+  bloqueo: MotivoBloqueo | null = null
 ): DatosPaso[] {
   const pasos = resumen.pasos
   const fuente = pasos?.fuente
@@ -187,8 +188,13 @@ export function pasosDeCancion(
     }
     const [esNavegable, motivo] = navegable[paso]
     const construido = construir(paso, i + 1, etiqueta, datos, esNavegable, motivo, esActual)
-    if (conSesion && esNavegable && (paso === 'letra' || paso === 'editor')) {
-      return { ...construido, bloqueadoPorSesion: true, motivo: PASO_MOTIVO_SESION }
+    // La canción abierta puede empezar a sonar: el paso donde ya se está no se marca.
+    if (bloqueo && esNavegable && !esActual && (paso === 'letra' || paso === 'editor')) {
+      return {
+        ...construido,
+        bloqueo,
+        motivo: bloqueo === 'cancion' ? EDI_SONANDO.titulo : PASO_MOTIVO_SESION
+      }
     }
     return construido
   })

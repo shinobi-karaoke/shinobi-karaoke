@@ -28,6 +28,11 @@
   overflow-y: auto;
 }
 
+/* Con mucho contenido se desplaza; no aplasta los botones. */
+.cuerpoPanel > * {
+  flex-shrink: 0;
+}
+
 .cabeceraPanel {
   display: flex;
   align-items: center;

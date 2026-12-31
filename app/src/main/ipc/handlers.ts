@@ -228,6 +228,8 @@ export interface LetrasIpc {
   guardarTiempos(peticion: GuardarTiempos, sesionId: string): Promise<ResumenCancion>
   abrirEdicion(id: string): EdicionLetraIpc | null
   cerrarEdicion(sesionId: string): void
+  /** El editor tiene abierta esa canción. */
+  enEdicion?(cancionId: string): boolean
   leerArchivo(): Promise<ArchivoLetraLeido>
 }
 
@@ -243,6 +245,7 @@ export interface VentanaIpc {
 export type SesionIpc = Pick<
   ServicioSesion,
   | 'edicionBloqueada'
+  | 'permiteEditar'
   | 'cancionActiva'
   | 'esSecundariaVigente'
   | 'pantallas'
@@ -644,14 +647,20 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     return ventana
   }
 
-  /** Defensa de ADR 0017 §9: durante la sesión no se edita la lista. */
-  const sinSesion = (): void => {
-    if (deps.sesion?.edicionBloqueada()) {
-      throw errorConCodigo(
-        'EDICION_BLOQUEADA',
-        'No se puede editar mientras el reproductor está abierto en otra ventana.'
-      )
+  /**
+   * Defensa de los ADR 0017 §9 y 0048 §6: durante la sesión solo se edita con otra salida para el
+   * editor, y nunca la canción que suena, salvo que ya estuviera abierta (su copia ya está cargada).
+   */
+  const editable = (id?: string): void => {
+    if (!deps.sesion || deps.sesion.permiteEditar(id)) return
+    if (id !== undefined && deps.letras?.enEdicion?.(id)) return
+    if (deps.sesion.permiteEditar()) {
+      throw errorConCodigo('CANCION_EN_REPRODUCCION', 'La canción está en reproducción.')
     }
+    throw errorConCodigo(
+      'EDICION_BLOQUEADA',
+      'No se puede editar mientras el reproductor está abierto en otra ventana.'
+    )
   }
   /** La canción activa de la sesión no se elimina ni vuelve a borrador. */
   const noActiva = (id: string): void => {
@@ -735,29 +744,29 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
       ({ cancionId, lrclibId }) => letras().candidatoPorId(cancionId, lrclibId)
     ),
     [CANALES.letras.guardar]: envolver(CANALES.letras.guardar, async (p) => {
-      sinSesion()
+      editable(p.cancionId)
       return aRenderer(await letras().guardar(p))
     }),
     [CANALES.letras.editarTexto]: envolver(CANALES.letras.editarTexto, async (p) => {
-      sinSesion()
+      editable(p.cancionId)
       return aRenderer(await letras().editarTexto(p))
     }),
     [CANALES.letras.editarTextoLinea]: envolver(
       CANALES.letras.editarTextoLinea,
       async (p, sesionId) => {
-        sinSesion()
+        editable(p.cancionId)
         return aRenderer(await letras().editarTextoLinea(p, sesionId))
       }
     ),
     [CANALES.letras.guardarTiempos]: envolver(
       CANALES.letras.guardarTiempos,
       async (p, sesionId) => {
-        sinSesion()
+        editable(p.cancionId)
         return aRenderer(await letras().guardarTiempos(p, sesionId))
       }
     ),
     [CANALES.letras.abrirEdicion]: envolver(CANALES.letras.abrirEdicion, (id) => {
-      sinSesion()
+      editable(id)
       return letras().abrirEdicion(id)
     }),
     [CANALES.letras.cerrarEdicion]: envolver(CANALES.letras.cerrarEdicion, (id) =>
@@ -830,7 +839,7 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
       copias().cancelar(trabajoId)
     ),
     [CANALES.letras.leerArchivo]: envolver(CANALES.letras.leerArchivo, () => {
-      sinSesion()
+      editable()
       return letras().leerArchivo()
     }),
     [CANALES.ventana.modoReproductor]: envolver(CANALES.ventana.modoReproductor, (activo) => {
@@ -897,14 +906,14 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     [CANALES.biblioteca.guardarApariencia]: envolver(
       CANALES.biblioteca.guardarApariencia,
       async (id, seleccion) => {
-        sinSesion()
+        editable(id)
         return aRenderer(await biblioteca.guardarApariencia(id, seleccion))
       }
     ),
     [CANALES.biblioteca.marcarLista]: envolver(
       CANALES.biblioteca.marcarLista,
       async (id, opciones) => {
-        sinSesion()
+        editable(id)
         return aRenderer(
           await (opciones ? biblioteca.marcarLista(id, opciones) : biblioteca.marcarLista(id))
         )

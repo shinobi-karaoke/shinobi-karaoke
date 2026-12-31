@@ -51,7 +51,7 @@ describe('ReproductorAjustes', () => {
     await waitFor(() =>
       expect(actualizar).toHaveBeenCalledWith({ reproductor: { transicion_s: 10 } })
     )
-    expect(screen.getByRole('combobox')).toHaveValue('10')
+    expect(screen.getByRole('combobox', { name: 'Cuenta entre canciones' })).toHaveValue('10')
     expect(screen.queryByTestId('toast')).toBeNull()
   })
 

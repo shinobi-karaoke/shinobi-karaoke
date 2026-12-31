@@ -76,6 +76,7 @@ class Banco {
   enviados: { rol: string; canal: string; carga: unknown }[] = []
   temporizadores: { ms: number; cb: () => void; activo: boolean }[] = []
   config: Config = configPredeterminada()
+  avisarConfig: (c: Config) => void = () => undefined
   actualizaciones: unknown[] = []
   silenciada = false
   silencios: boolean[] = []
@@ -110,6 +111,10 @@ class Banco {
         actualizar: async (parcial) => {
           this.actualizaciones.push(parcial)
           return this.config
+        },
+        suscribir: (cb) => {
+          this.avisarConfig = cb
+          return () => undefined
         }
       },
       abrirVentana: () => this.crearVentana(),
@@ -447,6 +452,37 @@ describe('apertura y cierre', () => {
     await expect(b.servicio.confirmarCierre('eliminar', 0)).rejects.toMatchObject({
       codigo: 'CONFIRMACION_OBSOLETA'
     })
+  })
+
+  it('con otra salida para el editor se edita todo menos lo que suena, y la principal deja de estar muda', async () => {
+    const b = await conCola(1, 2)
+    await b.abrirYSonar()
+    const elegir = (tipo: 'karaoke' | 'dispositivo' | 'silencio') => {
+      b.config = {
+        ...b.config,
+        editor: {
+          ...b.config.editor,
+          salida: { tipo, id: tipo === 'dispositivo' ? 'x' : null, etiqueta: null }
+        }
+      }
+      b.avisarConfig(b.config)
+    }
+    expect(b.servicio.permiteEditar('cancion-2')).toBe(false)
+    expect(b.silenciada).toBe(true)
+    elegir('silencio')
+    expect(b.servicio.permiteEditar('cancion-2')).toBe(true)
+    expect(b.servicio.permiteEditar('cancion-1')).toBe(false)
+    expect(b.silenciada).toBe(true)
+    elegir('dispositivo')
+    expect(b.silenciada).toBe(false)
+    elegir('karaoke')
+    expect(b.silenciada).toBe(true)
+    expect(b.servicio.permiteEditar()).toBe(false)
+    await b.servicio.forzarCierre()
+    expect(b.silenciada).toBe(false)
+    expect(b.servicio.permiteEditar('cancion-1')).toBe(true)
+    b.avisarConfig(b.config)
+    expect(b.silenciada).toBe(false)
   })
 
   it('el bloqueo de edición dura también con el diálogo de cierre abierto, y se libera al cancelar y cerrar', async () => {
