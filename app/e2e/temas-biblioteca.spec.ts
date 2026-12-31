@@ -505,8 +505,9 @@ test.describe('Biblioteca: el reproductor pinta el tema vigente', () => {
       await v.getByRole('option', { name: /^Neón/ }).click()
       await d.getByRole('button', { name: LOTE.aplicar(1) }).click()
       await expect.poll(() => apariencia(datos, idTemas(30)).tema_id).toBe(TEMA_NEON)
-      if (await d.isVisible()) await v.keyboard.press('Escape')
-      await expect(d).toHaveCount(0)
+      // Al terminar, el diálogo enseña el resultado y cambia de título.
+      await v.getByRole('dialog').getByRole('button', { name: LOTE.cerrar }).click()
+      await expect(v.getByRole('dialog')).toHaveCount(0)
       expect(neon.estilo.letra.color).not.toMatch(/^#00FF00$/i)
       await comprobarColor(v, 'Bohemian Rhapsody', neon.estilo.letra.color)
     })
