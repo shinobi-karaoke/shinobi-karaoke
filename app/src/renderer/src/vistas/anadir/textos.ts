@@ -151,6 +151,9 @@ export const PREPARA = {
   siFalta: 'Si no aparece, escribirla desde la voz',
   pideTranscribir: '¿La letra no está en internet? La app puede escribir un borrador.',
   sincronizar: 'Sincronizar cada palabra con la voz',
+  coros: 'Tiene coros de apoyo',
+  corosAyuda:
+    'Lo que venga entre paréntesis en la letra se tratará como coro al sincronizar, para que no mueva la voz principal. En el editor decides si se marca.',
   pideSincronizar:
     'La app puede marcar cada palabra por ti. Sin esta función se usan los tiempos de la letra encontrada, o los marcas en el editor.',
   pideSeparar:

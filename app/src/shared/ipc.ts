@@ -1,9 +1,11 @@
 import {
-  lineaAlineadaSchema,
+  resultadoSincronizarSchema,
   resultadoTranscribirSchema,
-  type LineaAlineada,
+  type ResultadoSincronizar,
   type ResultadoTranscribir
 } from './sincronia'
+import { calidadResumenSchema, calidadSchema, type Calidad } from './calidad'
+import { propuestaVozSchema, type PropuestaVoz } from './letra'
 import { FUNCIONES, type FuncionId } from './funciones'
 import { historialSchema, type EntradaHistorial } from './historial'
 import { listasSchema, operacionListaSchema, type Lista, type OperacionLista } from './listas'
@@ -607,7 +609,9 @@ export const resumenCancionSchema = z.object({
    * Líneas por revisar calculadas por main en memoria para toda «Lista para revisar», con o sin registro de
    * preparación; `null` = aún sin calcular y sin dato guardado.
    */
-  revision: revisionResumenSchema.nullable().optional()
+  revision: revisionResumenSchema.nullable().optional(),
+  /** Nota de calidad si vale para la letra de ahora (ADR 0049). */
+  calidad: calidadResumenSchema.optional()
 })
 export type ResumenCancionIpc = z.infer<typeof resumenCancionSchema>
 
@@ -1811,11 +1815,27 @@ export const sincronizarSchema = z.strictObject({
         id: z.string().min(1).max(200),
         texto: z.string().max(1000),
         /** Inicio puesto a mano, en tiempo de audio. */
-        desde_ms: z.number().int().nonnegative().optional()
+        desde_ms: z.number().int().nonnegative().optional(),
+        /** Palabras de coro, por posición (ADR 0049). */
+        coro: z.array(z.number().int().nonnegative()).max(500).optional()
       })
     )
     .min(1)
     .max(2000)
+})
+/** Escribir solo los tramos cantados que la letra no trae (ADR 0049), en tiempo de audio. */
+export const completarSchema = z.strictObject({
+  cancionId: idCancionSchema,
+  tramos: z
+    .array(
+      z.strictObject({
+        desde_ms: z.number().int().nonnegative(),
+        hasta_ms: z.number().int().positive()
+      })
+    )
+    .min(1)
+    .max(500)
+    .refine((v) => v.every((t) => t.hasta_ms > t.desde_ms), 'Tramo no válido')
 })
 export interface ProgresoVozIpc {
   cancionId: string
@@ -2236,9 +2256,16 @@ export const CONTRATO = {
   // Responden al terminar; el avance llega por `voz:progreso`. No escriben en la canción.
   [CANALES.voz.sincronizar]: {
     args: z.tuple([sincronizarSchema]),
-    res: z.array(lineaAlineadaSchema)
+    res: resultadoSincronizarSchema
   },
   [CANALES.voz.transcribir]: { args: unId, res: resultadoTranscribirSchema },
+  // Por tramo, lo que se oye y encaja con la voz.
+  [CANALES.voz.completar]: {
+    args: z.tuple([completarSchema]),
+    res: z.array(z.array(propuestaVozSchema))
+  },
+  // Escucha la letra guardada y guarda su nota; `null` si no hay nada que juzgar.
+  [CANALES.voz.valorar]: { args: unId, res: calidadSchema.nullable() },
   [CANALES.voz.cancelar]: { args: unId, res: z.void() }
 } as const
 
@@ -2492,8 +2519,10 @@ export interface ApiShinobi {
   /** Sincronía con la voz (ADR 0028; canales confirmados en la pregunta 0166). */
   /** Escuchar la voz separada (ADR 0047). */
   voz: {
-    sincronizar(peticion: z.infer<typeof sincronizarSchema>): Promise<LineaAlineada[]>
+    sincronizar(peticion: z.infer<typeof sincronizarSchema>): Promise<ResultadoSincronizar>
     transcribir(cancionId: string): Promise<ResultadoTranscribir>
+    completar(peticion: z.infer<typeof completarSchema>): Promise<PropuestaVoz[][]>
+    valorar(cancionId: string): Promise<Calidad | null>
     cancelar(cancionId: string): Promise<void>
     alProgreso(cb: (progreso: ProgresoVozIpc) => void): () => void
   }

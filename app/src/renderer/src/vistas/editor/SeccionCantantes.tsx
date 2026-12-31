@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Plus, Users, X } from 'lucide-react'
 import type { Estilo } from '@shared/estilo'
+import { apoyosSugeridos } from '@shared/apoyo'
 import type { Letra } from '@shared/letra'
 import {
   cantantesDe,
@@ -13,6 +14,7 @@ import {
 import { Boton } from '../../componentes/Boton'
 import { ChipParte } from './ChipParte'
 import { etiquetaParte, P, ranuraDe } from './partes'
+import { APOYO } from './textosLetraCompleta'
 import estilos from './editor.module.css'
 
 interface Props {
@@ -108,7 +110,9 @@ export function SeccionCantantes({
   const cantantes = cantantesDe(letra)
   const varios = cantantes.length >= 2
   const cuenta = recuentoPorParte(letra)
-  const entreParentesis = lineasEntreParentesis(letra).length
+  const sueltas = apoyosSugeridos(letra.lineas).size
+  const enteras = lineasEntreParentesis(letra).length
+  const entreParentesis = enteras + sueltas
   const nombreUno = etiquetaParte(letra, 'c1')
   const inactivo = editable ? undefined : true
 
@@ -186,7 +190,9 @@ export function SeccionCantantes({
         ))}
       {entreParentesis > 0 && (
         <>
-          <p className={estilos.funcionMotivo}>ⓘ {P.sugerenciaCoro(entreParentesis)}</p>
+          <p className={estilos.funcionMotivo}>
+            ⓘ {sueltas > 0 ? APOYO.sugerencia(entreParentesis) : P.sugerenciaCoro(enteras)}
+          </p>
           <div className={estilos.funcionFila}>
             <Boton
               data-funcion="marcar-coro"
@@ -194,7 +200,7 @@ export function SeccionCantantes({
               aria-disabled={inactivo}
               onClick={marcarCoro}
             >
-              {P.marcarCoro(entreParentesis)}
+              {sueltas > 0 ? APOYO.marcar : P.marcarCoro(enteras)}
             </Boton>
           </div>
         </>

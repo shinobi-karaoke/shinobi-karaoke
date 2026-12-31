@@ -42,6 +42,7 @@ import { LineaPaso } from './LineaPaso'
 import { BIB_FINES } from './textosAjustarFines'
 import { puedeAjustarFines } from './useAjustarFines'
 import { BIB_PREP } from './textosPreparacion'
+import { NOTA } from '../editor/textosLetraCompleta'
 import { SEL } from './textosSeleccion'
 import {
   continuaHaciaEdicion,
@@ -111,6 +112,8 @@ const ETIQUETA_ACCION = {
   anadirLetra: BIB_PREP.accion.anadirLetra,
   reintentarBusqueda: BIB_PREP.accion.reintentar
 } as const
+
+const ICONO_NOTA = { buena: Check, repasar: Flag, revisar: TriangleAlert } as const
 
 interface TarjetaProps {
   resumen: ResumenCancionIpc
@@ -511,7 +514,7 @@ export function TarjetaCancion({
       data-tarjeta={id}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={activa ? 0 : -1}
-      aria-label={`${textoAriaTarjeta(resumen, d)}${lineaExportacion ? ` ${lineaExportacion.texto}.` : ''}${lineaCola ? ` ${lineaCola.replace(/^▶ /, '')}.` : ''}${seleccion?.marcada ? ' Seleccionada.' : ''}`}
+      aria-label={`${textoAriaTarjeta(resumen, d)}${lineaExportacion ? ` ${lineaExportacion.texto}.` : ''}${lineaCola ? ` ${lineaCola.replace(/^▶ /, '')}.` : ''}${resumen.calidad && !resumen.danada ? ` ${NOTA.tarjeta(resumen.calidad.nota, resumen.calidad.revisarMs)}.` : ''}${seleccion?.marcada ? ' Seleccionada.' : ''}`}
       data-seleccionada={seleccion?.marcada || undefined}
       onFocus={(e) => {
         if (e.target === e.currentTarget) alEnfocar(id)
@@ -639,6 +642,15 @@ export function TarjetaCancion({
                 ? BIB_PREP.revision.linea(resumen.revision.dudosas)
                 : BIB_PREP.revision.sinDudas}
             </span>
+          </p>
+        )}
+        {resumen.calidad && !resumen.danada && (
+          <p
+            className={`t-pequeno ${estilos.lineaRevision}`}
+            data-linea-nota={resumen.calidad.nota}
+          >
+            <Icono icono={ICONO_NOTA[resumen.calidad.nota]} tamano={14} />
+            <span>{NOTA.tarjeta(resumen.calidad.nota, resumen.calidad.revisarMs)}</span>
           </p>
         )}
         {lineaExportacion && <LineaPaso linea={lineaExportacion} />}

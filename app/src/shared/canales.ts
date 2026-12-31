@@ -277,6 +277,8 @@ export const CANALES = {
   voz: {
     sincronizar: 'voz:sincronizar',
     transcribir: 'voz:transcribir',
+    completar: 'voz:completar',
+    valorar: 'voz:valorar',
     cancelar: 'voz:cancelar'
   },
   eventos: {
@@ -553,5 +555,7 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.fondos.cancelar]: PRINCIPAL,
   [CANALES.voz.sincronizar]: PRINCIPAL,
   [CANALES.voz.transcribir]: PRINCIPAL,
+  [CANALES.voz.completar]: PRINCIPAL,
+  [CANALES.voz.valorar]: PRINCIPAL,
   [CANALES.voz.cancelar]: PRINCIPAL
 }

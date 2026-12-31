@@ -17,12 +17,12 @@ interface Opciones {
   anunciar(texto: string): void
 }
 
-const mensajeError = (codigo: string | undefined): string =>
+export const mensajeError = (codigo: string | undefined, otro: string = VZ.error): string =>
   codigo === 'IDIOMA_NO_ADMITIDO'
     ? VZ.idioma
     : codigo === 'MEMORIA_INSUFICIENTE'
       ? VZ.memoria
-      : VZ.error
+      : otro
 
 /**
  * «Sincronizar con la voz» (ADR 0047): main escucha y el editor aplica sobre la letra que tenga al terminar,
@@ -58,7 +58,7 @@ export function useSincronizarVoz(opciones: Opciones) {
     setProgreso({ fase: 'preparando', valor: null })
     const { cancionId: id, letra } = ultimo.current
     try {
-      const alineadas = await window.shinobi.voz.sincronizar({
+      const { lineas: alineadas, sin_letra } = await window.shinobi.voz.sincronizar({
         cancionId: id,
         lineas: lineasParaSincronizar(letra)
       })
@@ -68,8 +68,13 @@ export function useSincronizarVoz(opciones: Opciones) {
       const vigentes = alineadas.filter(
         (a) => o.letra.lineas.find((l) => l.id === a.id)?.texto === pedidos.get(a.id)
       )
-      const r = aplicarSincronia(o.letra, vigentes, { duracionMs: o.duracionMs })
-      if (r.cambiadas.length === 0) {
+      const r = aplicarSincronia(o.letra, vigentes, {
+        duracionMs: o.duracionMs,
+        sinLetra: sin_letra
+      })
+      const huecosNuevos =
+        JSON.stringify(r.letra.voz_sin_letra) !== JSON.stringify(o.letra.voz_sin_letra)
+      if (r.cambiadas.length === 0 && !huecosNuevos) {
         mostrarToast({ tipo: 'info', mensaje: VZ.nada })
         o.anunciar(VZ.nada)
         return
@@ -79,7 +84,7 @@ export function useSincronizarVoz(opciones: Opciones) {
         propuesta: {
           letra: r.letra,
           cambios: [],
-          lineasCambiadas: r.cambiadas.length,
+          lineasCambiadas: Math.max(1, r.cambiadas.length),
           finesFijadosCambiados: 0,
           huecosLargos: 0,
           sinVoz: [],

@@ -1,8 +1,17 @@
 """Montaje del borrador de la letra, sin modelo (ADR 0047)."""
 
 import numpy as np
+import pytest
 
-from shinobi_worker.transcripcion import PalabraOida, en_lineas, huecos, tramos_con_voz
+from shinobi_worker.errores import ArgumentosNoValidos
+from shinobi_worker.transcripcion import (
+    PalabraOida,
+    en_lineas,
+    en_tramos,
+    huecos,
+    tramos_con_voz,
+    transcribir_voz,
+)
 
 
 def _p(texto: str, inicio: float, fin: float, seguridad: float = 0.9, abre: bool = False):
@@ -41,3 +50,28 @@ def test_huecos_solo_donde_suena_la_voz():
 def test_silencio_total():
     assert not tramos_con_voz(np.full(100, -140.0)).any()
     assert en_lineas([]) == []
+
+
+def test_en_tramos_solo_lo_de_dentro_y_sin_frases_inventadas():
+    """ADR 0049: en un silencio el modelo escribe despedidas de video."""
+    oido = [
+        (0, [_p("antes", 6, 6.4), _p("vuelve", 10, 10.5), _p("luna", 10.6, 11)]),
+        (1, [_p("Suscríbete", 20, 20.5), _p("al", 20.5, 20.6), _p("canal", 20.6, 21)]),
+        (2, []),
+    ]
+    r = en_tramos(oido, [[10_000, 11_000], [20_000, 21_000], [30_000, 31_000]])
+    assert [(x["tramo"], x["texto"]) for x in r] == [(0, "Vuelve luna")]
+
+
+@pytest.mark.parametrize("tramos", [[], [[5, 5]], [[0]], [["0", 1]], "x"])
+def test_tramos_no_validos(tramos):
+    with pytest.raises(ArgumentosNoValidos):
+        transcribir_voz(
+            {
+                "entrada": "/v",
+                "modelo_dir": "/m",
+                "dispositivo": "cpu",
+                "idioma": "es",
+                "tramos": tramos,
+            }
+        )

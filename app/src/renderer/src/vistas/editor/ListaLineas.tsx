@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -18,6 +19,8 @@ import {
 } from 'lucide-react'
 import type { Estilo } from '@shared/estilo'
 import { tienePalabrasManuales, type Letra } from '@shared/letra'
+import { palabrasEnPantalla, tienePalabrasDeCoro } from '@shared/apoyo'
+import { SECCIONES, type Seccion } from '@shared/secciones'
 import { inicial, parteDe, textoEnPantalla, tieneReparto } from '@shared/reparto'
 import { contador, formatearTiempo, primeraSinInicio, tiempoMostrado } from '@shared/letras/tiempos'
 import { Boton } from '../../componentes/Boton'
@@ -29,6 +32,7 @@ import { ChipParte } from './ChipParte'
 import type { AnclaMenu } from './MenuQuienCanta'
 import { etiquetaParte, P } from './partes'
 import { E } from './textos'
+import { APOYO, SECCION } from './textosLetraCompleta'
 import { R } from './revision/textos'
 import estilos from './editor.module.css'
 
@@ -58,6 +62,11 @@ interface Props {
   borrarTiempos?(): void
   /** Sube o baja la línea seleccionada un puesto en la letra. */
   moverLinea?(sentido: -1 | 1): void
+  /** «Palabras de coro…» de la línea seleccionada. */
+  abrirPalabrasCoro?(): void
+  /** Rótulo de la parte que empieza en cada línea («Estrofa 2»). */
+  secciones?: ReadonlyMap<string, string>
+  fijarSeccion?(id: string, seccion: Seccion | null): void
   /** Líneas seleccionadas (la principal es `seleccion`); sin ellas, solo la principal. */
   seleccionadas?: readonly string[]
   /** Colores de las partes para los chips; solo se usa con reparto. */
@@ -98,6 +107,9 @@ export function ListaLineas({
   escucharLinea,
   borrarTiempos,
   moverLinea,
+  abrirPalabrasCoro,
+  secciones,
+  fijarSeccion,
   seleccionadas,
   estilo,
   seleccionarVarias,
@@ -105,7 +117,13 @@ export function ListaLineas({
   soloPrincipal,
   solapa
 }: Props) {
-  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{
+    id: string
+    x: number
+    y: number
+    /** El segundo menú: qué parte empieza en la línea. */
+    seccion?: true
+  } | null>(null)
   const lista = useRef<HTMLDivElement>(null)
   const cajaLineas = useRef<HTMLDivElement>(null)
   const botones = useRef(new Map<string, HTMLButtonElement>())
@@ -178,6 +196,16 @@ export function ListaLineas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actual, virtual])
 
+  function itemsSeccion(id: string): ItemMenu[] {
+    const actual = letra.lineas.find((l) => l.id === id)?.seccion ?? null
+    return [null, ...SECCIONES].map((s) => ({
+      id: s ?? 'ninguna',
+      etiqueta: s === null ? SECCION.ninguna : SECCION.nombres[s],
+      marcado: s === actual,
+      alSeleccionar: () => fijarSeccion?.(id, s)
+    }))
+  }
+
   function itemsMenu(id: string, punto: { x: number; y: number }): ItemMenu[] {
     const items: ItemMenu[] = []
     if (abrirPreciso) {
@@ -194,6 +222,21 @@ export function ListaLineas({
         id: 'quien-canta',
         etiqueta: P.menuContextual,
         alSeleccionar: () => abrirQuienCanta(punto, null)
+      })
+    }
+    if (abrirPalabrasCoro) {
+      items.push({
+        id: 'palabras-coro',
+        etiqueta: APOYO.boton,
+        alSeleccionar: abrirPalabrasCoro
+      })
+    }
+    if (fijarSeccion) {
+      items.push({
+        id: 'seccion',
+        etiqueta: SECCION.menu,
+        // El menú se cierra al elegir: el segundo se abre después, en el mismo sitio.
+        alSeleccionar: () => setTimeout(() => setMenu({ id, ...punto, seccion: true }), 0)
       })
     }
     if (escucharLinea) {
@@ -349,6 +392,7 @@ export function ListaLineas({
             const elegida = elegidas.has(el.id)
             const principal = el.id === seleccion
             const suenaCon = solapa?.get(el.id)
+            const rotulo = secciones?.get(el.id)
             const textoParte = parte === 'coro' ? textoEnPantalla({ ...el, parte }) : null
             return (
               <button
@@ -359,7 +403,7 @@ export function ListaLineas({
                 }}
                 type="button"
                 role="option"
-                aria-label={`${E.ariaLinea(n, tiempo, el.texto)}${tienePalabrasManuales(el) ? E.preciso.indicadorAria : ''}${motivo ? R.ariaLinea(motivo) : ''}${reparto ? `, ${P.chip(etiquetaParte(letra, parte))}` : ''}${varias && principal ? P.principal : ''}${suenaCon ? `, ${P.solapa(suenaCon).toLowerCase()}` : ''}`}
+                aria-label={`${rotulo ? `${rotulo}. ` : ''}${E.ariaLinea(n, tiempo, el.texto)}${tienePalabrasManuales(el) ? E.preciso.indicadorAria : ''}${motivo ? R.ariaLinea(motivo) : ''}${reparto ? `, ${P.chip(etiquetaParte(letra, parte))}` : ''}${varias && principal ? P.principal : ''}${suenaCon ? `, ${P.solapa(suenaCon).toLowerCase()}` : ''}`}
                 data-dudosa={motivo ? '' : undefined}
                 data-principal={principal ? '' : undefined}
                 aria-selected={elegida}
@@ -410,6 +454,11 @@ export function ListaLineas({
                 ) : (
                   <span aria-hidden="true" />
                 )}
+                {rotulo && (
+                  <span className={estilos.rotuloSeccion} aria-hidden="true" data-seccion="">
+                    {rotulo}
+                  </span>
+                )}
                 <span className={`t-tiempo ${!tiempo ? estilos.sinTiempo : ''}`}>
                   {tiempo ?? '--:--.--'}
                 </span>
@@ -438,7 +487,16 @@ export function ListaLineas({
                   className={`${estilos.textoLinea} ${parte === 'coro' ? estilos.textoCoro : ''}`}
                   title={el.texto}
                 >
-                  {textoParte?.parentesis ? `(${el.texto})` : el.texto}
+                  {textoParte?.parentesis
+                    ? `(${el.texto})`
+                    : tienePalabrasDeCoro(el)
+                      ? palabrasEnPantalla(el).map((p, k) => (
+                          <Fragment key={k}>
+                            {k > 0 && ' '}
+                            {p.coro ? <em>{p.texto}</em> : p.texto}
+                          </Fragment>
+                        ))
+                      : el.texto}
                 </span>
                 {suenaCon !== undefined && (
                   <Tooltip contenido={P.solapa(suenaCon)}>
@@ -465,14 +523,17 @@ export function ListaLineas({
       </div>
       {menu && (
         <MenuContextual
-          etiqueta={E.preciso.menuFila}
+          key={menu.seccion ? 'seccion' : 'fila'}
+          etiqueta={menu.seccion ? SECCION.campo : E.preciso.menuFila}
           punto={menu}
           alCerrar={() => {
             const id = menu.id
             setMenu(null)
             botones.current.get(id)?.focus({ preventScroll: true })
           }}
-          items={itemsMenu(menu.id, { x: menu.x, y: menu.y })}
+          items={
+            menu.seccion ? itemsSeccion(menu.id) : itemsMenu(menu.id, { x: menu.x, y: menu.y })
+          }
         />
       )}
       <button className={estilos.enlace} type="button" onClick={corregir}>

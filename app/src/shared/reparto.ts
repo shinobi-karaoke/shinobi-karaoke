@@ -1,3 +1,4 @@
+import { normalizarApoyo, tienePalabrasDeCoro } from './apoyo'
 import type { Estilo } from './estilo'
 import type { ElementoLetra, Letra } from './letra'
 
@@ -107,6 +108,11 @@ export function tieneReparto(letra: LetraReparto): boolean {
   return cantantesDe(letra).length >= 2 || lineasDe(letra).some((l) => parteDe(l, letra) === 'coro')
 }
 
+/** Hay algo que canta el coro: una línea entera o unas palabras (ADR 0049). */
+export function tieneCoros(letra: LetraReparto): boolean {
+  return lineasDe(letra).some((l) => parteDe(l, letra) === 'coro' || tienePalabrasDeCoro(l))
+}
+
 /** Dos o más cantantes. */
 export function variosCantantes(letra: Pick<Letra, 'partes'>): boolean {
   return cantantesDe(letra).length >= 2
@@ -144,7 +150,7 @@ export function siguienteRanuraLibre(letra: Pick<Letra, 'partes'>): IdCantante |
  */
 export function normalizarReparto<L extends LetraReparto>(letra: L): L {
   const cantantes = cantantesDe(letra)
-  const lineas = letra.lineas.map((e) => {
+  const lineas = letra.lineas.map(normalizarApoyo).map((e) => {
     const p = e.tipo === 'linea' ? parteDe(e, letra) : 'c1'
     if (p === 'c1') {
       if (e.parte === undefined) return e
@@ -154,7 +160,9 @@ export function normalizarReparto<L extends LetraReparto>(letra: L): L {
   })
   const { partes: previas, ...sinPartes } = letra
   const nivel = previas?.voz_en_coros
-  const hayCompartidas = lineas.some((e) => e.parte === 'todos' || e.parte === 'coro')
+  const hayCompartidas = lineas.some(
+    (e) => e.parte === 'todos' || e.parte === 'coro' || e.palabras_coro !== undefined
+  )
   const soloC1 = cantantes.length === 1 && cantantes[0]!.nombre === null && !hayCompartidas
   const nivelValido = typeof nivel === 'number' && nivel >= 0 && nivel <= 1
   const nivelPropio = nivelValido && nivel !== VOZ_EN_COROS_PREDETERMINADA

@@ -46,6 +46,8 @@ export interface CambioCancion {
   estilo?: Estilo
   /** `null` retira el registro (la preparación detenida sin haber hecho nada). */
   preparacion?: Preparacion | null
+  /** Nota de calidad (ADR 0049). */
+  calidad?: NonNullable<Cancion['calidad']>
   /** Por paso, se fusionan los campos indicados. */
   pasos?: { [P in keyof Pasos]?: Partial<Pasos[P]> }
 }

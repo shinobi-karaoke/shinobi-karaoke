@@ -1,13 +1,17 @@
 """Comando `transcribir-voz`: un borrador de la letra a partir de la voz separada (ADR 0047).
 
-Entrada: `{entrada, modelo_dir, dispositivo, idioma}` (`idioma` nulo = detectarlo). Resultado:
-`{idioma, seguridad_idioma, lineas: [{texto, inicio_ms, fin_ms, dudosa}]}`. Los tiempos son
-aproximados: los finos los pone `alinear-letra`. `dudosa` marca lo que conviene escuchar.
+Entrada: `{entrada, modelo_dir, dispositivo, idioma, tramos?, palabras?}` (`idioma` nulo =
+detectarlo). Resultado: `{idioma, seguridad_idioma, lineas: [{texto, inicio_ms, fin_ms, dudosa}]}`.
+Los tiempos son aproximados: los finos los pone `alinear-letra`. `dudosa` marca lo que conviene
+escuchar. Con `tramos` (`[[desde, hasta], …]` en ms) solo se escuchan esos, cada línea dice el suyo
+(`tramo`) y puede no haber ninguna. Con `palabras: true` se añade `palabras: [{texto, inicio_ms,
+fin_ms, seguridad}]`, la segunda escucha con la que se comparan los tiempos (ADR 0049).
 """
 
 from __future__ import annotations
 
 import os
+import re
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -17,9 +21,9 @@ from typing import Any
 import numpy as np
 
 from . import protocolo
-from .alineacion import PASO_MS, nivel_db
+from .alineacion import PASO_MS, nivel_db, tramos_con_voz
 from .argumentos_separar import DISPOSITIVOS, _claves, _opcion, _ruta
-from .errores import ErrorWorker
+from .errores import ArgumentosNoValidos, ErrorWorker
 from .fonemas import VOCES
 from .voz_audio import FS, leer_voz
 
@@ -34,6 +38,14 @@ SEGURIDAD_MINIMA = 0.5
 FRAGMENTOS_IDIOMA = 5
 #: Más repeticiones seguidas de lo mismo son un bucle del modelo, no un estribillo.
 REPETICIONES_MAXIMAS = 4
+MAX_TRAMOS = 500
+#: Lo que el modelo escribe donde nadie canta: despedidas y créditos de los videos con que aprendió.
+INVENTADAS = re.compile(
+    r"suscr[ií]b|gracias por ver|subt[ií]tulos|amara\.org|dale (a )?like|subscribe"
+    r"|thanks? (you )?for watching|subtitles by|captions by|legendas? (por|pela)"
+    r"|inscreva-se|obrigad[oa] por assistir",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -44,13 +56,6 @@ class PalabraOida:
     seguridad: float
     #: Primera palabra de un segmento del modelo: suele ser un verso nuevo.
     abre: bool = False
-
-
-def tramos_con_voz(db: np.ndarray) -> np.ndarray:
-    """Por cada 10 ms, si suena la voz (25 dB bajo su nivel fuerte)."""
-    if len(db) == 0:
-        return np.zeros(0, bool)
-    return db > max(np.percentile(db, 95) - 25, -60)
 
 
 def huecos(palabras: list[PalabraOida], suena: np.ndarray) -> list[tuple[float, float]]:
@@ -97,6 +102,38 @@ def en_lineas(palabras: Iterable[PalabraOida]) -> list[dict[str, Any]]:
             }
         )
     return salida
+
+
+def en_tramos(
+    escuchadas: list[tuple[int, list[PalabraOida]]], tramos: list[list[int]]
+) -> list[dict[str, Any]]:
+    """Lo oído en cada tramo, en versos, sin lo que se sale de él ni las frases inventadas."""
+    salida = []
+    for i, palabras in escuchadas:
+        desde, hasta = (ms / 1000 for ms in tramos[i])
+        dentro = [
+            p for p in palabras if desde - MARGEN_S <= (p.inicio + p.fin) / 2 <= hasta + MARGEN_S
+        ]
+        salida += [
+            {**x, "tramo": i} for x in en_lineas(dentro) if not INVENTADAS.search(x["texto"])
+        ]
+    return salida
+
+
+def _tramos(v: Any) -> list[list[int]]:
+    if (
+        not isinstance(v, list)
+        or not 0 < len(v) <= MAX_TRAMOS
+        or not all(
+            isinstance(t, list)
+            and len(t) == 2
+            and all(type(ms) is int for ms in t)
+            and 0 <= t[0] < t[1]
+            for t in v
+        )
+    ):
+        raise ArgumentosNoValidos("'tramos' debe ser una lista de [desde, hasta]")
+    return v
 
 
 def _escuchar(
@@ -158,7 +195,9 @@ def _cargar(carpeta: Path, dispositivo: str) -> Any:
 
 
 def transcribir_voz(args: dict[str, Any]) -> None:
-    a = _claves(args, "args", {"entrada", "modelo_dir", "dispositivo", "idioma"})
+    opcionales = {"tramos", "palabras"} & args.keys() if isinstance(args, dict) else set()
+    a = _claves(args, "args", {"entrada", "modelo_dir", "dispositivo", "idioma"} | opcionales)
+    tramos = _tramos(a["tramos"]) if "tramos" in a else None
     entrada = Path(_ruta(a["entrada"], "entrada"))
     carpeta = Path(_ruta(a["modelo_dir"], "modelo_dir"))
     dispositivo = _opcion(a["dispositivo"], "dispositivo", DISPOSITIVOS)
@@ -173,31 +212,59 @@ def transcribir_voz(args: dict[str, Any]) -> None:
         if not idioma:
             idioma, seguridad = _detectar_idioma(modelo, audio)
         protocolo.progreso("escuchando", 0)
-        palabras = _escuchar(
-            modelo, audio, idioma, al_avanzar=lambda v: protocolo.progreso("escuchando", v * 0.9)
-        )
-        palabras.sort(key=lambda p: p.inicio)
-        for desde, hasta in huecos(palabras, tramos_con_voz(nivel_db(audio))):
+
+        def trozo(desde: float, hasta: float) -> list[PalabraOida]:
             a0 = max(0.0, desde - MARGEN_S)
-            trozo = audio[int(a0 * FS) : int((hasta + MARGEN_S) * FS)]
-            palabras += [
-                p
-                for p in _escuchar(modelo, trozo, idioma, a0)
-                if p.inicio >= desde - 0.05 and p.fin <= hasta + 0.05
-            ]
+            return _escuchar(modelo, audio[int(a0 * FS) : int((hasta + MARGEN_S) * FS)], idioma, a0)
+
+        if tramos is not None:
+            escuchadas = []
+            for i, (desde_ms, hasta_ms) in enumerate(tramos):
+                if desde_ms * FS // 1000 < len(audio):
+                    escuchadas.append((i, trozo(desde_ms / 1000, hasta_ms / 1000)))
+                protocolo.progreso("escuchando", (i + 1) / len(tramos))
+        else:
+            palabras = _escuchar(
+                modelo,
+                audio,
+                idioma,
+                al_avanzar=lambda v: protocolo.progreso("escuchando", v * 0.9),
+            )
+            palabras.sort(key=lambda p: p.inicio)
+            for desde, hasta in huecos(palabras, tramos_con_voz(nivel_db(audio))):
+                palabras += [
+                    p
+                    for p in trozo(desde, hasta)
+                    if p.inicio >= desde - 0.05 and p.fin <= hasta + 0.05
+                ]
     except RuntimeError as e:
         if "out of memory" in str(e).lower():
             raise ErrorWorker("MEMORIA_INSUFICIENTE", "No hay memoria suficiente", True) from e
         raise
-    palabras.sort(key=lambda p: p.inicio)
-    lineas = en_lineas(palabras)
-    if not lineas:
-        raise ErrorWorker("LETRA_NO_ENCONTRADA", "No se entendió ninguna palabra")
+    extra: dict[str, Any] = {}
+    if tramos is not None:
+        lineas = en_tramos(escuchadas, tramos)
+    else:
+        palabras.sort(key=lambda p: p.inicio)
+        lineas = en_lineas(palabras)
+        if not lineas:
+            raise ErrorWorker("LETRA_NO_ENCONTRADA", "No se entendió ninguna palabra")
+        if a.get("palabras") is True:
+            extra["palabras"] = [
+                {
+                    "texto": p.texto,
+                    "inicio_ms": round(float(p.inicio) * 1000),
+                    "fin_ms": round(float(p.fin) * 1000),
+                    "seguridad": round(float(p.seguridad), 3),
+                }
+                for p in palabras
+            ]
     protocolo.resultado(
         {
             "idioma": idioma,
             "seguridad_idioma": round(float(seguridad), 3),
             "lineas": lineas,
+            **extra,
             "segundos": round(time.monotonic() - inicio, 2),
         }
     )

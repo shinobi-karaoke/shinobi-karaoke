@@ -2,6 +2,7 @@ import { IDIOMAS_VOZ } from './idioma'
 import { z } from 'zod'
 import { portadaSchema } from './portada'
 import { camposExtraGuardados } from './datosExtra'
+import { calidadSchema } from './calidad'
 import { estiloSchema } from './estilo'
 import { letraSchema } from './letra'
 import { aparienciaSchema } from './temas'
@@ -46,7 +47,9 @@ export const eleccionVozSchema = z.object({
   mezcla: z.boolean(),
   letra: z.enum(['buscar', 'pegar', 'transcribir']),
   transcribir_si_falta: z.boolean(),
-  sincronizar: z.boolean()
+  sincronizar: z.boolean(),
+  /** «Tiene coros de apoyo» (ADR 0049): al sincronizar, lo que va entre paréntesis cede a la voz principal. */
+  coros: z.literal(true).optional().catch(undefined)
 })
 export type EleccionVoz = z.infer<typeof eleccionVozSchema>
 
@@ -241,6 +244,8 @@ export const cancionSchema = z.object({
   letra: letraSchema.nullable(),
   /** Registro de la preparación desatendida (0.2.2). 0.2.1 lo descarta al leer. */
   preparacion: preparacionSchema.optional().catch(undefined),
+  /** Nota de calidad (ADR 0049); solo vale mientras su huella sea la de la letra. */
+  calidad: calidadSchema.optional().catch(undefined),
   /** Selección de tema (ADR 0016 §2). Ausente equivale a propio; no se añade al leer. */
   apariencia: aparienciaSchema.optional(),
   /** Con `propio`, la autoridad; con `tema`/`heredar`, la instantánea de respaldo. */

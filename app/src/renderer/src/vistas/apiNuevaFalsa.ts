@@ -79,6 +79,8 @@ export function apiNuevaFalsa(): Pick<
     voz: {
       sincronizar: noImplementado,
       transcribir: noImplementado,
+      completar: noImplementado,
+      valorar: noImplementado,
       cancelar: () => Promise.resolve(),
       alProgreso: sinBaja
     }

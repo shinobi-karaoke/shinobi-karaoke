@@ -16,6 +16,8 @@ const alineadas = (l: Letra) =>
       palabras: x.texto.split(/\s+/).map(() => null)
     }))
 
+/** Lo que responde main (ADR 0049). */
+const respuesta = (l: Letra) => ({ lineas: alineadas(l), sin_letra: [], silencios: [] })
 const sincronizar = vi.fn()
 const cancelar = vi.fn(() => Promise.resolve())
 beforeEach(() => {
@@ -43,7 +45,7 @@ const montar = (l: Letra) => {
 describe('useSincronizarVoz', () => {
   it('aplica todo en una sola acción, que «Deshacer» revierte de golpe', async () => {
     const l = letra()
-    sincronizar.mockResolvedValue(alineadas(l))
+    sincronizar.mockResolvedValue(respuesta(l))
     const { result, despachar } = montar(l)
     await act(() => result.current.pedir())
     expect(despachar).toHaveBeenCalledTimes(1)
@@ -66,7 +68,7 @@ describe('useSincronizarVoz', () => {
     primera.texto = 'texto distinto'
     rerender({ l: otra })
     await act(async () => {
-      soltar(alineadas(l))
+      soltar(respuesta(l))
       await p
     })
     const nueva = despachar.mock.calls[0]![0].propuesta.letra as Letra

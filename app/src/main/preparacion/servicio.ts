@@ -152,6 +152,8 @@ export interface DependenciasPreparacion {
     /** `false`: la función «Separar la voz» no está instalada y no hay voz que esperar (ADR 0047). */
     disponible?(): boolean
   }
+  /** Con la letra recién sincronizada: nota de calidad y voz sin letra (ADR 0049). No falla. */
+  valorar?(cancionId: string, señal: AbortSignal): Promise<void>
   /** Funciones que escuchan la voz (ADR 0047). `disponible`: instaladas y la canción lo admite. */
   voz?: {
     disponible(tarea: 'sincronizar' | 'transcribir', cancion: Cancion): boolean
@@ -904,6 +906,8 @@ export class ServicioPreparacion {
     if (puestas === 0) return false
     await this.fijar(c, { fines: { metodo: 'alineacion', lineas: puestas } })
     this.deps.registrar?.('info', `${MODULO} ${id}: líneas sincronizadas=${puestas}`)
+    await this.deps.valorar?.(id, c.ctl.signal)
+    this.vivo(c)
     return true
   }
 

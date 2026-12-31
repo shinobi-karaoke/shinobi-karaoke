@@ -14,7 +14,9 @@ import type { EstadoEditor } from './estado'
 import { decimal } from './estilo/textosEspera'
 import { BotonCanta } from './BotonCanta'
 import { P } from './partes'
+import { SECCIONES, type Seccion } from '@shared/secciones'
 import { E } from './textos'
+import { APOYO, SECCION } from './textosLetraCompleta'
 import estilos from './editor.module.css'
 
 type Campo = 'inicio' | 'fin'
@@ -41,6 +43,10 @@ interface Props {
   cerrarBluetooth?(): void
   /** Comodín propio del silencio anterior a la línea; `null` = el de la canción. */
   fijarEspera?(id: string, espera: EsperaHueco | null): void
+  /** «Palabras de coro…» de la línea; sin él (sesión en otra pantalla) no hay botón. */
+  abrirPalabrasCoro?(): void
+  /** Parte de la canción que empieza en la línea; `null` la quita. */
+  fijarSeccion?(id: string, seccion: Seccion | null): void
   /** Marca de revisión de la línea seleccionada (feature 11), bajo su texto. */
   marca?: ReactNode
   /**
@@ -141,7 +147,9 @@ export function PanelSincronia({
   ocupada = false,
   marca,
   canta,
-  fijarEspera
+  fijarEspera,
+  abrirPalabrasCoro,
+  fijarSeccion
 }: Props) {
   const { letra } = edicion.actual
   const { seleccion, seleccionadas } = edicion
@@ -169,6 +177,11 @@ export function PanelSincronia({
           {varias && <h3>{E.lineaN(numeroDeLinea(letra, linea.id), contarLineas(letra))}</h3>}
           <p className={estilos.lineaDetalle}>«{linea.texto}»</p>
           {!varias && canta && <FilaCanta {...canta} />}
+          {abrirPalabrasCoro && (
+            <Boton data-abrir-palabras-coro="" onClick={abrirPalabrasCoro}>
+              {APOYO.boton}
+            </Boton>
+          )}
           {marca}
           {tienePalabrasManuales(linea) && (
             <>
@@ -242,6 +255,25 @@ export function PanelSincronia({
                   ? E.huecoPrevio.entrada
                   : E.huecoPrevio.silencio(decimal(hueco.ms))}
               </small>
+            </label>
+          )}
+          {fijarSeccion && (
+            <label className={estilos.esperaHueco}>
+              <span>{SECCION.campo}</span>
+              <select
+                value={linea.seccion ?? ''}
+                data-campo-seccion=""
+                onChange={(e) =>
+                  fijarSeccion(linea.id, (e.currentTarget.value || null) as Seccion | null)
+                }
+              >
+                <option value="">{SECCION.ninguna}</option>
+                {SECCIONES.map((s) => (
+                  <option key={s} value={s}>
+                    {SECCION.nombres[s]}
+                  </option>
+                ))}
+              </select>
             </label>
           )}
           <Boton onClick={escuchar}>{E.escucharLinea} (L)</Boton>

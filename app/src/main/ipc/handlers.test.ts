@@ -267,14 +267,18 @@ describe('manejadores IPC', () => {
       error: { codigo: 'ERROR_INTERNO' }
     })
     const voz = {
-      sincronizar: vi.fn(() => Promise.resolve([])),
+      sincronizar: vi.fn(() => Promise.resolve({ lineas: [], sin_letra: [], silencios: [] })),
       transcribir: vi.fn(),
+      completar: vi.fn(),
       cancelar: vi.fn()
     }
     const m = crearManejadores({ ...deps, voz })
     const id = '0b6c7a52-6a3e-4c53-9d57-0a3a4f1f0001'
     const peticion = { cancionId: id, lineas: [{ id: 'l1', texto: 'hola' }] }
-    expect(await m[CANALES.voz.sincronizar]([peticion])).toEqual({ ok: true, valor: [] })
+    expect(await m[CANALES.voz.sincronizar]([peticion])).toEqual({
+      ok: true,
+      valor: { lineas: [], sin_letra: [], silencios: [] }
+    })
     expect(voz.sincronizar).toHaveBeenCalledWith(id, peticion.lineas)
     expect(await m[CANALES.voz.sincronizar]([{ ...peticion, lineas: [] }])).toMatchObject({
       ok: false,

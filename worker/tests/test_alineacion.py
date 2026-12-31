@@ -3,14 +3,23 @@
 import numpy as np
 import pytest
 
-from shinobi_worker.alineacion import Palabra, fin_de_linea, montar, viterbi
+from shinobi_worker.alineacion import (
+    Palabra,
+    alinear_letra,
+    alinear_ventanas,
+    fin_de_linea,
+    montar,
+    silencios,
+    viterbi,
+    voz_sin_letra,
+)
 from shinobi_worker.errores import ArgumentosNoValidos, ErrorWorker
 from shinobi_worker.fonemas import a_ids, limpiar
 
 
-def _logp(simbolos: list[int], n: int = 6) -> np.ndarray:
-    p = np.full((len(simbolos), n), 0.02)
-    p[np.arange(len(simbolos)), simbolos] = 1 - 0.02 * (n - 1)
+def _logp(simbolos: list[int], n: int = 6, otros: float = 0.02) -> np.ndarray:
+    p = np.full((len(simbolos), n), otros)
+    p[np.arange(len(simbolos)), simbolos] = 1 - otros * (n - 1)
     return np.log(p).astype(np.float32)
 
 
@@ -106,8 +115,6 @@ def test_limpiar_y_fonemas_compuestos():
 
 
 def test_argumentos():
-    from shinobi_worker.alineacion import alinear_letra
-
     with pytest.raises(ArgumentosNoValidos):
         alinear_letra({"entrada": "/v", "modelo_dir": "/m", "dispositivo": "cpu", "lineas": []})
     with pytest.raises(ArgumentosNoValidos):
@@ -119,3 +126,104 @@ def test_argumentos():
                 "lineas": [{"id": "a", "idioma": "fr", "palabras": ["x"]}],
             }
         )
+
+
+def test_un_coro_que_no_suena_se_salta_y_no_mueve_la_voz_principal():
+    logp = _logp([1, 1, 2, 2, 0, 3, 3, 4, 0], otros=0.001)
+    con = viterbi(logp, [1, 2, 5, 5, 3, 4], opcionales=[(2, 4)])
+    assert con[2] is None and con[3] is None
+    assert [x[0] for x in con if x] == [0, 2, 5, 7]
+    # Si suena, se queda, aunque se pueda saltar.
+    suena = viterbi(_logp([1, 2, 5, 0, 5, 3, 4]), [1, 2, 5, 5, 3, 4], opcionales=[(2, 4)])
+    assert [x and x[0] for x in suena] == [0, 1, 2, 4, 5, 6]
+
+
+def test_un_coro_al_principio_o_al_final_tambien_se_salta():
+    r = viterbi(
+        _logp([0, 0, 1, 1, 2, 2, 0, 0], otros=0.001), [5, 1, 2, 5], opcionales=[(0, 1), (3, 4)]
+    )
+    assert [x is None for x in r] == [True, False, False, True]
+
+
+def test_montar_deja_nulo_el_coro_saltado_y_la_confianza_es_de_la_voz_principal():
+    logp = _logp([1, 1, 2, 2, 0, 0, 0, 3, 3], otros=0.001)
+    db = np.full(18, -20.0)
+    r = montar(logp, db, [[[1], [2], [5, 5]], [[3]]], 20, coros=[{2}, set()])
+    assert r[0]["palabras"][2] is None
+    assert r[0]["confianza"] == pytest.approx(0.995)
+    assert r[1]["inicio_ms"] == 140
+
+
+def test_una_linea_entera_de_coro_a_la_vez_se_busca_sola():
+    # El coro 5 suena dentro de la segunda línea: no cabe en el orden, pero se encuentra.
+    logp = _logp([1, 1, 2, 2, 0, 3, 5, 3, 4, 4])
+    r = montar(
+        logp, np.full(20, -20.0), [[[1], [2]], [[5]], [[3], [4]]], 20, coros=[set(), {0}, set()]
+    )
+    assert r[1]["inicio_ms"] == 120
+    assert r[0]["inicio_ms"] == 0 and r[2]["palabras"][1]["inicio_ms"] == 160
+
+
+def test_voz_sin_letra_senala_lo_que_articula():
+    letra = [{"inicio_ms": 0, "fin_ms": 1000}]
+    canto = [1, 2, 3, 4, 5] * 10  # 1 s a 20 ms por trama
+    silencio = ([0] * 50, -80.0)
+
+    def tramos(resto: tuple[list[int], float]) -> list[dict]:
+        partes = [(canto, -20.0), silencio, resto, silencio]
+        logp = np.concatenate([_logp(s) for s, _ in partes])
+        db = np.concatenate([np.full(len(s) * 2, nivel) for s, nivel in partes])
+        return voz_sin_letra(logp, db, letra, 20)
+
+    assert tramos((canto, -20.0)) == [{"desde_ms": 2000, "hasta_ms": 3000}]
+    # Un «oh» largo y fuerte cuenta; flojo (un eco) o sin sonidos (una respiración), no.
+    oh = [0] * 5 + [1] * 20 + [0] * 5 + [2] * 20
+    assert len(tramos((oh, -20.0))) == 1
+    assert tramos((oh, -35.0)) == []
+    assert tramos(([0] * 50, -20.0)) == []
+    assert tramos((canto[:20], -20.0)) == []
+
+
+def test_silencios_de_un_segundo_o_mas():
+    db = np.concatenate([np.full(100, -20.0), np.full(150, -80.0), np.full(100, -20.0)])
+    assert silencios(db) == [{"desde_ms": 1000, "hasta_ms": 2500}]
+    assert silencios(np.concatenate([db[:100], db[100:180], db[:100]])) == []
+
+
+def test_ventanas_alinea_dentro_del_tramo_y_un_tramo_malo_no_estropea_los_demas():
+    audio = np.random.default_rng(0).normal(0, 0.1, 16000 * 3).astype(np.float32)
+
+    def modelo(trozo: np.ndarray) -> np.ndarray:
+        assert len(trozo) <= 16000
+        return _logp([1, 1, 2, 2, 0, 0])
+
+    ids = [[[1], [2]], [[1, 2, 3, 4, 5, 1, 2, 3]]]
+    r = alinear_ventanas(audio, modelo, ids, [[1000, 2000], [2000, 3000]], 20)
+    assert (r[0]["inicio_ms"], r[0]["palabras"][1]["inicio_ms"]) == (1000, 1040)
+    assert r[1]["inicio_ms"] is None and r[1]["palabras"] == [None]
+
+
+@pytest.mark.parametrize(
+    "mas",
+    [
+        [{"coro": [2]}],
+        [{"coro": "0"}],
+        [{"ventana": [5, 5]}],
+        [{"ventana": [0]}],
+        [{"ventana": [0, 10]}, {}],
+    ],
+)
+def test_argumentos_de_coro_y_ventana(mas):
+    lineas = [
+        {"id": str(i), "idioma": "es", "palabras": ["a", "b"], **x} for i, x in enumerate(mas)
+    ]
+    with pytest.raises(ArgumentosNoValidos):
+        alinear_letra({"entrada": "/v", "modelo_dir": "/m", "dispositivo": "cpu", "lineas": lineas})
+
+
+def test_un_silencio_corto_dentro_de_la_ultima_palabra_cierra_la_linea():
+    from shinobi_worker.alineacion import Palabra, fin_de_linea
+
+    # Suena 500 ms, calla 600 ms y vuelve a sonar: menos que un silencio de los que se comunican.
+    db = np.concatenate([np.full(50, -10.0), np.full(60, -90.0), np.full(90, -10.0)])
+    assert fin_de_linea(db, Palabra(0, 2000, 0.9), 2000) <= 600

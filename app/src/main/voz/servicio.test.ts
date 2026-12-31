@@ -90,3 +90,81 @@ describe('ServicioVoz', () => {
     expect(t.servicio.enUso('sincronizar')).toBe(false)
   })
 })
+
+describe('palabras de coro y voz sin letra (ADR 0049)', () => {
+  const eleccion = {
+    idioma: 'es' as const,
+    mezcla: false,
+    letra: 'buscar' as const,
+    transcribir_si_falta: true,
+    sincronizar: true
+  }
+
+  it('«Tiene coros de apoyo» trata como coro lo que va entre paréntesis; sin ella, solo lo marcado', async () => {
+    const t = montar()
+    const lineas = [
+      { id: 'a', texto: 'hola luna (hola luna)' },
+      { id: 'b', texto: 'canta el río', coro: [2] }
+    ]
+    await t.servicio.sincronizar('x', lineas)
+    t.cancion.fuente.eleccion = { ...eleccion, coros: true }
+    await t.servicio.sincronizar('x', lineas)
+    const coros = t.trabajador.mock.calls.map((c) =>
+      (c[1].lineas as { coro?: number[] }[]).map((l) => l.coro)
+    )
+    expect(coros).toEqual([
+      [undefined, [2]],
+      [[2, 3], [2]]
+    ])
+  })
+
+  it('completa solo los tramos pedidos y descarta lo que no encaja con la voz', async () => {
+    const t = montar()
+    t.cancion.fuente.eleccion = eleccion
+    const p = { inicio_ms: 5000, fin_ms: 5400, confianza: 0.8 }
+    t.trabajador
+      .mockResolvedValueOnce({
+        idioma: 'es',
+        lineas: [
+          { tramo: 0, texto: 'vuelve luna', dudosa: false },
+          { tramo: 1, texto: 'gracias por todo', dudosa: false }
+        ]
+      })
+      .mockResolvedValueOnce({
+        lineas: [
+          { id: '0', inicio_ms: 5000, fin_ms: 6000, confianza: 0.7, palabras: [p, null] },
+          { id: '1', inicio_ms: 9000, fin_ms: 9900, confianza: 0.2, palabras: [p, p, p] }
+        ]
+      })
+    const r = await t.servicio.completar('x', [
+      { desde_ms: 5000, hasta_ms: 6000 },
+      { desde_ms: 9000, hasta_ms: 10_000 }
+    ])
+    expect(r).toEqual([
+      [
+        {
+          texto: 'vuelve luna',
+          inicio_ms: 5000,
+          fin_ms: 6000,
+          confianza: 0.7,
+          palabras: [{ inicio_ms: 5000, fin_ms: 5400 }, null]
+        }
+      ],
+      []
+    ])
+    expect(t.trabajador.mock.calls[0]![1].tramos).toEqual([
+      [5000, 6000],
+      [9000, 10_000]
+    ])
+    expect((t.trabajador.mock.calls[1]![1].lineas as { ventana: number[] }[])[0]!.ventana).toEqual([
+      4700, 6300
+    ])
+  })
+
+  it('sin la función de escribir no se puede completar', async () => {
+    const t = montar({ modelos: ['sincronizar'] })
+    await expect(
+      t.servicio.completar('x', [{ desde_ms: 0, hasta_ms: 1000 }])
+    ).rejects.toMatchObject({ codigo: 'MODELO_NO_DISPONIBLE' })
+  })
+})

@@ -4,12 +4,15 @@ import { ESPERAS_HUECO } from './espera'
 import {
   ORIGENES_FIN,
   elementoLetraSchema,
+  huecosVozSchema,
   palabraSchema,
+  palabrasCoroSchema,
   partesEscrituraSchema,
   revisadaSchema,
   type ElementoLetra
 } from './letra'
 import { PARTES_ESCRITAS } from './reparto'
+import { SECCIONES } from './secciones'
 
 /**
  * Contratos de la búsqueda e importación de letras (Fase 4, 0077; ADR 0005 Revisión 2026-11-05).
@@ -151,7 +154,10 @@ export const tiempoElementoSchema = z.strictObject({
   /** Quién canta la línea (ADR 0029 §2): ausente = `c1`, que no se escribe. El editor envía siempre el reparto completo. */
   parte: z.enum(PARTES_ESCRITAS).optional(),
   /** Comodín propio del silencio anterior; ausente = el de la canción. */
-  espera: z.enum(ESPERAS_HUECO).optional()
+  espera: z.enum(ESPERAS_HUECO).optional(),
+  /** Palabras de coro de la línea (ADR 0049) y parte de la canción que empieza en ella; ausentes = no tiene. */
+  palabras_coro: palabrasCoroSchema.optional(),
+  seccion: z.enum(SECCIONES).optional()
 })
 
 export const guardarTiemposSchema = z
@@ -171,6 +177,22 @@ export const guardarTiemposSchema = z
       .optional(),
     /** Reparto de la letra (ADR 0029 §2): `null` = quitarlo; ausente = conservar el que hay. */
     partes: partesEscrituraSchema.nullable().optional(),
+    /** Voz sin letra (ADR 0049): `null` = quitarla; ausente = conservar la que hay. */
+    voz_sin_letra: huecosVozSchema.nullable().optional(),
+    /**
+     * Líneas que el editor ha añadido a la letra guardada, y las que quita al deshacerlo. Las demás líneas
+     * deben seguir todas en `tiempos`.
+     */
+    nuevas: z
+      .array(
+        z.strictObject({
+          id: z.string().min(1).max(200),
+          texto: z.string().trim().min(1).max(1000)
+        })
+      )
+      .max(500)
+      .optional(),
+    quitadas: z.array(z.string().min(1).max(200)).max(500).optional(),
     tiempos: z.array(tiempoElementoSchema).max(MAX_ELEMENTOS_LETRA)
   })
   .refine(

@@ -24,7 +24,9 @@ import {
   type ErrorRendererIpc,
   type OrigenRapido,
   type EstadoFuncionesIpc,
-  type LineaAlineada,
+  type Calidad,
+  type PropuestaVoz,
+  type ResultadoSincronizar,
   type ResultadoTranscribir,
   type EstimacionSeparacion,
   type EstimacionCancion,
@@ -206,8 +208,9 @@ export interface FuncionesIpc {
 
 /** Escuchar la voz separada (ADR 0047): sincronizar y escribir la letra. */
 export interface VozIpc {
-  sincronizar(id: string, lineas: { id: string; texto: string }[]): Promise<LineaAlineada[]>
+  sincronizar(id: string, lineas: { id: string; texto: string }[]): Promise<ResultadoSincronizar>
   transcribir(id: string): Promise<ResultadoTranscribir>
+  completar(id: string, tramos: { desde_ms: number; hasta_ms: number }[]): Promise<PropuestaVoz[][]>
   cancelar(id: string): void
 }
 
@@ -417,6 +420,8 @@ export interface DependenciasIpc {
   runtime: RuntimeIpc
   funciones?: FuncionesIpc
   voz?: VozIpc
+  /** Nota de calidad (ADR 0049). */
+  calidad?: { valorar(id: string): Promise<Calidad | null> }
   /** Respuesta del renderer a la solicitud de cierre (`cierre.ts`). */
   fijarGuardadoPendiente?(pendiente: boolean): void
   confirmarCierre(): Promise<void>
@@ -1072,6 +1077,13 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
       voz().sincronizar(cancionId, lineas)
     ),
     [CANALES.voz.transcribir]: envolver(CANALES.voz.transcribir, (id) => voz().transcribir(id)),
+    [CANALES.voz.completar]: envolver(CANALES.voz.completar, ({ cancionId, tramos }) =>
+      voz().completar(cancionId, tramos)
+    ),
+    [CANALES.voz.valorar]: envolver(CANALES.voz.valorar, (id) => {
+      if (!deps.calidad) throw new Error('Las funciones de voz no están disponibles.')
+      return deps.calidad.valorar(id)
+    }),
     [CANALES.voz.cancelar]: envolver(CANALES.voz.cancelar, async (id) => voz().cancelar(id)),
     [CANALES.separacion.separar]: envolver(CANALES.separacion.separar, (id) =>
       separacion().separar(id)

@@ -17,6 +17,7 @@ import type {
   ResumenCancionIpc
 } from '@shared/ipc'
 import { modalidadEfectiva } from '@shared/cancion'
+import type { ElementoLetra } from '@shared/letra'
 import { claveAlbumTexto, claveAlbum, claveArtista } from '@shared/index'
 import { apiNuevaFalsa, bibliotecaNuevaFalsa, letrasNuevasFalsas } from '../apiNuevaFalsa'
 import { aparienciaResumenPrueba } from '../biblioteca/resumenPrueba'
@@ -332,26 +333,44 @@ export function apiEditorFalsa(opciones: OpcionesApiEditor = {}): {
         exigirId(peticion.cancionId)
         const { letra } = cancion
         const { tiempos, offset_ms, desfase_corregido_ms } = peticion
+        // Como main (ADR 0049): añade `nuevas`, quita `quitadas` y sigue el orden de `tiempos`.
+        const lineas = tiempos.map(({ id }): ElementoLetra | undefined => {
+          const nueva = peticion.nuevas?.find((l) => l.id === id)
+          return nueva
+            ? { ...nueva, tipo: 'linea', inicio_ms: null, fin_ms: null, palabras: null }
+            : letra?.lineas.find((l) => l.id === id)
+        })
         if (
           sesionId !== sesionActiva ||
           !letra ||
-          letra.lineas.length !== tiempos.length ||
-          letra.lineas.some((linea, i) => linea.id !== tiempos[i]?.id)
+          letra.lineas.some(
+            ({ id }) => !peticion.quitadas?.includes(id) && !tiempos.some((t) => t.id === id)
+          ) ||
+          lineas.some((linea) => linea === undefined)
         )
           throw error('LETRA_DESACTUALIZADA')
         // Como main: `desfase_corregido_ms` número = se anota, `null` = se borra, ausente = igual; cambiar
         // `offset_ms` retira `revisada` de todas las líneas (pregunta 0172).
-        const { desfase_corregido_ms: previo, partes: partesPrevias, ...sinDesfase } = letra
+        const {
+          desfase_corregido_ms: previo,
+          partes: partesPrevias,
+          voz_sin_letra: huecosPrevios,
+          ...sinDesfase
+        } = letra
+        const huecos = peticion.voz_sin_letra === undefined ? huecosPrevios : peticion.voz_sin_letra
         const desfase = desfase_corregido_ms === undefined ? previo : desfase_corregido_ms
         // Reparto (ADR 0029 §2): `partes` null = quitar, ausente = conservar; `parte` ausente = `c1`.
         const partes = peticion.partes === undefined ? partesPrevias : peticion.partes
         const resultado = letraSchema.safeParse({
           ...sinDesfase,
           ...(partes ? { partes } : {}),
+          ...(huecos ? { voz_sin_letra: huecos } : {}),
           offset_ms,
           ...(desfase != null ? { desfase_corregido_ms: desfase } : {}),
-          lineas: letra.lineas.map((linea, i) => {
+          lineas: lineas.map((linea, i) => {
             const nueva = { ...linea, ...tiempos[i] }
+            if (tiempos[i]?.palabras_coro === undefined) delete nueva.palabras_coro
+            if (tiempos[i]?.seccion === undefined) delete nueva.seccion
             if (tiempos[i]?.parte === undefined) delete nueva.parte
             if (offset_ms !== letra.offset_ms) delete nueva.revisada
             return nueva
