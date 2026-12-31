@@ -26,7 +26,8 @@ export const PREP = {
   sincronizando: 'Sincronizando cada palabra con la voz…',
   esperaSeparacion: 'Empezará al terminar la separación.',
   res: {
-    candidatas: (n: number) => `${n} ${plural(n, 'candidata', 'candidatas')} en LRCLIB`,
+    candidatas: (n: number, local?: boolean) =>
+      `${n} ${plural(n, 'candidata', 'candidatas')}${local ? '' : ' en LRCLIB'}`,
     noEncontrada: 'No encontrada',
     instrumental: 'Instrumental, según LRCLIB',
     sinConexion: 'Sin conexión',

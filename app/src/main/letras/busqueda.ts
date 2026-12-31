@@ -3,6 +3,7 @@ import { MAX_IDS_BUSQUEDA } from '../../shared'
 import { evaluarEncajeConPicos, type VeredictoEncaje } from '../../shared/encaje'
 import { lrcALetra, textoPlanoALetra } from '../../shared/letras'
 import {
+  ID_LETRA_LOCAL,
   sincroniaDe,
   type BusquedaLetra,
   type CandidatoLetra,
@@ -39,6 +40,8 @@ export interface OpcionesBusquedaLetras {
   cacheMs?: number
   /** Picos de la voz separada (ADR 0024 §2); sin ellos los candidatos salen sin encaje. */
   picos?: { nivelBase(cancionId: string): Promise<NivelBase | null> }
+  /** Letra `.lrc` que estaba junto al audio (ADR 0051): compite con las de LRCLIB y vale sin conexión. */
+  letraLocal?: (cancionId: string) => Promise<ElementoLetra[] | null>
   /** Evento `letras:encaje` cuando los picos terminan después de buscar. */
   emitirEncaje?: (evento: EventoEncajeLetras) => void
   /**
@@ -70,7 +73,10 @@ export function aBusquedaGuardada(r: ResultadoBusquedaLetra | Error): BusquedaGu
       resultado: 'elige',
       candidatas: r.candidatos.length,
       motivo: null,
-      ids: r.candidatos.slice(0, MAX_IDS_BUSQUEDA).map((c) => c.lrclib_id)
+      ids: r.candidatos
+        .filter((c) => !c.local)
+        .slice(0, MAX_IDS_BUSQUEDA)
+        .map((c) => c.lrclib_id)
     }
   }
   if (r instanceof ErrorLrclib) {
@@ -400,6 +406,9 @@ export class BusquedaLetras {
     if (usuario.aborted) throw cancelada()
 
     const candidatos = this.ordenar(registros, m.duracion_ms)
+    const local = await this.candidatoLocal(p.cancionId, cancion.metadatos)
+    if (usuario.aborted) throw cancelada()
+    if (local) candidatos.unshift(local)
     if (candidatos.length === 0) {
       if (instrumentalGet || instrumental) {
         throw new ErrorLrclib('INSTRUMENTAL', 'La canción es instrumental.')
@@ -409,6 +418,8 @@ export class BusquedaLetras {
       throw new ErrorLrclib('LETRA_NO_ENCONTRADA', 'Sin resultados')
     }
     const resultado: ResultadoBusquedaLetra = { candidatos, instrumental: instrumentalGet }
+    // Sin red solo está la del archivo: la próxima vez se vuelve a preguntar.
+    if (primerError && candidatos.every((c) => c.local)) return resultado
     this.cache.set(p.cancionId, {
       titulo,
       artista,
@@ -464,6 +475,26 @@ export class BusquedaLetras {
     if (!previa || previa.hasta <= this.ahora()) return null
     const c = previa.resultado.candidatos.find((x) => x.lrclib_id === lrclibId)
     return c ? { titulo: c.titulo, artista: c.artista, album: c.album } : null
+  }
+
+  private async candidatoLocal(
+    cancionId: string,
+    m: { titulo: string; artista: string; album: string | null; duracion_ms: number }
+  ): Promise<CandidatoLetra | null> {
+    const lineas = await this.o.letraLocal?.(cancionId).catch(() => null)
+    if (!lineas) return null
+    return {
+      lrclib_id: ID_LETRA_LOCAL,
+      titulo: m.titulo,
+      artista: m.artista,
+      album: m.album,
+      // Un LRC no dice cuánto dura su canción: se supone la del audio que tiene al lado.
+      duracion_ms: m.duracion_ms,
+      diferencia_ms: 0,
+      sincronia: sincroniaDe(lineas),
+      lineas,
+      local: true
+    }
   }
 
   private aCandidato(r: RegistroLrclib, duracionMs: number): CandidatoLetra | null {

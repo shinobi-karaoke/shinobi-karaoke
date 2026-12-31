@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Cancion } from '../../shared'
+import type { Cancion, ElementoLetra } from '../../shared'
 import { leerFixtureLetraJson } from '../../shared/__fixtures__/letras'
 import type { RegistroApp } from '../registro'
 import { aBusquedaGuardada, BusquedaLetras } from './busqueda'
@@ -46,6 +46,7 @@ function montar(
     activa?: () => boolean
     rutas?: (ruta: string) => RespuestaMinima
     preparacion?: Cancion['preparacion']
+    letraLocal?: ElementoLetra[]
   } = {}
 ) {
   const d = doble(opciones.rutas)
@@ -72,7 +73,8 @@ function montar(
     biblioteca: { obtener: (id) => (id === 'c1' ? cancion : null), actualizar: vi.fn() as never },
     cliente,
     registro,
-    ...(opciones.activa ? { automaticaActiva: opciones.activa } : {})
+    ...(opciones.activa ? { automaticaActiva: opciones.activa } : {}),
+    letraLocal: async () => opciones.letraLocal ?? null
   })
   return { b, ...d }
 }
@@ -227,5 +229,34 @@ describe('candidatoPorId', () => {
     const c = await b.candidatoPorId('c1', r.resultado!.candidatos[0]!.lrclib_id)
     expect(c).not.toBeNull()
     expect(peticiones).toHaveLength(antes)
+  })
+})
+
+describe('letra .lrc junto al audio (ADR 0051)', () => {
+  const letraLocal: ElementoLetra[] = [
+    { id: 'a', tipo: 'linea', texto: 'Verso local', inicio_ms: 1000, fin_ms: null, palabras: null }
+  ]
+  it('compite con las de LRCLIB sin contar como una de sus letras', async () => {
+    const { b } = montar({
+      letraLocal,
+      rutas: (ruta) => (ruta === '/api/get' ? resp(200, REGISTRO) : resp(404))
+    })
+    const r = await b.buscarParaPreparacion('c1', { explicita: true })
+    expect(r.resultado!.candidatos.map((c) => c.local ?? false)).toStrictEqual([true, false])
+    expect(r.busqueda).toMatchObject({ resultado: 'elige', candidatas: 2, ids: [REGISTRO.id] })
+  })
+
+  it('sirve sin conexión y con el servicio caído, sin recordar que no había más', async () => {
+    const { b, peticiones } = montar({ letraLocal, rutas: () => resp(500) })
+    const r = await b.buscarParaPreparacion('c1', { explicita: true })
+    expect(r.busqueda).toMatchObject({ resultado: 'elige', candidatas: 1, ids: [] })
+    const antes = peticiones.length
+    await b.buscar({
+      cancionId: 'c1',
+      titulo: 'Canción inventada',
+      artista: 'Grupo inventado',
+      usarCache: true
+    })
+    expect(peticiones.length).toBeGreaterThan(antes)
   })
 })

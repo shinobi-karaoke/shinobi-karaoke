@@ -17,7 +17,7 @@ from typing import Any
 import numpy as np
 
 from . import protocolo
-from .alineacion import PASO_MS, nivel_db
+from .alineacion import PASO_MS, nivel_db, tramos_con_voz
 from .argumentos_separar import DISPOSITIVOS, _claves, _opcion, _ruta
 from .errores import ErrorWorker
 from .fonemas import VOCES
@@ -44,13 +44,6 @@ class PalabraOida:
     seguridad: float
     #: Primera palabra de un segmento del modelo: suele ser un verso nuevo.
     abre: bool = False
-
-
-def tramos_con_voz(db: np.ndarray) -> np.ndarray:
-    """Por cada 10 ms, si suena la voz (25 dB bajo su nivel fuerte)."""
-    if len(db) == 0:
-        return np.zeros(0, bool)
-    return db > max(np.percentile(db, 95) - 25, -60)
 
 
 def huecos(palabras: list[PalabraOida], suena: np.ndarray) -> list[tuple[float, float]]:

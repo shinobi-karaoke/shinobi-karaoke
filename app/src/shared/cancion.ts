@@ -146,8 +146,14 @@ export const MOTIVOS_NO_ELIGE = [
   'duda',
   'noCoincide',
   'soloTexto',
-  'sinComprobar'
+  'sinComprobar',
+  /** Ninguna se parece a lo que se oye, o ninguna encaja al alinearla con la voz (ADR 0051). */
+  'noSeOye',
+  'noEncaja'
 ] as const
+/** Cómo se eligió la letra cuando no fue por sus tiempos (ADR 0051). */
+export const METODOS_ELECCION = ['oida', 'alineada'] as const
+export type MetodoEleccion = (typeof METODOS_ELECCION)[number]
 export type MotivoNoElige = (typeof MOTIVOS_NO_ELIGE)[number]
 export const RESULTADOS_BUSQUEDA = [
   'elegida',
@@ -186,7 +192,9 @@ export const preparacionSchema = z.object({
       fecha: fechaIso.catch(CREADA_POR_DEFECTO),
       lrclib_id: z.number().int().nullable().catch(null),
       /** La app la eligió sin poder comprobarla con la voz (0.2.3; 0.2.2 ignora el campo). */
-      sin_comprobar: z.literal(true).optional().catch(undefined)
+      sin_comprobar: z.literal(true).optional().catch(undefined),
+      /** Se eligió por lo que se oye, no por sus tiempos (ADR 0051). */
+      metodo: z.enum(METODOS_ELECCION).optional().catch(undefined)
     })
     .nullable()
     .optional()

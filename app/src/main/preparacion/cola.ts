@@ -76,7 +76,10 @@ export interface DependenciasCola {
     obtener(): Pick<Config, 'preparacion'>
     actualizar(parcial: ConfigParcial): Promise<unknown>
   }
-  diario: Pick<DiarioPendientes, 'alta' | 'enCurso' | 'baja' | 'tomarHeredadas' | 'restaurar'>
+  diario: Pick<
+    DiarioPendientes,
+    'alta' | 'enCurso' | 'enEspera' | 'baja' | 'tomarHeredadas' | 'restaurar'
+  >
   /** Minutos que faltan para esa canción (duración × factor medido); `null` si no se sabe. */
   estimarMin(cancionId: string): number | null
   /** Vuelve a encolar la descarga (`fuente.reintentar`) o la separación de una canción. */
@@ -89,6 +92,8 @@ export interface DependenciasCola {
   ahora?(): number
   /** Ejecuta `fn` pasados `ms`; devuelve la función que lo cancela. Sustituible por un reloj falso. */
   programar?(fn: () => void, ms: number): () => void
+  /** Una canción ya separada va a escuchar su voz: la siguiente separación espera (ADR 0051). */
+  vozOcupada?(): boolean
   registrar?(nivel: 'info' | 'aviso' | 'error', mensaje: string): void
 }
 
@@ -255,12 +260,14 @@ export class ColaPreparacion {
    * se reanuda en pausa. Devuelve cuántas entradas retomó. Main lo llama tras la comprobación del runtime.
    */
   async reanudarAlAbrir(): Promise<number> {
-    const retomar = this.deps.diario
-      .tomarHeredadas()
+    const heredadas = this.deps.diario.tomarHeredadas()
+    if (heredadas.length === 0) return 0
+    const retomar = heredadas
       .filter((e) => this.deps.biblioteca.obtener(e.cancionId))
-      .map((e) => ({ ...e, interrupciones: e.interrupciones + (e.enCurso ? 1 : 0) }))
+      // Solo cuentan las seguidas: si la última vez no le había llegado el turno, no la paró ese trabajo.
+      .map((e) => ({ ...e, interrupciones: e.enCurso ? e.interrupciones + 1 : 0 }))
       .filter((e) => e.interrupciones < 2)
-    for (const e of retomar) this.deps.diario.restaurar(e)
+    this.deps.diario.restaurar(retomar)
     for (const e of retomar) {
       this.anadir(e.cancionId)
       await this.relanzar(e.cancionId, undefined, e.tipo, e.finesSinMarca)
@@ -299,12 +306,22 @@ export class ColaPreparacion {
     }
   }
 
+  /**
+   * El worker escucha (o deja de escuchar) la voz de una canción. Solo entonces su preparación está «en curso»
+   * para el diario: las demás esperan su turno, y un cierre brusco no debe contarles como interrupción.
+   */
+  escuchando(id: string, activo: boolean): void {
+    if (activo) this.deps.diario.enCurso(id, 'preparacion')
+    else this.deps.diario.enEspera(id, 'preparacion')
+  }
+
   // --- Lo que pasa en el gestor y en las corridas ------------------------------------------------
 
   private retiene(t: TrabajoRetenible): boolean {
     if (this.pausada()) return true
     if (this.sondeando !== null && t.cancionId === this.sondeando) return false
-    if (this.separacionesParadas !== null && t.cola === 'pesada') return true
+    if (t.cola === 'pesada' && (this.separacionesParadas !== null || this.deps.vozOcupada?.()))
+      return true
     return this.descargasParadas !== null && t.comando === 'descargar-youtube'
   }
 
@@ -366,7 +383,6 @@ export class ColaPreparacion {
       this.cierre = false
       if (e.finesSinMarca) this.deps.diario.alta(e.id, 'preparacion', { finesSinMarca: true })
       else this.deps.diario.alta(e.id, 'preparacion')
-      this.deps.diario.enCurso(e.id, 'preparacion')
       this.anadir(e.id)
       return
     }

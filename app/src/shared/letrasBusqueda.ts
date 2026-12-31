@@ -75,6 +75,9 @@ export const eventoEncajeLetrasSchema = z.object({
 })
 export type EventoEncajeLetras = z.infer<typeof eventoEncajeLetrasSchema>
 
+/** Id del candidato que sale del `.lrc` junto al audio (ADR 0051): LRCLIB empieza en 1. */
+export const ID_LETRA_LOCAL = 0
+
 export const candidatoLetraSchema = z.object({
   lrclib_id: z.number().int(),
   titulo: z.string(),
@@ -86,7 +89,9 @@ export const candidatoLetraSchema = z.object({
   diferencia_ms: z.number().int(),
   lineas: z.array(elementoLetraSchema),
   /** Encaje con la voz (ADR 0024 §2); null o ausente si no hay picos o el candidato es solo texto. */
-  encaje: encajeCandidatoSchema.nullable().optional()
+  encaje: encajeCandidatoSchema.nullable().optional(),
+  /** Es el `.lrc` que estaba junto al audio: no viene de LRCLIB y su duración no se conoce. */
+  local: z.literal(true).optional()
 })
 export type CandidatoLetra = z.infer<typeof candidatoLetraSchema>
 

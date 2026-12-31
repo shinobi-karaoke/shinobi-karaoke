@@ -1,3 +1,5 @@
+import type { MetodoEleccion } from '@shared/cancion'
+
 /** Textos de la vista Letra para la preparación desatendida (docs/ux/05 · 0.2.2 · Feature 5, `let.prep.*`). */
 export const LP = {
   elegida:
@@ -10,6 +12,18 @@ export const LP = {
   },
   elegidaCorregida: (d: string, adelantada: boolean): string =>
     `Elegimos esta letra por ti: es la coincidencia exacta de LRCLIB. Iba ${d} s ${adelantada ? 'adelantada' : 'atrasada'} y la hemos corregido.`,
+  elegidaOida: 'Elegimos esta letra por ti: es la que más se parece a lo que se oye en tu audio.',
+  elegidaAlineada: 'Elegimos esta letra por ti: es la que mejor encaja con la voz de tu audio.',
+  elegidaLocal: 'Elegimos por ti la letra que estaba junto a tu archivo: coincide con tu audio.',
+  /** `let.prep.elegida.sinTiempos`. */
+  sinTiempos: 'No hemos podido comprobar sus tiempos: al revisarla, fíjate en que vaya con la voz.',
+  /** `prog.prep.r1.letra`, variantes de ADR 0051. */
+  corta: {
+    oida: 'Letra de LRCLIB, la que más se parece a lo que se oye.',
+    alineada: 'Letra de LRCLIB, la que mejor encaja con la voz.',
+    local: 'Letra del archivo que estaba junto al audio.'
+  },
+  localOrigen: 'Junto a tu archivo',
   verOtras: 'Ver otras candidatas',
   cerrarAviso: 'Cerrar aviso',
   actual: 'Letra actual',
@@ -25,12 +39,36 @@ export const LP = {
       'no podemos comprobarlas con tu audio: la voz casi no tiene pausas o las letras no marcan dónde acaba cada línea',
     noCoincide: 'ninguna coincide con tu audio',
     soloTexto: 'solo hay letras sin sincronizar',
-    sinComprobar: 'no pudimos comprobarla con tu audio'
+    sinComprobar: 'no pudimos comprobarla con tu audio',
+    noSeOye: 'ninguna se parece a lo que se oye en tu audio',
+    noEncaja: 'ninguna encaja con la voz de tu audio'
   },
   continuando: 'Terminando de preparar la canción…'
 } as const
 
 export type MotivoElige = Exclude<keyof typeof LP.motivo, 'sinArtista' | 'limitada'>
+
+export interface ComoSeEligio {
+  metodo?: MetodoEleccion | undefined
+  /** Es el `.lrc` que estaba junto al audio. */
+  local?: boolean | undefined
+  sinComprobar?: boolean | undefined
+}
+
+/**
+ * Texto de una letra elegida por lo que se oye o que estaba junto al archivo (ADR 0051); `null` = la de
+ * siempre, elegida por sus tiempos en LRCLIB. `corta`: la del progreso y la del editor.
+ */
+export function textoComoSeEligio(e: ComoSeEligio, corta = false): string | null {
+  const textos = corta
+    ? LP.corta
+    : { oida: LP.elegidaOida, alineada: LP.elegidaAlineada, local: LP.elegidaLocal }
+  const texto = e.local ? textos.local : e.metodo ? textos[e.metodo] : null
+  if (texto === null || !e.sinComprobar) return texto
+  // Sin comprobar no se dice que coincide.
+  const base = e.local && !corta ? 'Elegimos por ti la letra que estaba junto a tu archivo.' : texto
+  return `${base} ${LP.sinTiempos}`
+}
 
 /**
  * Motivo de «Elige la letra» (`let.prep.motivo.*`). `sinArtista` tiene prioridad cuando el artista está vacío

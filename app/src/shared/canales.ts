@@ -271,7 +271,8 @@ export const CANALES = {
   /** Imagen o video de fondo (ADR 0036). */
   fondos: {
     elegir: 'fondos:elegir',
-    cancelar: 'fondos:cancelar'
+    cancelar: 'fondos:cancelar',
+    guardarImagen: 'fondos:guardarImagen'
   },
   /** Sincronía con la voz (ADR 0028 §3; canales confirmados en la pregunta 0166). */
   voz: {
@@ -551,6 +552,7 @@ export const ROLES_POR_CANAL: Record<NombreCanalInvocable, readonly RolVentana[]
   [CANALES.almacenamiento.vaciarCaches]: PRINCIPAL,
   [CANALES.fondos.elegir]: PRINCIPAL,
   [CANALES.fondos.cancelar]: PRINCIPAL,
+  [CANALES.fondos.guardarImagen]: PRINCIPAL,
   [CANALES.voz.sincronizar]: PRINCIPAL,
   [CANALES.voz.transcribir]: PRINCIPAL,
   [CANALES.voz.cancelar]: PRINCIPAL

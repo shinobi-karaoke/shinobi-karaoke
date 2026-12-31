@@ -390,7 +390,7 @@ export interface DependenciasIpc {
     'estado' | 'liberar' | 'detener' | 'uso' | 'vaciarCaches'
   >
   /** Imagen o video de fondo (ADR 0036). */
-  fondos?: Pick<ServicioFondos, 'elegir' | 'cancelar' | 'guardarPortada'>
+  fondos?: Pick<ServicioFondos, 'elegir' | 'cancelar' | 'guardarPortada' | 'guardarImagen'>
   /** Solicitud de cierre sin responder (la pregunta el renderer al montar su diálogo de cierre). */
   solicitudCierrePendiente?(): import('../../shared/sesion').SolicitudCierreIpc | null
   preparacion?: PreparacionIpc
@@ -826,6 +826,9 @@ export function crearManejadores(deps: DependenciasIpc): Record<CanalInvocable, 
     ),
     [CANALES.fondos.elegir]: envolver(CANALES.fondos.elegir, () => fondos().elegir()),
     [CANALES.fondos.cancelar]: envolver(CANALES.fondos.cancelar, () => fondos().cancelar()),
+    [CANALES.fondos.guardarImagen]: envolver(CANALES.fondos.guardarImagen, (jpeg) =>
+      fondos().guardarImagen(jpeg)
+    ),
     [CANALES.copias.cancelar]: envolver(CANALES.copias.cancelar, ({ trabajoId }) =>
       copias().cancelar(trabajoId)
     ),

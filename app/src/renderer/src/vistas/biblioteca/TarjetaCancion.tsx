@@ -17,6 +17,7 @@ import {
 import { estiloPredeterminado, fondoVisible } from '@shared/estilo'
 import { urlDePortada } from '../portada/imagen'
 import { POR } from '../portada/textos'
+import { TPOR } from '../portada/textosTema'
 import { artistaConInvitados } from '@shared/datosExtra'
 import type { ResumenCancionIpc } from '@shared/ipc'
 import { useExportaciones } from '../../exportacion/contexto'
@@ -63,6 +64,7 @@ export interface AccionesTarjeta {
   editar(id: string): void
   editarDatos(id: string): void
   cambiarPortada(id: string): void
+  crearTemaPortada?(id: string): void
   volverABorrador(id: string): void
   descargarDirecta(id: string): void
   /** Relanza el paso con error o interrumpido sin salir de la Biblioteca (0070). */
@@ -390,6 +392,13 @@ export function TarjetaCancion({
       etiqueta: POR.menu,
       alSeleccionar: () => acciones.cambiarPortada(id)
     })
+    if (acciones.crearTemaPortada) {
+      items.push({
+        id: 'temaPortada',
+        etiqueta: TPOR.menu,
+        alSeleccionar: () => acciones.crearTemaPortada?.(id)
+      })
+    }
   }
   if (acciones.anadirALista && !resumen.danada) {
     items.push({

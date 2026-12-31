@@ -111,6 +111,12 @@ function resumenPreparacion(c: Cancion): ResumenPreparacionIpc | null {
     revisada: p.revisada,
     eleccionAutomatica: p.eleccion?.por === 'app',
     eleccionSinComprobar: p.eleccion?.por === 'app' && p.eleccion.sin_comprobar === true,
+    ...(p.eleccion?.por === 'app' && p.eleccion.metodo
+      ? { eleccionMetodo: p.eleccion.metodo }
+      : {}),
+    ...(p.eleccion?.por === 'app' && p.eleccion.lrclib_id === null && c.letra?.origen === 'archivo'
+      ? { eleccionLocal: true }
+      : {}),
     desfaseCorregido: c.letra?.desfase_corregido_ms !== undefined
   }
 }

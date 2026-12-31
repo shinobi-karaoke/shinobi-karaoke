@@ -11,7 +11,18 @@ import { esInstrumental } from '../../shared/cancion'
 import { aplicaPreparar } from '../../shared/derivados'
 import { ESPERA_LEGADA } from '../../shared/espera'
 import { evaluarEncajeConPicos } from '../../shared/encaje'
+import {
+  encajaAlineada,
+  encajeAlineado,
+  inventadas,
+  palabrasDe,
+  parecidoConLoOido,
+  PARECIDO_MINIMO,
+  partirVersosLargos,
+  puntosAlineada
+} from '../../shared/eleccionVoz'
 import type { CambioPreparacionIpc } from '../../shared/ipc'
+import type { ElementoLetra } from '../../shared/letra'
 import { detectarVoz } from '../../shared/silencios'
 import { proponerAjusteSilenciosSinSolapes } from '../../shared/solapes'
 import type { ResultadoBusquedaLetra } from '../../shared/letrasBusqueda'
@@ -20,7 +31,14 @@ import type { BusquedaGuardada } from '../letras/busqueda'
 import type { ResultadoComprobacionGuardada } from '../letras/comprobacion'
 import { ErrorLrclib } from '../letras/lrclib'
 import type { NivelBase } from '../picos/formato'
-import { elegirLetra, NO_ELIGE_GUARDADO, type CandidatoEvaluado } from './eleccion'
+import {
+  agruparPorTexto,
+  elegirDelGrupo,
+  elegirLetra,
+  NO_ELIGE_GUARDADO,
+  type CandidatoEvaluado,
+  type DecisionEleccion
+} from './eleccion'
 
 const MODULO = 'preparacion'
 
@@ -30,6 +48,8 @@ export const REINTENTOS_BUSQUEDA_MS: readonly number[] = [60_000]
 export const SONDEO_MS = 500
 /** Tope de espera a que se generen los picos de la voz (4 min de audio tardan segundos). */
 export const ESPERA_PICOS_MAXIMA_MS = 5 * 60_000
+/** Letras distintas que se alinean, como mucho, para elegir: cada una vuelve a escuchar la canción. */
+export const MAX_LETRAS_ALINEADAS = 4
 
 /** Motivos por los que `preparar` omite una canción (ADR 0025 §7). */
 export type MotivoOmitida =
@@ -107,13 +127,15 @@ export interface DependenciasPreparacion {
     guardar(
       peticion: {
         cancionId: string
-        origen: 'lrclib' | 'manual'
+        origen: 'lrclib' | 'manual' | 'archivo'
         lrclib_id: number | null
         lineas: ResultadoBusquedaLetra['candidatos'][number]['lineas']
         desfase_ms?: number
       },
       opciones: {
         porPreparacion: true
+        /** Marca como coro las líneas enteras entre paréntesis (ADR 0051). */
+        coros?: boolean
         datosLrclib?: { titulo: string; artista: string; album: string | null }
       }
     ): Promise<unknown>
@@ -126,7 +148,9 @@ export interface DependenciasPreparacion {
     aplicarSincronia?(
       cancionId: string,
       alineadas: readonly LineaAlineada[],
-      dudosas?: ReadonlySet<string>
+      dudosas?: ReadonlySet<string>,
+      /** Sustituyen a las guardadas: los versos largos, ya partidos. */
+      lineas?: readonly ElementoLetra[]
     ): Promise<{ lineas: number } | null>
     /** Aviso de que el editor soltó la canción (0394). Devuelve la baja. */
     alLiberarEdicion?(cb: (cancionId: string) => void): () => void
@@ -162,6 +186,8 @@ export interface DependenciasPreparacion {
       señal: AbortSignal
     ): Promise<LineaAlineada[]>
   }
+  /** Una canción ha dejado de necesitar la voz: las separaciones que esperaban pueden seguir. */
+  alSoltarVoz?(): void
   /** Pausa de toda la cola (usuario o parada automática): no se empieza ninguna búsqueda mientras dure. */
   retenida?(): boolean
   /** Hay una sesión en vivo (ADR 0017 §9): no se escribe en la canción hasta que acabe. */
@@ -205,10 +231,18 @@ interface Corrida {
   ctl: AbortController
   /** Tiempos y texto de la letra en el último momento conocido (para ver si la toca el usuario). */
   firma: string | null
+  /** La letra la puso la app en esta corrida: sus versos se pueden partir. */
+  propia: boolean
   /** La letra la escribió la app desde la voz: líneas que conviene escuchar. */
   dudosas: Set<string>
   /** La corrida está escribiendo la letra: lo que cambie no es del usuario. */
   escribiendo: boolean
+  /** Le toca escuchar la voz en cuanto esté separada (o ya lo hace): la separación siguiente espera. */
+  conVoz: boolean
+  /** Lo que se oye en la canción, si ya se escuchó: no se repite. */
+  oido: ResultadoTranscribir | null
+  /** Última alineación, con los textos que la dieron: si se guarda esa letra, no se repite. */
+  alineada: { textos: string; lineas: LineaAlineada[] } | null
   fin: Promise<void>
 }
 
@@ -232,6 +266,9 @@ export function lineasTranscritas(
     }
   })
 }
+
+const palabrasDeCandidato = (e: CandidatoEvaluado): string[] =>
+  e.candidato.lineas.flatMap((l) => (l.tipo === 'linea' ? palabrasDe(l.texto) : []))
 
 /** Tiempos y texto de las líneas (sin `offset_ms`: una corrección del desfase no es una edición). */
 const firmaDeLetra = (c: Cancion | null): string | null =>
@@ -454,11 +491,16 @@ export class ServicioPreparacion {
       firma: firmaDeLetra(previa),
       dudosas: new Set(),
       escribiendo: false,
+      propia: false,
+      conVoz: false,
+      oido: null,
+      alineada: null,
       fin: Promise.resolve()
     }
     this.corridas.set(cancionId, c)
     this.avisarCorrida({ tipo: 'inicio', id: cancionId, origen, finesSinMarca })
     c.fin = this.ejecutar(c).finally(() => {
+      this.soltarVoz(c)
       this.corridas.delete(cancionId)
       this.resultados.delete(cancionId)
       this.avisarCorrida({
@@ -484,6 +526,25 @@ export class ServicioPreparacion {
         this.deps.registrar?.('error', `${MODULO}: oyente de corridas falló: ${String(err)}`)
       }
     }
+  }
+
+  /**
+   * Alguna canción ya separada está a punto de escuchar su voz o escuchándola: la siguiente separación espera,
+   * para que cada canción se termine en cuanto se separa y no al final del lote (ADR 0051).
+   */
+  ocupaVoz(): boolean {
+    return [...this.corridas.values()].some(
+      (c) =>
+        c.conVoz &&
+        this.deps.biblioteca.obtener(c.id)?.pasos.separacion.estado === 'completado' &&
+        (this.puedeOir(c.id, 'sincronizar') || this.puedeOir(c.id, 'transcribir'))
+    )
+  }
+
+  private soltarVoz(c: Corrida): void {
+    if (!c.conVoz) return
+    c.conVoz = false
+    this.deps.alSoltarVoz?.()
   }
 
   /** Canciones con una corrida en marcha. */
@@ -559,12 +620,15 @@ export class ServicioPreparacion {
     await this.fijar(c, { estado: 'en_curso', error: null })
     const letra = await this.pasoBuscar(c)
     if (letra === 'fin') return
+    c.conVoz = true
     const nivel = await this.pasoEsperar(c)
     if (nivel === 'fin') return
     if (letra === 'transcribir') {
       if (!(await this.pasoTranscribir(c))) return
     } else if (!(await this.pasoComprobar(c, nivel))) return
-    if (!(await this.pasoSincronizar(c))) await this.pasoFines(c, nivel)
+    const sincronizada = await this.pasoSincronizar(c)
+    this.soltarVoz(c)
+    if (!sincronizada) await this.pasoFines(c, nivel)
     const cancion = this.deps.biblioteca.obtener(id)
     if (!cancion) throw new Detenida('eliminar')
     const { dudosas, importantes } = (await this.deps.contarDudosas(cancion)) ?? {
@@ -682,8 +746,9 @@ export class ServicioPreparacion {
       if (e === 'completado') return 'ok'
       if (e === 'error') return 'error'
       if (e === 'en_curso') vistaEnCurso = true
-      // Cancelada desde la tarjeta (vuelve a `pendiente`) o interrumpida: la cadena se detiene.
-      if (e === 'interrumpido') return 'parada'
+      // Cancelada desde la tarjeta (vuelve a `pendiente`) o interrumpida: la cadena se detiene. Tras un cierre,
+      // la que se retoma sigue `interrumpido` hasta que le llega el turno.
+      if (e === 'interrumpido') return this.deps.separacion?.hayTrabajo(id) ? undefined : 'parada'
       if (
         e === 'pendiente' &&
         (vistaEnCurso || (lanzada && !this.deps.separacion?.hayTrabajo(id)))
@@ -734,7 +799,7 @@ export class ServicioPreparacion {
         encaje:
           nivel && candidato.sincronia !== 'texto' ? this.encajeDe(candidato.lineas, nivel) : null
       }))
-      const decision = elegirLetra(evaluados)
+      const decision = (await this.elegirPorVoz(c, evaluados, nivel)) ?? elegirLetra(evaluados)
       if (decision.tipo === 'no_elige') {
         this.deps.registrar?.('info', `${MODULO} ${id}: elige la letra (${decision.motivo})`)
         const busqueda = this.deps.biblioteca.obtener(id)?.preparacion?.busqueda
@@ -754,18 +819,23 @@ export class ServicioPreparacion {
           await this.deps.letras.guardar(
             {
               cancionId: id,
-              origen: 'lrclib',
-              lrclib_id: candidato.lrclib_id,
+              origen: candidato.local ? 'archivo' : 'lrclib',
+              lrclib_id: candidato.local ? null : candidato.lrclib_id,
               lineas: candidato.lineas,
               ...(desfaseMs === null ? {} : { desfase_ms: desfaseMs })
             },
             {
               porPreparacion: true,
-              datosLrclib: {
-                titulo: candidato.titulo,
-                artista: candidato.artista,
-                album: candidato.album
-              }
+              coros: true,
+              ...(candidato.local
+                ? {}
+                : {
+                    datosLrclib: {
+                      titulo: candidato.titulo,
+                      artista: candidato.artista,
+                      album: candidato.album
+                    }
+                  })
             }
           )
         })
@@ -775,8 +845,9 @@ export class ServicioPreparacion {
           eleccion: {
             por: 'app',
             fecha: this.ahora().toISOString(),
-            lrclib_id: candidato.lrclib_id,
-            ...(sinComprobar ? { sin_comprobar: true as const } : {})
+            lrclib_id: candidato.local ? null : candidato.lrclib_id,
+            ...(sinComprobar ? { sin_comprobar: true as const } : {}),
+            ...(decision.metodo ? { metodo: decision.metodo } : {})
           },
           ...(desfaseMs === null ? {} : { desfase_ms: desfaseMs })
         })
@@ -797,6 +868,112 @@ export class ServicioPreparacion {
       if (desfase !== undefined) await this.fijar(c, { desfase_ms: desfase })
     })
     return true
+  }
+
+  /**
+   * Elige por lo que se oye (ADR 0051). Con «Escribir la letra», la que más se parece a lo oído; solo con
+   * «Sincronizar», la que mejor encaja al alinearla. `null`: decide la regla de los tiempos, como sin esas
+   * funciones, porque no se pudo escuchar o porque ya hay una única letra comprobada.
+   */
+  private async elegirPorVoz(
+    c: Corrida,
+    evaluados: readonly CandidatoEvaluado[],
+    nivel: NivelBase | null
+  ): Promise<DecisionEleccion | null> {
+    const grupos = agruparPorTexto(evaluados)
+    if (grupos.length === 0) return null
+    const porTiempos = elegirLetra(evaluados)
+    if (grupos.length === 1 && porTiempos.tipo === 'elige' && !porTiempos.sinComprobar) return null
+    const propios = this.quiereSincronizar(c.id)
+    const anotar = (metodo: string, valor: number): void =>
+      this.deps.registrar?.(
+        'info',
+        `${MODULO} ${c.id}: ${String(grupos.length)} letras distintas; la mejor, ${metodo} ${valor.toFixed(2)}`
+      )
+    if (this.puedeOir(c.id, 'transcribir')) {
+      const oido = await this.oir(c).catch((e: unknown) => {
+        this.vivo(c)
+        this.avisarSinOir(c, e)
+        return null
+      })
+      if (oido) {
+        const palabras = oido.lineas.flatMap((l) => palabrasDe(l.texto))
+        const notas = grupos.map((g) => parecidoConLoOido(palabrasDeCandidato(g[0]!), palabras))
+        const mejor = Math.max(...notas)
+        anotar('parecido', mejor)
+        return mejor >= PARECIDO_MINIMO
+          ? elegirDelGrupo(grupos[notas.indexOf(mejor)]!, 'oida', propios)
+          : { tipo: 'no_elige', motivo: 'no_se_oye' }
+      }
+    }
+    if (!this.puedeOir(c.id, 'sincronizar')) return null
+    const voz = nivel ? detectarVoz({ pasoMs: nivel.pasoMs, pares: nivel.pares }).intervalos : []
+    let mejor: {
+      puntos: number
+      grupo: CandidatoEvaluado[]
+      alineada: Corrida['alineada']
+    } | null = null
+    for (const grupo of grupos.slice(0, MAX_LETRAS_ALINEADAS)) {
+      const lineas = grupo[0]!.candidato.lineas.filter((l) => l.tipo === 'linea')
+      try {
+        const r = await this.alinear(c, lineas)
+        const encaje = encajeAlineado(r, voz)
+        const puntos = puntosAlineada(encaje)
+        if (encajaAlineada(encaje) && (!mejor || puntos > mejor.puntos)) {
+          mejor = { puntos, grupo, alineada: c.alineada }
+        }
+      } catch (e) {
+        this.vivo(c)
+        // Una letra que no cabe en la voz no es la suya; con cualquier otro fallo no se puede juzgar ninguna.
+        if ((e as { codigo?: string }).codigo === 'AUDIO_DEMASIADO_CORTO') continue
+        this.avisarSinOir(c, e)
+        return null
+      }
+    }
+    if (!mejor) return { tipo: 'no_elige', motivo: 'no_encaja' }
+    anotar('encaje', mejor.puntos)
+    c.alineada = mejor.alineada
+    return elegirDelGrupo(mejor.grupo, 'alineada', propios)
+  }
+
+  private avisarSinOir(c: Corrida, e: unknown): void {
+    const codigo = String((e as { codigo?: string }).codigo ?? e)
+    this.deps.registrar?.('aviso', `${MODULO} ${c.id}: no se pudo elegir por la voz: ${codigo}`)
+  }
+
+  /** Lo que se oye en la canción; se escucha una sola vez por corrida. */
+  private async oir(c: Corrida): Promise<ResultadoTranscribir> {
+    c.oido ??= await this.deps.voz!.transcribir(c.id, c.ctl.signal)
+    this.vivo(c)
+    return c.oido
+  }
+
+  /** Alinea unas líneas; si son las mismas de la última vez, reutiliza el resultado con sus ids. */
+  private async alinear(
+    c: Corrida,
+    lineas: readonly { id: string; texto: string }[]
+  ): Promise<LineaAlineada[]> {
+    const textos = JSON.stringify(lineas.map((l) => l.texto.trim()))
+    if (c.alineada?.textos === textos && c.alineada.lineas.length === lineas.length) {
+      return c.alineada.lineas.map((a, i) => ({ ...a, id: lineas[i]!.id }))
+    }
+    const r = await this.deps.voz!.sincronizar(
+      c.id,
+      lineas.map((l) => ({ id: l.id, texto: l.texto })),
+      c.ctl.signal
+    )
+    this.vivo(c)
+    c.alineada = { textos, lineas: r }
+    return r
+  }
+
+  /** La app pondrá los tiempos de esta canción: los que traiga la letra no cuentan. */
+  private quiereSincronizar(id: string): boolean {
+    return (
+      this.deps.letras.aplicarSincronia !== undefined &&
+      this.deps.biblioteca.obtener(id)?.fuente.eleccion?.sincronizar !== false &&
+      this.puedeOir(id, 'sincronizar')
+    )
   }
 
   private encajeDe(
@@ -827,7 +1004,7 @@ export class ServicioPreparacion {
     await this.fijar(c, { paso: 'transcribiendo' })
     let r: ResultadoTranscribir
     try {
-      r = await this.deps.voz!.transcribir(id, c.ctl.signal)
+      r = await this.sinInventadas(c, await this.oir(c))
     } catch (e) {
       this.vivo(c)
       const codigo = (e as { codigo?: string }).codigo ?? 'ERROR_INTERNO'
@@ -851,9 +1028,10 @@ export class ServicioPreparacion {
           lrclib_id: null,
           lineas: lineasTranscritas(r)
         },
-        { porPreparacion: true }
+        { porPreparacion: true, coros: true }
       )
     })
+    c.propia = true
     const escritas = (this.deps.biblioteca.obtener(id)?.letra?.lineas ?? []).filter(
       (l) => l.tipo === 'linea'
     )
@@ -861,6 +1039,36 @@ export class ServicioPreparacion {
       escritas.forEach((l, i) => r.lineas[i]!.dudosa && c.dudosas.add(l.id))
     this.deps.registrar?.('info', `${MODULO} ${id}: letra escrita desde la voz (${r.idioma})`)
     return true
+  }
+
+  /**
+   * Quita lo que el modelo se inventó donde no se canta: al alinearlo, no aparece en la voz (ADR 0051). Sin
+   * «Sincronizar» no se puede saber y se queda todo.
+   */
+  private async sinInventadas(c: Corrida, r: ResultadoTranscribir): Promise<ResultadoTranscribir> {
+    if (!this.quiereSincronizar(c.id)) return r
+    let fuera: Set<string>
+    try {
+      fuera = inventadas(
+        await this.alinear(
+          c,
+          r.lineas.map((l, i) => ({ id: String(i), texto: l.texto }))
+        ),
+        new Map(r.lineas.map((l, i) => [String(i), l.texto]))
+      )
+    } catch (e) {
+      this.vivo(c)
+      this.avisarSinOir(c, e)
+      return r
+    }
+    if (fuera.size === 0) return r
+    this.deps.registrar?.(
+      'info',
+      `${MODULO} ${c.id}: líneas oídas que no están en la voz=${String(fuera.size)}`
+    )
+    const lineas = r.lineas.filter((_, i) => !fuera.has(String(i)))
+    if (lineas.length === 0) throw { codigo: 'LETRA_NO_ENCONTRADA' }
+    return { ...r, lineas }
   }
 
   /**
@@ -874,19 +1082,15 @@ export class ServicioPreparacion {
       !cancion?.letra ||
       cancion.letra.intacta !== true ||
       cancion.estado !== 'borrador' ||
-      cancion.fuente.eleccion?.sincronizar === false ||
-      !this.deps.letras.aplicarSincronia ||
-      !this.puedeOir(id, 'sincronizar')
+      !this.quiereSincronizar(id)
     ) {
       return false
     }
     await this.fijar(c, { paso: 'sincronizando' })
-    const lineas = cancion.letra.lineas
-      .filter((l) => l.tipo === 'linea')
-      .map((l) => ({ id: l.id, texto: l.texto }))
+    const lineas = cancion.letra.lineas.filter((l) => l.tipo === 'linea')
     let alineadas: LineaAlineada[]
     try {
-      alineadas = await this.deps.voz!.sincronizar(id, lineas, c.ctl.signal)
+      alineadas = await this.alinear(c, lineas)
     } catch (e) {
       this.vivo(c)
       this.deps.registrar?.(
@@ -896,9 +1100,23 @@ export class ServicioPreparacion {
       return false
     }
     this.vivo(c)
+    // Solo en la letra que puso la app: los versos que escribió o eligió el usuario se quedan como están.
+    const partida =
+      c.propia || cancion.preparacion?.eleccion?.por === 'app'
+        ? partirVersosLargos(cancion.letra.lineas, alineadas)
+        : null
+    if (partida) {
+      alineadas = partida.alineadas
+      for (const [nueva, de] of partida.origen) if (c.dudosas.has(de)) c.dudosas.add(nueva)
+    }
     let r: { lineas: number } | null = null
     await this.escribirLetra(c, async () => {
-      r = await this.deps.letras.aplicarSincronia!(id, alineadas, c.dudosas)
+      r = await this.deps.letras.aplicarSincronia!(
+        id,
+        alineadas,
+        c.dudosas,
+        partida && partida.origen.size > 0 ? partida.lineas : undefined
+      )
     })
     const puestas = (r as { lineas: number } | null)?.lineas ?? 0
     if (puestas === 0) return false
@@ -1014,6 +1232,8 @@ export class ServicioPreparacion {
   /** Escribe la letra respetando `EDICION_BLOQUEADA` y sin tomar el cambio por una edición del usuario. */
   private async escribirLetra(c: Corrida, escribir: () => Promise<void>): Promise<void> {
     while (this.deps.edicionBloqueada()) {
+      // Una sesión en vivo puede durar horas: que las separaciones no esperen por esta canción.
+      this.soltarVoz(c)
       await this.esperar(this.sondeoMs, c.ctl.signal)
       this.vivo(c)
     }
