@@ -208,6 +208,7 @@ const api: ApiShinobi = {
     transcribir: (id) => invocar(CANALES.voz.transcribir, id),
     completar: (peticion) => invocar(CANALES.voz.completar, peticion),
     valorar: (id) => invocar(CANALES.voz.valorar, id),
+    comprobadas: (peticion) => invocar(CANALES.voz.comprobadas, peticion),
     cancelar: (id) => invocar(CANALES.voz.cancelar, id),
     alProgreso: (cb) => suscribir(CANALES.eventos.vozProgreso, cb)
   },

@@ -2623,6 +2623,11 @@ function EditorActivo({
                                 caducada: completa.nota.caducada,
                                 tramos: completa.nota.tramos,
                                 palabras: completa.nota.palabras,
+                                editable: repartoEditable,
+                                comprobar: (palabra, usar) => {
+                                  cerrarAplicandoPreciso()
+                                  completa.nota.comprobar(palabra, usar)
+                                },
                                 progreso: completa.nota.progreso,
                                 motivo: !vozSeparada
                                   ? VZ.sinVoz

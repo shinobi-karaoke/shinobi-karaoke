@@ -23,6 +23,9 @@ export const NOTAS = ['buena', 'repasar', 'revisar'] as const
 export type Nota = (typeof NOTAS)[number]
 
 const ms = z.number().int().nonnegative()
+export const palabrasDudosasSchema = z
+  .array(z.object({ ms, escrita: z.string().max(1000), oida: z.string().max(1000) }))
+  .max(100)
 export const calidadSchema = z.object({
   nota: z.enum(NOTAS),
   /** Lo que conviene escuchar, en orden y en tiempo de audio. */
@@ -37,11 +40,7 @@ export const calidadSchema = z.object({
     )
     .max(500),
   /** Palabras que la segunda escucha oyó distintas. Suele equivocarse ella: es para comprobar, no un error. */
-  palabras: z
-    .array(z.object({ ms, escrita: z.string(), oida: z.string() }))
-    .max(100)
-    .optional()
-    .catch(undefined),
+  palabras: palabrasDudosasSchema.optional().catch(undefined),
   /** Se comparó con la segunda escucha. */
   segunda_escucha: z.boolean().catch(false),
   /** Letra para la que vale (`huellaCalidad`): si cambia, la nota caduca. */
