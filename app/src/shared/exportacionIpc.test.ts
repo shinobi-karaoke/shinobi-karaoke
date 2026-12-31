@@ -211,6 +211,8 @@ describe('config.exportacion', () => {
       fps: 30,
       carpeta: null,
       coros: true,
+      graficos: null,
+      factor_graficos: null,
       factor_corrector: 1
     })
   })
@@ -236,6 +238,8 @@ describe('config.exportacion', () => {
       fps: 30,
       carpeta: null,
       coros: true,
+      graficos: null,
+      factor_graficos: null,
       factor_corrector: 8
     })
   })

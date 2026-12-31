@@ -69,6 +69,8 @@ describe('configSchema (lectura tolerante)', () => {
         fps: 30,
         carpeta: null,
         coros: true,
+        graficos: null,
+        factor_graficos: null,
         factor_corrector: 1
       },
       aviso_youtube_aceptado: null,
@@ -170,6 +172,8 @@ describe('configSchema (lectura tolerante)', () => {
     expect(ok({ editor: { carriles_juntos: true } })).toBe(true)
     expect(ok({ exportacion: { coros: false } })).toBe(true)
     expect(ok({ exportacion: { coros: 'no' } })).toBe(false)
+    expect(ok({ exportacion: { graficos: true } })).toBe(true)
+    expect(ok({ exportacion: { factor_graficos: 1 } })).toBe(false)
     expect(ok({ exportacion: { carpeta: '/x' } })).toBe(false)
   })
   it('el renderer ya no puede escribir estilo_predeterminado (0170)', () => {

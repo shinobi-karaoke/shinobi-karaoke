@@ -131,6 +131,7 @@ import {
 } from './exportacion/ventana'
 import { Destinos } from './exportacion/destinos'
 import { DiarioExportacion } from './exportacion/diario'
+import { SondeoGraficos } from './exportacion/graficos'
 import { ServicioExportacion } from './exportacion/servicio'
 import { GestorReposo } from './ventana/reposo'
 import { ServicioSesion } from './sesion/servicio'
@@ -1283,6 +1284,16 @@ if (instanciaUnica)
         }),
         diario: new DiarioExportacion(rutaDatos()),
         ejecutar,
+        // En Mac no hay codificador libre por hardware (ADR 0050).
+        ...(process.platform === 'darwin'
+          ? {}
+          : {
+              graficos: new SondeoGraficos({
+                ejecutar,
+                dirDatos: rutaDatos(),
+                registrar: (nivel, mensaje) => registro.escribir(nivel, 'exportacion', mensaje)
+              })
+            }),
         crearVentana: crearExportacion,
         ventanaPrincipal: () => ventanas.principal() ?? null,
         mostrarEnCarpeta: (ruta) => shell.showItemInFolder(ruta),

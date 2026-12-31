@@ -44,6 +44,7 @@ import {
   FASES_EXPORTACION,
   FORMATOS_ID,
   MOTIVOS_PERFIL_NO_SOPORTADO,
+  MOTIVOS_SIN_GRAFICOS,
   PROPORCIONES,
   RESULTADOS_EXPORTACION,
   ESTADOS_EXPORTACION,
@@ -745,7 +746,10 @@ export const configParcialRendererSchema = z.strictObject({
   aviso_youtube_aceptado: z.iso.datetime().nullable().optional(),
   // Preferencias de paneles del editor (0155): estrictas y sin `.catch`; un valor inválido se rechaza.
   // 0.2.3 (ADR 0030 §5): la casilla «Incluir la voz en los coros» del diálogo de exportación.
-  exportacion: z.strictObject({ coros: z.boolean().optional() }).optional(),
+  // Casilla «Usar la tarjeta gráfica» (ADR 0050).
+  exportacion: z
+    .strictObject({ coros: z.boolean().optional(), graficos: z.boolean().optional() })
+    .optional(),
   editor: z
     .strictObject({
       omitir_aviso_letra_lista: z.boolean().optional(),
@@ -1093,7 +1097,8 @@ export const estimarExportacionSchema = z
   .strictObject({
     cancionId: idCancionSchema,
     ...perfilExportacionForma,
-    audio: audioExportacionSchema
+    audio: audioExportacionSchema,
+    graficos: z.boolean().optional()
   })
   .refine(perfilValido, perfilNoValido)
 
@@ -1105,7 +1110,9 @@ export const iniciarExportacionSchema = z
     audio: audioExportacionSchema,
     destinoId: z.uuid(),
     /** Voz original en los coros (ADR 0030 §5); ausente = `false`. Solo cuenta con «Solo instrumental». */
-    coros: z.boolean().optional()
+    coros: z.boolean().optional(),
+    /** Codificar con la tarjeta gráfica si se puede (ADR 0050); ausente = `false`. */
+    graficos: z.boolean().optional()
   })
   .refine(perfilValido, perfilNoValido)
 export type IniciarExportacion = z.infer<typeof iniciarExportacionSchema>
@@ -1141,6 +1148,12 @@ export const listoExportacionSchema = z.strictObject({
   n: z.int().min(0).max(MAX_FOTOGRAMAS)
 })
 
+const graficosFormatoSchema = z.object({
+  disponible: z.boolean(),
+  motivo: z.enum(MOTIVOS_SIN_GRAFICOS).nullable(),
+  recomendado: z.boolean()
+})
+
 export const perfilesIpcSchema = z.object({
   formatos: z.array(
     z.object({ id: formatoExportacionSchema, extension: z.enum(['mkv', 'webm', 'mp4']) })
@@ -1155,7 +1168,8 @@ export const perfilesIpcSchema = z.object({
       soportado: z.boolean(),
       motivo: z.enum(MOTIVOS_PERFIL_NO_SOPORTADO).nullable()
     })
-  )
+  ),
+  graficos: z.object({ mkv_av1: graficosFormatoSchema, webm_vp9: graficosFormatoSchema }).optional()
 }) satisfies z.ZodType<PerfilesIpc>
 
 export const estimacionExportacionSchema = z.object({
@@ -1212,6 +1226,7 @@ export const exportacionIpcSchema = z.object({
   fps: fpsExportacionSchema,
   audio: audioExportacionSchema,
   corosNivel: z.number().min(0).max(1).optional(),
+  graficos: z.enum(['en_uso', 'respaldo']).optional(),
   estado: z.enum(ESTADOS_EXPORTACION),
   posicion: z.int().min(1).nullable(),
   resultado: z.enum(RESULTADOS_EXPORTACION).nullable(),
@@ -1250,7 +1265,8 @@ export const inicialExportacionSchema = z.object({
   ancho: z.int(),
   alto: z.int(),
   fps: fpsExportacionSchema,
-  total: z.int().positive().max(MAX_FOTOGRAMAS)
+  total: z.int().positive().max(MAX_FOTOGRAMAS),
+  franja: z.literal(true).optional()
 }) satisfies z.ZodType<InicialExportacionIpc>
 
 export const fotogramaExportacionSchema = z.object({
@@ -1580,7 +1596,9 @@ export const iniciarLoteExportacionSchema = z
     carpetaId: z.uuid(),
     siExiste: z.enum(['numerar', 'sustituir', 'omitir']),
     /** Voz original en los coros (ADR 0030 §5); ausente = `false`. Solo cuenta con «Solo instrumental». */
-    coros: z.boolean().optional()
+    coros: z.boolean().optional(),
+    /** Codificar con la tarjeta gráfica si se puede (ADR 0050); ausente = `false`. */
+    graficos: z.boolean().optional()
   })
   .refine(perfilValido, perfilNoValido)
 export type IniciarLoteExportacion = z.infer<typeof iniciarLoteExportacionSchema>

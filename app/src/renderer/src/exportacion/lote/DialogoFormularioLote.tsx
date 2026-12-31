@@ -237,6 +237,7 @@ export function DialogoFormularioLote({
                     alCambiarResolucion={f.cambiarResolucion}
                     alCambiarFps={f.cambiarFps}
                     alCambiarFormato={f.cambiarFormato}
+                    alCambiarGraficos={f.cambiarGraficos}
                   />
                   <div className={estilos.fila}>
                     <label htmlFor={`${idCabecera}-carpeta`} className={estilos.etiquetaFila}>
